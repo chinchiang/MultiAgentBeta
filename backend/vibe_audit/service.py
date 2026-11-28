@@ -52,6 +52,9 @@ class Engine:
         self.console_origins: set[str]=set()
         self.policy=Policy()
         self.tasks: dict[str,asyncio.Task]={}
+        # Attempt tasks that have entered _run's try: only these are cancelled directly, so a cancel that races a
+        # not-yet-started task falls back to the flag (caught at the first check_active) instead of killing it pre-try.
+        self.started: set[asyncio.Task]=set()
         self.cancel_flags: dict[str,asyncio.Event]={}
         self.runs: dict[str,dict]={}
         self.locks: dict[str,asyncio.Lock]={}
@@ -285,6 +288,7 @@ class Engine:
         # attempt may already have replaced it: drop only this attempt's own objects.
         if self.tasks.get(run_id) is task:
             del self.tasks[run_id]
+        self.started.discard(task)
         if self.cancel_flags.get(run_id) is cancel_flag:
             del self.cancel_flags[run_id]
         if self.locks.get(run_id) is lock:
@@ -332,6 +336,12 @@ class Engine:
             return False
         self.cancel_flags[run["id"]].set()
         self.policy.revoke(run["id"])
+        # The flag is only polled at stage checkpoints (check_active), so on its own it cannot stop an attempt blocked
+        # in an in-flight await such as a model call. Cancel the task too, so that await is interrupted now; the store
+        # writes and the model reservation settle through their own cancellation-safe paths (to_the_end, finally).
+        task=self.tasks.get(run["id"])
+        if task is not None and task in self.started:
+            task.cancel()
         run["status"]="cancelling"
         return True
 
@@ -397,6 +407,8 @@ class Engine:
 
     async def _run(self,run):
         try:
+            # Inside the try now: a direct cancel from here on is caught below and settles the attempt cleanly.
+            self.started.add(asyncio.current_task())
             graph=StateGraph(GraphState)
             previous=START
             for stage in STAGES:
