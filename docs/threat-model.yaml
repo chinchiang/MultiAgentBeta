@@ -72,7 +72,7 @@ assets:
   - id: a-target-creds
     name: 目標認證（auth_profiles 引用的 VIBEAUDIT_* 環境變數）
     sensitivity: secret
-    store: 只在 host 上黑箱任務的 supervisor 環境（worker_runtime.py:76-99、458-467）；白箱任務的 supervisor 不帶，也不進任何容器
+    store: 只在 host 上黑箱任務的 supervisor 環境（worker_runtime.py:76-99、462-471）；白箱任務的 supervisor 不帶，也不進任何容器
   - id: a-model-keys
     name: 模型 API 金鑰（model profile 引用的 VIBEAUDIT_* 環境變數）
     sensitivity: secret
@@ -380,11 +380,11 @@ threats:
     mitigation: >-
       UID 65532、--cap-drop ALL、no-new-privileges、--read-only、network none、pids／記憶體／CPU 限制、不掛 docker socket、
       --pull never（worker_runtime.py:228-256）。白箱任務不啟動 broker、不掛 /broker，其 supervisor 也不帶目標範圍、測試身分與憑證
-      （worker_entry.py:575、worker_runtime.py:76-79、242、458-467），解析惡意 repo 的容器沒有可連的 supervisor 請求通道。Docker daemon 沒有套用 seccomp profile（或為 unconfined）時 runtime 拒絕上線，
+      （worker_entry.py:575、worker_runtime.py:76-79、242、462-471），解析惡意 repo 的容器沒有可連的 supervisor 請求通道。Docker daemon 沒有套用 seccomp profile（或為 unconfined）時 runtime 拒絕上線，
       並把 AppArmor、userns、rootless 等安全選項記入 run（worker_runtime.py:290-297）。掃描結果只是聲明：標題由 harness 依自己的規則檔
       或固定文字產生，不採用容器回傳的訊息。rule ID 只接受 harness 列得出來的名稱：semgrep 是 harness 規則集內的規則，gitleaks 是
       釘選映像 8.30.1 的 222 條預設規則（fixtures/gitleaks-default-rule-ids.txt，納入 tool manifest 雜湊），OSV 是已驗證雜湊的離線
-      資料庫 all.zip 內的紀錄 ID；其他一律記為 unrecognized-rule 並列為缺口（sandbox.py:82-139、202-204；worker_runtime.py:609-610；
+      資料庫 all.zip 內的紀錄 ID；其他一律記為 unrecognized-rule 並列為缺口（sandbox.py:82-139、202-204；worker_runtime.py:613-614；
       resource_manifest.py:19）。發現先去重並依檔案、行號、規則排序，順序與重複不帶資訊（sandbox.py:198-201）。檔案路徑須在
       staging 清單內並經遮罩，行號不得超過 staging 副本中該檔的行數（副本雜湊不符即不採計），否則整筆不匯入：掃描時記為能力限制，到 adjudication 才發現的（副本已變）記為缺口，證據也只
       保存收斂後的結果（service.py:762-783；staging.py:148-161；service.py:950-960）。
@@ -402,7 +402,7 @@ threats:
     description: >-
       受測 repo 的作者也可能掌控目標：目標回應經 supervisor 原樣交回黑箱容器（worker_entry.py:542-544），由 ZAP、Schemathesis、
       Playwright、promptfoo、PyRIT 解析（tool_runners.py:154-225），可能利用解析器漏洞在容器內執行程式；容器的結果與 base64
-      artifact 再回到控制台被解碼解析，含 XML（worker_runtime.py:207-225、578、tool_runners.py:228-287；格式錯誤的結果判 execution_error，仍保留 supervisor 紀錄）。
+      artifact 再回到控制台被解碼解析，含 XML（worker_runtime.py:207-225、582、tool_runners.py:228-287；格式錯誤的結果判 execution_error，仍保留 supervisor 紀錄）。
     mitigation: >-
       黑箱容器沿用 whitebox 的隔離設定，並只能經 broker 與 supervisor 通訊（見 t-container-escape、t-broker-token）。容器結果只是聲明：
       控制台只採信 supervisor 自己記錄的欄位（SUPERVISED_FIELDS，worker_runtime.py:110-114）；工具 XML 先以 expat 掃描，

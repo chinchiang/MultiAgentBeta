@@ -421,6 +421,43 @@ async def test_supervisor_pipe_failure_cleans_up_instead_of_leaking(runtime,monk
     assert states and set(states)<={"outcome_unknown"}
 
 
+async def test_cancel_before_dispatch_revokes_the_lease_and_removes_the_work_tree(runtime,monkeypatch):
+    """A task.cancel() landing after the lease is issued but before the supervisor is
+    supervised must still revoke the lease and remove the unredacted work tree, and
+    report a blocked cancel rather than escaping as a bare CancelledError."""
+    noted=[]
+    monkeypatch.setattr("vibe_audit.worker_runtime.note_failure",lambda *a,**k:noted.append(a))
+    async def cancelled_launch(*a,**k):raise asyncio.CancelledError
+    monkeypatch.setattr(runtime,"_launch_supervisor",cancelled_launch)
+    result=await runtime.execute_tool({"operation":"http_case","tool_id":"http_case","cases":[case()],"phase":"blackbox","timeout_seconds":5},
+                                      manifest=manifest(),cancel_event=asyncio.Event(),request_hook=allow)
+    assert (result["status"],result["cleanup_confirmed"],result["reason"])==("blocked",True,"Cancelled before any dispatch")
+    assert runtime.active=={}
+    assert list(Path(runtime.root).glob("w-*"))==[]
+    states=[row[0] for row in runtime.leases._sql("SELECT state FROM worker_tasks").fetchall()]
+    assert states and set(states)<={"outcome_unknown"}
+    assert noted==[]  # a deliberate cancel is not a worker-prerequisite failure
+
+
+async def test_cancel_after_the_worker_started_stays_outcome_unknown(runtime,monkeypatch):
+    """A cancel after the supervisor process exists cannot be reported clean: its
+    teardown is unconfirmed, so the lease is revoked and the outcome stays unknown."""
+    class FakeProc:
+        def __init__(self):self.pid=0;self.stdin=None
+    async def fake_launch(spec,manifest,image,cap,private):return FakeProc(),{},(lambda v:None)
+    async def fake_supervise(*a,**k):return None
+    async def cancelled_finish(*a,**k):raise asyncio.CancelledError
+    monkeypatch.setattr(runtime,"_launch_supervisor",fake_launch)
+    monkeypatch.setattr(runtime,"_supervise",fake_supervise)
+    monkeypatch.setattr(runtime,"_finish_tool_run",cancelled_finish)
+    result=await runtime.execute_tool({"operation":"http_case","tool_id":"http_case","cases":[case()],"phase":"blackbox","timeout_seconds":5},
+                                      manifest=manifest(),cancel_event=asyncio.Event(),request_hook=allow)
+    assert (result["status"],result["cleanup_confirmed"])==("outcome_unknown",False)
+    assert result["reason"]=="Cancelled after the worker started; do not replay"
+    states=[row[0] for row in runtime.leases._sql("SELECT state FROM worker_tasks").fetchall()]
+    assert states and set(states)<={"outcome_unknown"}
+
+
 async def test_tool_inventory_resolves_pins_like_execution(tmp_path):
     """The inventory must describe the pin execution would actually use."""
     shared="example/worker@sha256:"+"a"*64

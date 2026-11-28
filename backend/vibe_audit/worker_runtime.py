@@ -387,23 +387,27 @@ class WorkerRuntime:
             proc,initial,send=await self._launch_supervisor(spec,manifest,image,cap,private)
             result=await self._supervise(spec,cap,proc,send,initial,cancel_event=cancel_event,request_hook=request_hook,lease_hook=lease_hook)
             return await self._finish_tool_run(spec,manifest,cap,proc,private,result)
-        except Exception as exc:
+        except (Exception,asyncio.CancelledError) as exc:
+            # A controller-side cancel (task.cancel) arrives here as CancelledError; it must run the
+            # same teardown as a failure, or revoking the attempt leaks the lease, the worker and the
+            # unredacted work tree while the run is still marked clean.
+            cancelled=isinstance(exc,asyncio.CancelledError)
             if proc is not None:
                 # The supervisor started, so requests may have gone out and its teardown is unconfirmed.
-                await self._revoke(cap,"Controller failed while supervising the worker")
-                return {"status":"outcome_unknown","reason":f"{type(exc).__name__}: the controller failed after the worker started; do not replay","cleanup_confirmed":False,"task_id":cap["task_id"]}
+                await self._revoke(cap,"Controller cancelled while supervising the worker" if cancelled else "Controller failed while supervising the worker")
+                return {"status":"outcome_unknown","reason":("Cancelled after the worker started; do not replay" if cancelled else f"{type(exc).__name__}: the controller failed after the worker started; do not replay"),"cleanup_confirmed":False,"task_id":cap["task_id"]}
             # Refused before any supervisor started, so nothing else can still be using
             # the work directory; an issued capability nobody started would otherwise
             # poison this binding forever, so the controller revokes it here.
             if private and proc is None: remove_private_tree(private)
             if cap is not None and proc is None and (await asyncio.to_thread(self.leases.task,cap["task_id"]))["state"] in {"prepared","issued"}:
-                await asyncio.to_thread(self.leases.revoke,cap["id"],"Controller could not start the worker")
+                await asyncio.to_thread(self.leases.revoke,cap["id"],"Controller cancelled before starting the worker" if cancelled else "Controller could not start the worker")
             # Our own gate messages are fixed local text; an OSError or unexpected
             # error string can embed host paths or database details, so only its
-            # type name reaches the run record.
-            if not isinstance(exc,(WorkerBlocked,LeaseError)):
+            # type name reaches the run record. A deliberate cancel is not a failure.
+            if not cancelled and not isinstance(exc,(WorkerBlocked,LeaseError)):
                 note_failure("worker prerequisites",exc)
-            reason=str(exc) if isinstance(exc,(WorkerBlocked,LeaseError)) else f"{type(exc).__name__}: worker prerequisites failed before any dispatch"
+            reason=("Cancelled before any dispatch" if cancelled else str(exc) if isinstance(exc,(WorkerBlocked,LeaseError)) else f"{type(exc).__name__}: worker prerequisites failed before any dispatch")
             return {"status":"blocked","reason":reason,"cleanup_confirmed":True}
 
 
