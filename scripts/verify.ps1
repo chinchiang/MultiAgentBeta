@@ -14,9 +14,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Lint failed.' }
 Push-Location -LiteralPath (Join-Path $projectRoot 'frontend')
 try {
     npm.cmd run typecheck
+    if ($LASTEXITCODE -ne 0) { throw 'Type check failed.' }
     npm.cmd test
     if ($LASTEXITCODE -ne 0) { throw 'Frontend unit tests failed.' }
-    if ($LASTEXITCODE -ne 0) { throw 'Type check failed.' }
     npm.cmd run check:i18n
     if ($LASTEXITCODE -ne 0) { throw 'A visible Chinese string has no English counterpart.' }
     npm.cmd run check:messages
@@ -28,6 +28,7 @@ try {
 $previousToken = $env:VIBEAUDIT_SESSION_TOKEN
 $smokePort = if ($env:VIBEAUDIT_SMOKE_PORT) { [int]$env:VIBEAUDIT_SMOKE_PORT } else { 8002 }
 $env:VIBEAUDIT_SESSION_TOKEN = & $PythonExecutable -c "import secrets; print(secrets.token_hex(32))"
+if ($LASTEXITCODE -ne 0) { throw 'Could not generate a session token for the smoke backend.' }
 $backendOut = Join-Path $env:TEMP 'vibeaudit-verify-backend.out.log'
 $backendErr = Join-Path $env:TEMP 'vibeaudit-verify-backend.err.log'
 $backend = Start-Process -FilePath $PythonExecutable -ArgumentList '-m','vibe_audit','--port',"$smokePort" -WorkingDirectory $projectRoot -PassThru -WindowStyle Hidden -RedirectStandardOutput $backendOut -RedirectStandardError $backendErr
