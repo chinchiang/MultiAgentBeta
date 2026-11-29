@@ -88,7 +88,7 @@ assets:
   - id: a-evidence
     name: 證據、發現、威脅模型與報告匯出（JSON／Markdown／SARIF）
     sensitivity: confidential
-    store: PostgreSQL + data_dir；SHA-256 存於同一資料庫（store.py:664-680），非防竄改
+    store: PostgreSQL + data_dir；SHA-256 存於同一資料庫（store.py:665-681），非防竄改
   - id: a-config
     name: 執行設定（runtime.json、manifest 的 allowed_requests／allowed_target_ips／allowed_model_origins／target_ca_pem、image ID）
     sensitivity: internal
@@ -354,7 +354,7 @@ threats:
     description: cookie 不依 port 隔離，操作者在同一瀏覽器開的 staging 服務會收到 session cookie（docs/ARCHITECTURE.md）。
     mitigation: >-
       每個 /api 請求（含讀取）都須帶 CSRF token；CSRF token 只在工作台分頁的 sessionStorage，/api/session 不回給只有 cookie
-      的呼叫者（api.py:101-120、188-220）；Sec-Fetch-Site 為 cross-site／same-site 一律拒絕。設定了 VIBEAUDIT_UI_ORIGINS 時（啟動器會加入實際監聽的埠），:8000 的預設 origin 不再被信任（settings.py:80-96、api.py:79-83）。
+      的呼叫者（api.py:101-120、188-220）；Sec-Fetch-Site 為 cross-site／same-site 一律拒絕。設定了 VIBEAUDIT_UI_ORIGINS 時（啟動器會加入實際監聽的埠），:8000 的預設 origin 不再被信任（settings.py:88-104、api.py:79-83）。
     status: mitigated
     gate: G5
   - id: t-token-in-logs
@@ -498,7 +498,7 @@ threats:
     description: 目標回應的文字偽造受信任來源或 collector 綁定；或有資料庫權限者竄改證據。
     mitigation: >-
       collector 綁定需操作者另外註冊，目標文字無法註冊或偽造來源（docs/ARCHITECTURE.md）；匯出前驗證證據雜湊。
-      殘留：雜湊與證據存在同一資料庫（store.py:664-680），不是防竄改。
+      殘留：雜湊與證據存在同一資料庫（store.py:665-681），不是防竄改。
     status: accepted
     gate: G5
   - id: t-sarif-injection
@@ -539,7 +539,7 @@ threats:
     description: raw staging 副本保留受測 repo 的機密檔；處理程序被強制終止後到下次啟動之間仍留在磁碟。
     mitigation: >-
       whitebox 結束、每次 attempt 結束（finally）與啟動時都會刪除（service.py:158-181、468、516）；父目錄 0700；resume 須與凍結摘要相符。
-      data_dir 與 artifacts 目錄設為 0700、evidence 檔 0600；POSIX 上無法設成只有擁有者可存取時拒絕啟動（store.py:40-55、260-263、669）。
+      data_dir 與 artifacts 目錄設為 0700、evidence 檔 0600；POSIX 上無法設成只有擁有者可存取時拒絕啟動（store.py:40-55、261-264、670）。
       殘留：只在 POSIX 強制；Windows 只支援 demo（live 需要 Linux Docker runtime），資料為合成資料，目錄權限依上層目錄的 ACL 繼承。
     status: mitigated
     gate: G2

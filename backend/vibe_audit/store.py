@@ -100,9 +100,10 @@ SQL = {
     "delete_relations": "DELETE FROM relations WHERE run_id=?",
 }
 
-# A run reaches one of these only when no attempt holds it any more, so pruning it races nothing; a run that is
-# running, cancelling, or awaiting the operator's approval is kept whatever its age.
-TERMINAL_STATUSES = frozenset({"completed", "incomplete", "failed", "blocked", "cancelled"})
+# Only a completed run is done for good: incomplete, failed, blocked and cancelled runs stay resumable (service
+# offers a resume for them), and running, cancelling and awaiting_approval runs are still in flight. So retention
+# prunes only completed runs, and keeps every other status whatever its age.
+PRUNABLE_STATUSES = frozenset({"completed"})
 
 
 def placeholders(text: str, postgres: bool) -> str:
@@ -442,16 +443,16 @@ class Store:
                 del locks[run_id]
 
     def prune_runs(self, before: str) -> list[str]:
-        """Delete terminal runs last updated before `before` (an ISO-8601 UTC timestamp), with their jobs, events,
-        entity versions, relations and evidence files, and return the ids pruned. Runs still in flight (running,
-        cancelling, awaiting_approval) are kept whatever their age, as is any run updated at or after `before`.
+        """Delete completed runs last updated before `before` (an ISO-8601 UTC timestamp), with their jobs, events,
+        entity versions, relations and evidence files, and return the ids pruned. A run that is still resumable or in
+        flight (anything but completed) is kept whatever its age, as is any run updated at or after `before`.
 
         The row deletes share one transaction; the evidence files and the in-memory bookkeeping follow once the rows
         are gone, so a rollback never leaves a file deleted for a row that survived."""
         with self.lock:
             rows = self._execute(self.sql["runs"]).fetchall()
             expired = [run for run in (json.loads(payload) for payload, _ in rows)
-                       if run.get("status") in TERMINAL_STATUSES and run.get("updated_at", "") < before]
+                       if run.get("status") in PRUNABLE_STATUSES and run.get("updated_at", "") < before]
             with self.transaction():
                 for run in expired:
                     for statement in ("delete_run", "delete_jobs", "delete_events", "delete_entities", "delete_relations"):

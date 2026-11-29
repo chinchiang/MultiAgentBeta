@@ -66,8 +66,8 @@ class Engine:
         self.starting: set[str]=set()
         # Recovery rewrites every running run and deletes staged copies: only the one controller of this data may do it.
         store.claim_controller()
-        # Drop terminal runs past the retention window before recovery lists and rewrites what is left.
-        if run_retention_days and run_retention_days > 0:
+        # Drop completed runs past the retention window before recovery lists and rewrites what is left.
+        if run_retention_days > 0:
             store.prune_runs((datetime.now(timezone.utc)-timedelta(days=run_retention_days)).isoformat())
         for run in store.list():
             self.interrupted(run,restarted=True)

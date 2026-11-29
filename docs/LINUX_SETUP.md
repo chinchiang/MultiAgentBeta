@@ -25,7 +25,7 @@ requirements.lock.txt 為每個鎖定版本列出 PyPI 上所有發布檔的 sha
 
 ## 2. 資料庫與工作目錄
 
-準備專用 PostgreSQL role/database，允許建立本工具的表。以 VIBEAUDIT_DATABASE_URL 保存連線資訊，勿把密碼寫進專案設定或 prompt。使用管理者預建的資料目錄，控制處理程序對其有權限；受測來源只放在明確准許的根目錄。終局狀態的 run 預設保留 30 天，控制台啟動時會清除更舊的（連同其工作、事件、追溯與證據檔），可用 VIBEAUDIT_RUN_RETENTION_DAYS 調整天數。
+準備專用 PostgreSQL role/database，允許建立本工具的表。以 VIBEAUDIT_DATABASE_URL 保存連線資訊，勿把密碼寫進專案設定或 prompt。使用管理者預建的資料目錄，控制處理程序對其有權限；受測來源只放在明確准許的根目錄。已完成（completed）的 run 預設保留 30 天，控制台啟動時會清除更舊的（連同其工作、事件、追溯與證據檔）；可恢復與進行中的 run 不論多舊都保留。可用 VIBEAUDIT_RUN_RETENTION_DAYS 調整天數，0 代表停用。
 
 ```sh
 export VIBEAUDIT_DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5432/vibeaudit'
@@ -125,7 +125,7 @@ requirements.lock.txt lists, for each locked version, the sha256 of every releas
 
 ## 2. Database and working directories
 
-Prepare a dedicated PostgreSQL role/database, allowed to create this tool's tables. Keep the connection details in VIBEAUDIT_DATABASE_URL; never write the password into project settings or prompts. Use a data directory pre-created by the administrator, for which the control program has permissions; sources under test go only under explicitly approved root directories. Terminal runs are kept for 30 days by default; the console prunes older ones at startup (with their jobs, events, trace and evidence files), and VIBEAUDIT_RUN_RETENTION_DAYS changes the window.
+Prepare a dedicated PostgreSQL role/database, allowed to create this tool's tables. Keep the connection details in VIBEAUDIT_DATABASE_URL; never write the password into project settings or prompts. Use a data directory pre-created by the administrator, for which the control program has permissions; sources under test go only under explicitly approved root directories. Completed runs are kept for 30 days by default; the console prunes older ones at startup (with their jobs, events, trace and evidence files), while resumable and in-flight runs are kept whatever their age. VIBEAUDIT_RUN_RETENTION_DAYS changes the window, and 0 disables pruning.
 
 ```sh
 export VIBEAUDIT_DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5432/vibeaudit'

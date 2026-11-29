@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from fakes import FakePort, answer_with, asked, reply
 from vibe_audit.api import create_app
 from vibe_audit.catalog import default_catalog_root
-from vibe_audit.domain import RunInput, digest, now
+from vibe_audit.domain import RunInput, digest
 from vibe_audit.policy import PolicyError, sealed
 from vibe_audit.providers import ProviderError
 from vibe_audit.service import Engine, report_markdown, report_sarif
@@ -3358,25 +3358,26 @@ def _stored_run(engine, status):
     return run
 
 
-def test_prune_runs_removes_old_terminal_runs_with_their_rows_and_evidence(engine):
+def test_prune_runs_removes_old_completed_runs_with_their_rows_and_evidence(engine):
     from vibe_audit.store import RunNotFound
     store = engine.store
-    active = _stored_run(engine, "running")   # in flight: never pruned
-    created = _stored_run(engine, "created")  # not a terminal state: never pruned
-    old = _stored_run(engine, "completed")    # terminal, saved before the cutoff
+    active = _stored_run(engine, "running")        # in flight: never pruned
+    created = _stored_run(engine, "created")       # not a terminal state: never pruned
+    resumable = _stored_run(engine, "blocked")     # terminal but resumable: kept whatever its age
+    old = _stored_run(engine, "completed")         # done for good, saved before the cutoff
     record = store.put_evidence(old["id"], "scanner", {"finding": 1})
     old["artifacts"] = [record]
     store.save(old)
     art_path = store.artifacts / record["filename"]
     assert art_path.is_file()
-    cutoff = now()                            # strictly after old's last save
-    recent = _stored_run(engine, "failed")    # terminal but updated at/after the cutoff
-    pruned = store.prune_runs(cutoff)
+    recent = _stored_run(engine, "completed")      # completed but saved after old
+    # recent is the newest save, so its timestamp is a cutoff strictly after old and at recent itself.
+    pruned = store.prune_runs(recent["updated_at"])
     assert pruned == [old["id"]]
     with pytest.raises(RunNotFound):
         store.get(old["id"])
     assert not art_path.exists()
-    for keep in (active["id"], created["id"], recent["id"]):
+    for keep in (active["id"], created["id"], resumable["id"], recent["id"]):
         assert store.get(keep)["id"] == keep
 
 

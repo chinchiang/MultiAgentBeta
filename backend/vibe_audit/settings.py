@@ -66,9 +66,17 @@ def runtime_config(environ=None) -> Path | None:
 
 
 def run_retention_days(environ=None) -> int:
-    """VIBEAUDIT_RUN_RETENTION_DAYS: how many days a terminal run is kept before startup prunes it; 30 by default."""
+    """VIBEAUDIT_RUN_RETENTION_DAYS: how many days a completed run is kept before startup prunes it; 30 by default,
+    0 disables pruning. A non-numeric or negative value falls back to the default rather than crashing the boot or
+    silently disabling pruning."""
     configured = _environ(environ).get("VIBEAUDIT_RUN_RETENTION_DAYS")
-    return int(configured) if configured else 30
+    if not configured:
+        return 30
+    try:
+        days = int(configured)
+    except ValueError:
+        return 30
+    return days if days >= 0 else 30
 
 
 def source_roots(environ=None) -> tuple[Path, ...]:
