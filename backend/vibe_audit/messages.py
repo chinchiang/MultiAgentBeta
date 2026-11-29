@@ -209,6 +209,8 @@ ZH.update({
     "A bound run manifest is required": "需要已綁定的執行 manifest",
     "Controller request authorization hook is required": "需要 controller 的請求授權 hook",
     "No complete worker result; do not replay": "沒有完整的 worker 結果；請勿重播",
+    "Cancelled after the worker started; do not replay": "worker 啟動後取消；請勿重播",
+    "Cancelled before any dispatch": "任何派發前取消",
     "Worker-reported responses differ from the supervisor's records": "worker 回報的回應與 supervisor 的紀錄不同",
     "A sealed step's expected answer is not in the supervisor's records": "封存步驟的預期回應不在 supervisor 的紀錄中",
     "Configure the Linux isolated worker profile": "請設定 Linux 隔離 worker 設定檔",

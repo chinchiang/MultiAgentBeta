@@ -968,6 +968,27 @@ async def test_a_waiting_worker_cleanup_is_not_taken_for_a_lost_attempt(engine):
     assert stored["status"]=="cancelling" and stored["error"] is None
 
 
+async def test_cancel_interrupts_an_in_flight_await_not_only_at_a_checkpoint(engine,monkeypatch):
+    run=engine.create(RunInput(name="Cancel in flight"))
+    entered=asyncio.Event()
+    never=asyncio.Event()
+    async def hang(_run):
+        # A long in-flight operation that never returns on its own (stands in for a model call): check_active is
+        # never reached again, so only an actual cancel of the task can end the run.
+        entered.set()
+        await never.wait()
+    monkeypatch.setattr(engine,"_preflight",hang)
+    engine.start(run["id"])
+    await asyncio.wait_for(entered.wait(),timeout=5)
+    task=engine.tasks[run["id"]]
+    engine.cancel(run["id"])
+    # asyncio.wait does not cancel the task on timeout (wait_for would, which would mask the bug): only an actual
+    # cancel by engine.cancel can finish a task blocked on `never`. With the flag alone it stays pending.
+    done,pending=await asyncio.wait({task},timeout=5)
+    assert not pending,"cancel left the in-flight await hanging; only the flag was set"
+    assert engine.store.get(run["id"])["status"]=="cancelled"
+
+
 async def test_a_kept_final_state_is_saved_with_the_requests_its_closing_could_not_settle(engine):
     # The outage also stopped the closing settle: the job is still sent, and the kept final state does not show it.
     run=engine.create(RunInput(name="Sent during outage"))
