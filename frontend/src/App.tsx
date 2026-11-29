@@ -9,7 +9,12 @@ import type { Capabilities, Run, RunInput, RunSummary, Session } from './types';
 import { Icon, STATUS, date } from './ui';
 
 // The shell: session, run list, navigation between the three views, and the live refresh of the selected run.
-export default function App() {
+// confirm/prompt are injectable so tests can drive the action() dialogs; they default to the browser's own.
+export default function App({ confirm = (message: string) => window.confirm(message),
+                              prompt = (message: string) => window.prompt(message) }: {
+  confirm?: (message: string) => boolean;
+  prompt?: (message: string) => string | null;
+} = {}) {
   const lang = useLang();
   const [session,setSession] = useState<Session|null>(null);
   const [capabilities,setCapabilities] = useState<Capabilities|null>(null);
@@ -60,7 +65,7 @@ export default function App() {
     return ()=>{active=false;clearTimeout(timer);stream.abort();};
   },[selectedId,selectedStatus,syncRun]);
   async function selectRun(run:RunSummary) {setBusy('load');setError('');try {syncRun(await api<Run>(`/runs/${encodeURIComponent(run.id)}`));setView('runs');setTab('overview');}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy('');}}
-  async function action(kind:RunAction) {if(!selected)return;let body={};if(kind==='approve-cases'){const count=selected.cases.filter(c=>c.designed_by==='model').length;if(!window.confirm(t(`將送出 ${selected.cases.length} 個已封存案例，其中 ${count} 個由模型設計。請先在「追溯」分頁核對每個案例的方法、路徑、標頭、本文與身分；核准只適用於目前這組案例。`,`This sends ${selected.cases.length} sealed cases, ${count} of them designed by a model. First check each case's method, path, headers, body and identity on the Trace tab; the approval covers only this set of cases.`)))return;body={receipt:selected.gate_receipts?.cases??''};}if(kind==='reconcile'){const attestation=window.prompt(t('監督程式未能確認工作容器已移除。請說明你如何確認已清理或重設測試環境。這段說明會存為證據；此執行之後不能再恢復，請以新的執行繼續。','The supervisor could not confirm that the worker container was removed. Describe how you confirmed the test environment was cleaned up or reset. This statement is stored as evidence; this run cannot be resumed afterwards, so continue with a new run.'))?.trim();if(!attestation)return;body={attestation};}setBusy(kind);setError('');try {syncRun(await api<Run>(`/runs/${encodeURIComponent(selected.id)}/${kind}`,body));}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy('');}}
+  async function action(kind:RunAction) {if(!selected)return;let body={};if(kind==='approve-cases'){const count=selected.cases.filter(c=>c.designed_by==='model').length;if(!confirm(t(`將送出 ${selected.cases.length} 個已封存案例，其中 ${count} 個由模型設計。請先在「追溯」分頁核對每個案例的方法、路徑、標頭、本文與身分；核准只適用於目前這組案例。`,`This sends ${selected.cases.length} sealed cases, ${count} of them designed by a model. First check each case's method, path, headers, body and identity on the Trace tab; the approval covers only this set of cases.`)))return;body={receipt:selected.gate_receipts?.cases??''};}if(kind==='reconcile'){const attestation=prompt(t('監督程式未能確認工作容器已移除。請說明你如何確認已清理或重設測試環境。這段說明會存為證據；此執行之後不能再恢復，請以新的執行繼續。','The supervisor could not confirm that the worker container was removed. Describe how you confirmed the test environment was cleaned up or reset. This statement is stored as evidence; this run cannot be resumed afterwards, so continue with a new run.'))?.trim();if(!attestation)return;body={attestation};}setBusy(kind);setError('');try {syncRun(await api<Run>(`/runs/${encodeURIComponent(selected.id)}/${kind}`,body));}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy('');}}
   async function createRun(input:RunInput) {
     setBusy('create');setError('');
     try {const run=await api<Run>('/runs',input);syncRun(run);setView('runs');setTab('overview');syncRun(await api<Run>(`/runs/${encodeURIComponent(run.id)}/start`,{}));}
