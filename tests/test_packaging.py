@@ -275,3 +275,23 @@ def test_every_release_string_names_the_same_version():
     sarif = re.search(r'"name":"Vibe Audit","version":"([^"]+)"', (PACKAGE / "service.py").read_text(encoding="utf-8"))
     found["SARIF driver"] = sarif and sarif.group(1)
     assert {name: value for name, value in found.items() if value != version} == {}
+
+
+def test_security_policy_names_the_supported_release_and_the_advisory_channel():
+    text = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+    assert "0.2.1" in text
+    assert "security advisory" in text.lower()
+
+
+def test_changelog_follows_keep_a_changelog_and_records_the_release():
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "Keep a Changelog" in text
+    assert re.search(r"\[0\.2\.1\]", text)
+
+
+def test_dependabot_updates_the_three_ecosystems_weekly():
+    text = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+    ecosystems = re.findall(r'package-ecosystem:\s*"?([a-z-]+)"?', text)
+    assert set(ecosystems) == {"pip", "npm", "github-actions"}
+    intervals = re.findall(r'interval:\s*"?([a-z]+)"?', text)
+    assert intervals and set(intervals) == {"weekly"}
