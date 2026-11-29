@@ -441,7 +441,7 @@ def create_app(data_dir=None, database_url=None, testing=False, session_token=No
     # Every local process can reach loopback, so only the operator's startup token opens a new session.
     settings=settings or Settings.from_environ(data_dir=data_dir,database_url=database_url,session_token=session_token)
     store=Store(settings.data_dir,settings.database_url)
-    console=_Console(settings,store,Engine(store,settings.database_url),testing)
+    console=_Console(settings,store,Engine(store,settings.database_url,run_retention_days=settings.run_retention_days),testing)
 
     @asynccontextmanager
     async def lifespan(app):

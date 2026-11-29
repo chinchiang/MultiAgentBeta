@@ -7,7 +7,7 @@ import json
 import html
 import re
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from functools import partial
 from typing import Any, TypedDict
 
@@ -42,7 +42,7 @@ class CaseApprovalRequired(Exception):
 
 
 class Engine:
-    def __init__(self, store: Store, database_url: str | None = None, model_port=None):
+    def __init__(self, store: Store, database_url: str | None = None, model_port=None, run_retention_days: int = 30):
         from .providers import LiteLLMPort
         self.store=store
         # The seam to the model providers: one request per send. Tests give a fake port; production sends through LiteLLM.
@@ -66,6 +66,9 @@ class Engine:
         self.starting: set[str]=set()
         # Recovery rewrites every running run and deletes staged copies: only the one controller of this data may do it.
         store.claim_controller()
+        # Drop completed runs past the retention window before recovery lists and rewrites what is left.
+        if run_retention_days > 0:
+            store.prune_runs((datetime.now(timezone.utc)-timedelta(days=run_retention_days)).isoformat())
         for run in store.list():
             self.interrupted(run,restarted=True)
         self.sweep_staging()

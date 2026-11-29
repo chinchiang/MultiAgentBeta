@@ -65,6 +65,20 @@ def runtime_config(environ=None) -> Path | None:
     return Path(configured) if configured else None
 
 
+def run_retention_days(environ=None) -> int:
+    """VIBEAUDIT_RUN_RETENTION_DAYS: how many days a completed run is kept before startup prunes it; 30 by default,
+    0 disables pruning. A non-numeric or negative value falls back to the default rather than crashing the boot or
+    silently disabling pruning."""
+    configured = _environ(environ).get("VIBEAUDIT_RUN_RETENTION_DAYS")
+    if not configured:
+        return 30
+    try:
+        days = int(configured)
+    except ValueError:
+        return 30
+    return days if days >= 0 else 30
+
+
 def source_roots(environ=None) -> tuple[Path, ...]:
     """VIBEAUDIT_SOURCE_ROOTS (os.pathsep-separated), or the checkout's fixtures/: where a live run's source may live."""
     configured = _environ(environ).get("VIBEAUDIT_SOURCE_ROOTS", str(ROOT / "fixtures"))
@@ -101,6 +115,7 @@ class Settings:
     catalog_root: Path
     fixture_config: Path | None
     runtime_config: Path | None
+    run_retention_days: int
 
     @classmethod
     def from_environ(cls, environ=None, *, data_dir=None, database_url=None, session_token=None, console_origins_extra=()):
@@ -116,4 +131,5 @@ class Settings:
             catalog_root=catalog_root(env),
             fixture_config=fixture_config(env),
             runtime_config=runtime_config(env),
+            run_retention_days=run_retention_days(env),
         )

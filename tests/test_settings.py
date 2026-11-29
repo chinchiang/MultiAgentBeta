@@ -69,3 +69,20 @@ def test_the_lazy_readers_follow_the_process_environment(monkeypatch, tmp_path):
     assert (settings.catalog_root(), settings.fixture_config(), settings.runtime_config()) == (ROOT / "catalogs", None, None)
     assert settings.source_roots({"VIBEAUDIT_SOURCE_ROOTS": ""}) == ()
     assert isinstance(settings.source_roots()[0], Path)
+
+
+def test_run_retention_defaults_to_thirty_days():
+    assert Settings.from_environ({}).run_retention_days == 30
+
+
+def test_run_retention_is_read_from_the_environment():
+    assert Settings.from_environ({"VIBEAUDIT_RUN_RETENTION_DAYS": "7"}).run_retention_days == 7
+
+
+def test_run_retention_falls_back_to_the_default_for_an_invalid_or_negative_value():
+    assert Settings.from_environ({"VIBEAUDIT_RUN_RETENTION_DAYS": "30d"}).run_retention_days == 30
+    assert Settings.from_environ({"VIBEAUDIT_RUN_RETENTION_DAYS": "-5"}).run_retention_days == 30
+
+
+def test_run_retention_of_zero_disables_pruning():
+    assert Settings.from_environ({"VIBEAUDIT_RUN_RETENTION_DAYS": "0"}).run_retention_days == 0
