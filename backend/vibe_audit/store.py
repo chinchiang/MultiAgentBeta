@@ -93,7 +93,16 @@ SQL = {
     "insert_job": "INSERT INTO jobs VALUES (?,?,?,?,?)",
     "update_job": "UPDATE jobs SET status=?,payload=? WHERE id=?",
     "jobs": "SELECT id,case_id,status,payload FROM jobs WHERE run_id=?",
+    "delete_run": "DELETE FROM runs WHERE id=?",
+    "delete_jobs": "DELETE FROM jobs WHERE run_id=?",
+    "delete_events": "DELETE FROM events WHERE run_id=?",
+    "delete_entities": "DELETE FROM entity_versions WHERE run_id=?",
+    "delete_relations": "DELETE FROM relations WHERE run_id=?",
 }
+
+# A run reaches one of these only when no attempt holds it any more, so pruning it races nothing; a run that is
+# running, cancelling, or awaiting the operator's approval is kept whatever its age.
+TERMINAL_STATUSES = frozenset({"completed", "incomplete", "failed", "blocked", "cancelled"})
 
 
 def placeholders(text: str, postgres: bool) -> str:
@@ -431,6 +440,30 @@ class Store:
             lock = locks.get(run_id)
             if lock is not None and not lock.locked():
                 del locks[run_id]
+
+    def prune_runs(self, before: str) -> list[str]:
+        """Delete terminal runs last updated before `before` (an ISO-8601 UTC timestamp), with their jobs, events,
+        entity versions, relations and evidence files, and return the ids pruned. Runs still in flight (running,
+        cancelling, awaiting_approval) are kept whatever their age, as is any run updated at or after `before`.
+
+        The row deletes share one transaction; the evidence files and the in-memory bookkeeping follow once the rows
+        are gone, so a rollback never leaves a file deleted for a row that survived."""
+        with self.lock:
+            rows = self._execute(self.sql["runs"]).fetchall()
+            expired = [run for run in (json.loads(payload) for payload, _ in rows)
+                       if run.get("status") in TERMINAL_STATUSES and run.get("updated_at", "") < before]
+            with self.transaction():
+                for run in expired:
+                    for statement in ("delete_run", "delete_jobs", "delete_events", "delete_entities", "delete_relations"):
+                        self._execute(self.sql[statement], (run["id"],))
+            for run in expired:
+                for artifact in run.get("artifacts", []):
+                    filename = artifact.get("filename")
+                    # Only a name under the artifacts directory, never a path the record could have redirected.
+                    if filename and "/" not in filename and "\\" not in filename:
+                        (self.artifacts / filename).unlink(missing_ok=True)
+                self.forget(run["id"])
+        return [run["id"] for run in expired]
 
     def snapshot(self, run: dict) -> str:
         """The run as it is now, as the text a write stores: only serialization, cheap enough for the event loop."""
