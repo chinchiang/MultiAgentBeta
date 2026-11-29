@@ -3313,3 +3313,38 @@ async def test_authorize_holds_a_request_to_the_identity_of_the_step_it_names(en
         engine.policy.authorize(run,case,flag,method="POST",path="/orders/private",identity="bob")
     engine.policy.authorize(run,case,flag,method="POST",path="/orders/private",identity=None)
     engine.policy.authorize(run,case,flag,method="GET",path="/orders/mine",identity="bob")
+
+
+def _outcome_run(engine, run_id, **over):
+    run = {"id": run_id, "executions": [], "gaps": [], "workers_pending_cleanup": False}
+    run.update(over)
+    engine.cancel_flags[run_id] = asyncio.Event()
+    return run
+
+
+def test_completion_status_is_completed_only_when_clean(engine):
+    assert engine._completion_status(_outcome_run(engine, "c-1")) == "completed"
+    assert engine._completion_status(_outcome_run(engine, "c-2", gaps=["a gap"])) == "incomplete"
+    for status in ("inconclusive", "blocked", "execution_error", "outcome_unknown"):
+        run = _outcome_run(engine, f"c-{status}", executions=[{"status": status}])
+        assert engine._completion_status(run) == "incomplete"
+    assert engine._completion_status(_outcome_run(engine, "c-pass", executions=[{"status": "pass"}])) == "completed"
+
+
+def test_failure_outcome_maps_exception_to_status_and_error(engine):
+    assert engine._failure_outcome(_outcome_run(engine, "f-1"), PolicyError("sealed path")) == ("blocked", "sealed path")
+    status, error = engine._failure_outcome(_outcome_run(engine, "f-2"), RuntimeError("boom"))
+    assert status == "failed" and error == "RuntimeError: operation failed; no successful verification claimed"
+    status, error = engine._failure_outcome(_outcome_run(engine, "f-3"), ProviderError("rate limited", code="rate_limited"))
+    assert status == "failed" and error == "Model call failed (rate_limited): rate limited"
+
+
+def test_failure_outcome_prefers_cancellation_then_pending_cleanup(engine):
+    cancelled = _outcome_run(engine, "f-cancelled")
+    engine.cancel_flags["f-cancelled"].set()
+    assert engine._failure_outcome(cancelled, RuntimeError("boom")) == ("cancelled", None)
+    cancelling = _outcome_run(engine, "f-cancelling", workers_pending_cleanup=True)
+    engine.cancel_flags["f-cancelling"].set()
+    assert engine._failure_outcome(cancelling, RuntimeError("boom")) == ("cancelling", None)
+    pending = _outcome_run(engine, "f-pending", workers_pending_cleanup=True)
+    assert engine._failure_outcome(pending, PolicyError("x")) == ("cancelling", "x")

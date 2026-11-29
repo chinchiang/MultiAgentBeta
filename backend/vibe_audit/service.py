@@ -409,44 +409,8 @@ class Engine:
         try:
             # Inside the try now: a direct cancel from here on is caught below and settles the attempt cleanly.
             self.started.add(asyncio.current_task())
-            graph=StateGraph(GraphState)
-            previous=START
-            for stage in STAGES:
-                async def node(state, stage=stage):
-                    self.check_active(run)
-                    if stage in run.get("completed_stages",[]):
-                        return state
-                    run["stage"]=stage
-                    await self.note(run,"Entering "+stage)
-                    await getattr(self,"_"+stage)(run)
-                    self.check_active(run)
-                    run.setdefault("completed_stages",[]).append(stage)
-                    await self.store.persist(run)
-                    if stage=="whitebox":
-                        # Resume skips completed stages, so nothing reads the staged copy (and its secret files) again.
-                        await asyncio.to_thread(self.discard_staging_copy,run)
-                        await self.store.persist(run)
-                    return state
-                graph.add_node(stage,node)
-                graph.add_edge(previous,stage)
-                previous=stage
-            graph.add_edge(previous,END)
-            # No checkpointer: resume re-checks the gates against the stored run records and skips completed stages
-            # (the node guard above), which a graph checkpoint of only run_id could never drive, so writing one was
-            # dead weight. Progress lives in the run dict and the store, not in graph state.
-            await graph.compile().ainvoke({"run_id":run["id"]},{"recursion_limit":30})
-            run["stage"]="complete"
-            # Before the status, so a write-back gap it records counts against completion.
-            try:
-                await asyncio.to_thread(self.record_retest,run)
-            except Exception as exc:
-                # The retest itself finished; only the write-back to its parent did not.
-                run["gaps"].append(f"This retest's outcome could not be written back to the parent assessment ({type(exc).__name__})")
-            # A cancel that came while the write-back ran in its thread still ends the attempt as cancelled.
-            if self.cancel_flags[run["id"]].is_set():
-                raise asyncio.CancelledError()
-            run["status"]="incomplete" if any(e["status"] in {"inconclusive","blocked","execution_error","outcome_unknown"} for e in run["executions"]) or run["gaps"] else "completed"
-            self.event(run,"Workflow finished. Completion is not a guarantee of security.",closing=True)
+            await self._compile_run_graph(run).ainvoke({"run_id":run["id"]},{"recursion_limit":30})
+            await self._finalize_completion(run)
         except CaseApprovalRequired as pending:
             run["status"]="awaiting_approval"
             self.event(run,f"{len(pending.args[0])} model-designed case(s) wait for operator approval; no request was sent","warning",closing=True)
@@ -454,41 +418,112 @@ class Engine:
             run["status"]="cancelling" if run.get("workers_pending_cleanup") else "cancelled"
             self.event(run,"Worker cleanup still pending" if run.get("workers_pending_cleanup") else "Bounded workers returned; run cancelled","warning",closing=True)
         except Exception as exc:
-            if self.cancel_flags[run["id"]].is_set():
-                run["status"]="cancelling" if run.get("workers_pending_cleanup") else "cancelled"
+            status,error=self._failure_outcome(run,exc)
+            run["status"]=status
+            # error is None only for a cancellation that reached here as an ordinary exception: no failure note, and
+            # no error text to surface. Otherwise the fixed local text is diagnosable and embeds no sensitive data.
+            if error is None:
                 self.event(run,"Workflow returned after cancellation; no further capabilities remain","warning",closing=True)
                 return
-            run["status"]="cancelling" if run.get("workers_pending_cleanup") else "blocked" if isinstance(exc,PolicyError) else "failed"
             note_failure(f"run {run['id']} stage {run.get('stage')}",exc)
-            # Exception bodies from provider/targets can include sensitive data: never expose them.
-            # Policy and catalog messages are fixed local text, so they stay diagnosable.
-            from .providers import ProviderError
-            # ProviderError text is fixed local wording that never embeds provider bodies or credentials.
-            run["error"]=(str(exc) if isinstance(exc,(PolicyError,CatalogError)) else f"Model call failed ({exc.code}): {exc}" if isinstance(exc,ProviderError)
-                        else f"{type(exc).__name__}: operation failed; no successful verification claimed")
-            run["error_zh"]=zh(run["error"])
+            run["error"]=error
+            run["error_zh"]=zh(error)
             self.event(run,run["error"],"error",closing=True)
         finally:
-            self.policy.revoke(run["id"])
-            # Each closing step runs even when the one before it failed, and runs to its end even when the attempt is
-            # cancelled again meanwhile (a closing loop cancels every task): that cancellation is held until the last
-            # save has been tried, so the final state is stored or kept in unsaved, never lost.
-            # Whatever ended the attempt, its copy of the repository's secret files goes; a resume restages.
-            done,stopped=await to_the_end(self.discard_staging_copy,run)
-            if done.exception() is not None:
-                note_failure(f"run {run['id']} staging cleanup",done.exception())
-            done,again=await to_the_end(self.settle_sent_jobs,run,"The workflow stopped before this request's result was recorded; its outcome is unknown")
-            stopped=stopped or again
-            settled=done.exception() is None
-            if not settled:
-                # The journal still marks them sent: the last save settles them first, or else flush_unsaved, the next
-                # recover or a restart does.
-                note_failure(f"run {run['id']} settling sent jobs",done.exception())
-            run["active_seconds"]=elapsed_seconds(run)
-            run["attempt_started_at"]=None
-            await self.save_final(run,settle=not settled,stopping=stopped is not None)
+            stopped=await self._close_out_attempt(run)
             if stopped is not None:
                 raise stopped
+
+    def _compile_run_graph(self,run):
+        """The staged workflow graph for this run, compiled. No checkpointer: resume re-checks the gates against the
+        stored run records and skips completed stages (see _run_stage), which a graph checkpoint of only run_id could
+        never drive, so writing one was dead weight. Progress lives in the run dict and the store, not graph state."""
+        graph=StateGraph(GraphState)
+        previous=START
+        for stage in STAGES:
+            async def node(state, stage=stage):
+                return await self._run_stage(run,stage,state)
+            graph.add_node(stage,node)
+            graph.add_edge(previous,stage)
+            previous=stage
+        graph.add_edge(previous,END)
+        return graph.compile()
+
+    async def _run_stage(self,run,stage,state):
+        """One graph node: run the stage unless a resume already completed it, persist the progress, and drop the
+        staged secret copy once whitebox is done (a resume skips completed stages, so nothing reads it again)."""
+        self.check_active(run)
+        if stage in run.get("completed_stages",[]):
+            return state
+        run["stage"]=stage
+        await self.note(run,"Entering "+stage)
+        await getattr(self,"_"+stage)(run)
+        self.check_active(run)
+        run.setdefault("completed_stages",[]).append(stage)
+        await self.store.persist(run)
+        if stage=="whitebox":
+            await asyncio.to_thread(self.discard_staging_copy,run)
+            await self.store.persist(run)
+        return state
+
+    async def _finalize_completion(self,run):
+        """After the graph: write a retest's outcome back to its parent, honour a cancel that arrived meanwhile, and
+        set the completed/incomplete status with the closing event."""
+        run["stage"]="complete"
+        # Before the status, so a write-back gap it records counts against completion.
+        try:
+            await asyncio.to_thread(self.record_retest,run)
+        except Exception as exc:
+            # The retest itself finished; only the write-back to its parent did not.
+            run["gaps"].append(f"This retest's outcome could not be written back to the parent assessment ({type(exc).__name__})")
+        # A cancel that came while the write-back ran in its thread still ends the attempt as cancelled.
+        if self.cancel_flags[run["id"]].is_set():
+            raise asyncio.CancelledError()
+        run["status"]=self._completion_status(run)
+        self.event(run,"Workflow finished. Completion is not a guarantee of security.",closing=True)
+
+    def _completion_status(self,run):
+        """completed only when nothing is left unsettled: no execution is inconclusive, blocked, in error or of an
+        unknown outcome, and there are no gaps."""
+        unsettled=any(e["status"] in {"inconclusive","blocked","execution_error","outcome_unknown"} for e in run["executions"])
+        return "incomplete" if unsettled or run["gaps"] else "completed"
+
+    def _failure_outcome(self,run,exc):
+        """(status, error_text) for a failed attempt. error_text is None when the failure is a cancellation that
+        reached here as an ordinary exception (the cancel flag is set): it carries no error and takes no failure note.
+        Exception bodies from providers or targets can embed sensitive data, so only fixed local text is surfaced;
+        policy and catalog messages are fixed local text and stay diagnosable, and so is ProviderError wording."""
+        pending=run.get("workers_pending_cleanup")
+        if self.cancel_flags[run["id"]].is_set():
+            return ("cancelling" if pending else "cancelled"),None
+        from .providers import ProviderError
+        status="cancelling" if pending else "blocked" if isinstance(exc,PolicyError) else "failed"
+        error=(str(exc) if isinstance(exc,(PolicyError,CatalogError))
+               else f"Model call failed ({exc.code}): {exc}" if isinstance(exc,ProviderError)
+               else f"{type(exc).__name__}: operation failed; no successful verification claimed")
+        return status,error
+
+    async def _close_out_attempt(self,run):
+        """The attempt's closeout, run whatever ended it: revoke capabilities, drop the staged secret copy, settle any
+        sent jobs, and take the last save. Each closing step runs even when the one before it failed, and runs to its
+        end even when the attempt is cancelled again meanwhile (a closing loop cancels every task). Returns that held
+        cancellation for _run to re-raise once the last save has been tried, so the final state is never lost."""
+        self.policy.revoke(run["id"])
+        # Whatever ended the attempt, its copy of the repository's secret files goes; a resume restages.
+        done,stopped=await to_the_end(self.discard_staging_copy,run)
+        if done.exception() is not None:
+            note_failure(f"run {run['id']} staging cleanup",done.exception())
+        done,again=await to_the_end(self.settle_sent_jobs,run,"The workflow stopped before this request's result was recorded; its outcome is unknown")
+        stopped=stopped or again
+        settled=done.exception() is None
+        if not settled:
+            # The journal still marks them sent: the last save settles them first, or else flush_unsaved, the next
+            # recover or a restart does.
+            note_failure(f"run {run['id']} settling sent jobs",done.exception())
+        run["active_seconds"]=elapsed_seconds(run)
+        run["attempt_started_at"]=None
+        await self.save_final(run,settle=not settled,stopping=stopped is not None)
+        return stopped
 
     async def save_final(self,run,settle=False,stopping=False):
         """The attempt's last save, retried through a short store outage. When every try fails, the final state stays
