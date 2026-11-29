@@ -74,6 +74,9 @@ jobs:
         working-directory: frontend
       - run: npm run typecheck
         working-directory: frontend
+      # Formatting is Prettier's; a source file it would change fails here (run npm run format).
+      - run: npm run format:check
+        working-directory: frontend
       # Mistakes, not style: the recommended JS/TS rules and React's rules of hooks.
       - run: npm run lint
         working-directory: frontend
