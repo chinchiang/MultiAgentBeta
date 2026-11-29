@@ -311,17 +311,17 @@ async def test_oversized_model_payload_keeps_cited_files_or_blocks(engine,monkey
     run=await finished_demo(engine)
     cited={"path":"synthetic/orders.py","content":"x"*400}
     other={"path":"vendor/big.js","content":"y"*4000}
-    monkeypatch.setattr(engine,"source",lambda run:{"digest":"d","files":[cited,other]})
+    snapshot={"digest":"d","files":[cited,other]}
     monkeypatch.setattr(providers,"MAX_PAYLOAD_BYTES",100000)
-    assert engine.fitted_source(run,{"candidates":[]},"Challenger")["files"]==[cited,other]
+    assert engine.fitted_source(run,snapshot,{"candidates":[]},"Challenger")["files"]==[cited,other]
     # Past the limit only the files findings cite keep their text, and the omission is a recorded gap.
     monkeypatch.setattr(providers,"MAX_PAYLOAD_BYTES",3000)
-    fitted=engine.fitted_source(run,{"candidates":[]},"Challenger")
+    fitted=engine.fitted_source(run,snapshot,{"candidates":[]},"Challenger")
     assert [f["content"] for f in fitted["files"]]==[cited["content"],""] and fitted["files"][1]["omitted"]
     assert any(gap.startswith("Challenger: the model payload limit omitted the text of 1 of 2") for gap in run["gaps"])
     monkeypatch.setattr(providers,"MAX_PAYLOAD_BYTES",200)
     with pytest.raises(PolicyError,match="payload limit"):
-        engine.fitted_source(run,{"candidates":[]},"Challenger")
+        engine.fitted_source(run,snapshot,{"candidates":[]},"Challenger")
 
 
 async def test_reviewer_payload_drops_the_largest_uncited_files_first(engine,monkeypatch):
@@ -330,9 +330,9 @@ async def test_reviewer_payload_drops_the_largest_uncited_files_first(engine,mon
     run["findings"]=[]
     # Control characters grow sixfold under JSON escaping, past what the raw-text snapshot cap counts.
     files=[{"path":"a.py","content":"a"*500},{"path":"b.bin","content":"\x01"*600},{"path":"c.py","content":"c"*400}]
-    monkeypatch.setattr(engine,"source",lambda run:{"digest":"d","files":files})
+    snapshot={"digest":"d","files":files}
     monkeypatch.setattr(providers,"MAX_PAYLOAD_BYTES",2500)
-    fitted=engine.fitted_source(run,{"core_questions":[]},"Reviewers")
+    fitted=engine.fitted_source(run,snapshot,{"core_questions":[]},"Reviewers")
     assert [bool(f["content"]) for f in fitted["files"]]==[True,False,True]
     assert len(json.dumps({"core_questions":[],"source":fitted},ensure_ascii=False).encode())<=2500
 
@@ -401,7 +401,7 @@ async def test_threat_model_that_drops_a_provided_case_threat_blocks_early(engin
     run["manifest_hash"]=digest(run["manifest"])
     engine.model_port=FakePort(answer=lambda profile,messages,schema:answer_with(proposal))
     arm_attempt(engine,run)
-    monkeypatch.setattr(engine,"fitted_source",lambda run,payload,label:{"files":[]})
+    monkeypatch.setattr(engine,"fitted_source",lambda run,source,payload,label:{"files":[]})
     with pytest.raises(PolicyError,match="T-RENAMED"):
         await engine._threat_model(run)
 
@@ -421,7 +421,7 @@ async def test_threat_modeler_sees_provided_cases_without_their_headers_or_body(
         return answer_with(proposal)
     engine.model_port=FakePort(answer=answer)
     arm_attempt(engine,run)
-    monkeypatch.setattr(engine,"fitted_source",lambda run,payload,label:{"files":[]})
+    monkeypatch.setattr(engine,"fitted_source",lambda run,source,payload,label:{"files":[]})
     monkeypatch.setattr(engine.policy,"threat_gate",lambda run:None)
     await engine._threat_model(run)
     provided=seen[0]["provided_cases"]
@@ -2759,7 +2759,7 @@ async def test_challenger_works_on_short_labels_and_drops_a_challenge_of_no_find
                                               {"finding_id":"F-99","counterevidence":"invented","missing_evidence":""}]})
         return answer_with({"assets":[],"dataflows":[],"roles":[],"gaps":[]})
     engine.model_port=FakePort(answer=answer)
-    monkeypatch.setattr(engine,"fitted_source",lambda run,payload,label:{"files":[]})
+    monkeypatch.setattr(engine,"fitted_source",lambda run,source,payload,label:{"files":[]})
     await engine._adjudication(run)
     # The model sees labels, never the finding UUIDs; its answer is mapped back.
     assert seen["ids"]==[f"F-{n}" for n in range(1,len(run["findings"])+1)]
@@ -3057,7 +3057,7 @@ async def live_adjudication(engine,monkeypatch,answer):
     run.update(mode="live",stage="adjudication")
     for review in run["reviews"]:
         review.pop("evidence",None)
-    monkeypatch.setattr(engine,"fitted_source",lambda run,payload,label:{"files":[]})
+    monkeypatch.setattr(engine,"fitted_source",lambda run,source,payload,label:{"files":[]})
     engine.model_port=FakePort(answer=answer)
     return run
 
@@ -3390,3 +3390,41 @@ def test_startup_prunes_with_a_thirty_day_window_by_default(engine, monkeypatch)
     assert len(calls) == 1
     age = datetime.now(UTC) - datetime.fromisoformat(calls[0])
     assert 29 * 86400 < age.total_seconds() < 31 * 86400
+
+
+def test_fitted_source_uses_the_passed_snapshot_without_reading_evidence(engine, monkeypatch):
+    # The blocking evidence read is lifted to the caller (once per stage, off the loop); fitted_source only sizes and
+    # trims the snapshot it is handed, on the event loop, so it must never touch the store itself.
+    monkeypatch.setattr(engine.store, "evidence", lambda *a, **k: pytest.fail("fitted_source must not read evidence"))
+    snapshot = {"files": [{"path": "a.py", "content": "x"}]}
+    assert engine.fitted_source({"id": "r1", "findings": [], "gaps": []}, snapshot, {"q": ["x"]}, "Reviewers") == snapshot
+
+
+def test_keep_verified_references_uses_the_passed_snapshot_without_reading_evidence(engine, monkeypatch):
+    # Same contract: keep_verified_references drops unverifiable citations and records a limitation on the run, on the
+    # event loop, against the snapshot it is handed, and never reads the store itself.
+    monkeypatch.setattr(engine.store, "evidence", lambda *a, **k: pytest.fail("keep_verified_references must not read evidence"))
+    run = {"id": "r2", "gaps": [], "limitations": []}
+    items = [{"id": "X", "source_refs": [{"file": "missing.py", "line": 1}]}]
+    engine.keep_verified_references(run, {"files": [{"path": "a.py", "content": "x"}]}, items, "source_refs", "Threat model")
+    assert items[0]["source_refs"] == []
+    assert any("Threat model" in message for message in run["limitations"])
+
+
+async def test_threat_model_reads_the_snapshot_once_off_the_loop_and_writes_on_the_loop(engine, monkeypatch):
+    # The regression this guards: freeze adds the top-level run["requirements"] key and records limitations. Run in a
+    # worker thread, that could race a concurrent cancel's copy.deepcopy(run) on the loop. So the only work off the
+    # loop must be the evidence read, exactly once, and every run-dict write must stay on the event loop.
+    import threading
+    run = await finished_demo(engine)
+    run.update(status="running", stage="threat_model")
+    loop_thread = threading.get_ident()
+    reads, writes = [], []
+    real_read = engine.store.evidence
+    monkeypatch.setattr(engine.store, "evidence", lambda record, run_id: (reads.append(threading.get_ident()), real_read(record, run_id))[1])
+    real_keep = engine.keep_verified_references
+    monkeypatch.setattr(engine, "keep_verified_references", lambda *a, **k: (writes.append(threading.get_ident()), real_keep(*a, **k))[1])
+    await engine._threat_model(run)
+    assert len(reads) == 1 and reads[0] != loop_thread
+    assert writes and all(thread == loop_thread for thread in writes)
+    assert run["requirements"] and run["threat_model"]["hash"]
