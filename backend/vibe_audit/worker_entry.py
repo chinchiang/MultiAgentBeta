@@ -642,7 +642,7 @@ class Supervisor:
             self.lifecycle.append("worker_terminated" if cleanup else "cleanup_unknown")
             if not completed or not cleanup:
                 # A policy stop is only 'blocked' when every dispatch it interrupted has a known outcome.
-                result={"status":"blocked" if self.policy_blocked and not self.unknown_dispatch else "outcome_unknown","reason":self.policy_blocked or self.reason or "Worker cleanup could not be confirmed","cleanup_confirmed":cleanup,"broker_observations":self.broker_observations,"deployment_changed":self.deployment_changed}
+                result={"status":"blocked" if self.policy_blocked and not self.unknown_dispatch else "outcome_unknown","reason":self.policy_blocked or (self.reason if not completed else None) or "Worker cleanup could not be confirmed","cleanup_confirmed":cleanup,"broker_observations":self.broker_observations,"deployment_changed":self.deployment_changed}
                 self.lease.revoke(self.cap["id"],result["reason"])
             else:
                 result=json.loads(bytes(outputs[0]))
@@ -659,6 +659,10 @@ class Supervisor:
             Path(self.task["result_file"]).write_text(json.dumps(result),encoding="utf-8")
         except Exception as exc:
             self.revoke_network("Supervisor or worker result failed")
+            # The egress may already be closed (a worker that finished, then a result that could not be read), which makes
+            # revoke_network return early; the lease must still be revoked. A finished task is left as it is.
+            try: self.lease.revoke(self.cap["id"],"Supervisor or worker result failed")
+            except Exception: pass
             if self.task["backend"]=="docker": self.docker_control("kill",self.task["container_name"]);self.docker_control("rm","--force",self.task["container_name"])
             terminate_tree(self.child)
             import traceback

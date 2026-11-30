@@ -413,7 +413,7 @@ threats:
       名稱改為 control-N；fixture 路徑的 request_sequence 由 supervisor 與控制台判定，容器只拿案例 ID 與各 step 的請求（method、path、
       headers、identity、body），標籤改為 step-N，不含 oracle，也不含 step 的預期狀態與 required_text；supervisor 在未達成的 step
       停止並以 502 拒絕下一個請求，控制台再依 supervisor 的紀錄逐步重驗，容器自報的 completed 不能讓失敗的 reset／cleanup 過關
-      （worker_entry.py:195-198、312-338、577、769；worker_runtime.py:158-192）。tool 任務只跑操作者自填的案例，照原樣交給容器。
+      （worker_entry.py:195-198、312-338、577、773；worker_runtime.py:158-192）。tool 任務只跑操作者自填的案例，照原樣交給容器。
       模型寫的 forbidden_text 與 required_text 每項至多 120 字（contracts.py:182）。
       殘留：(1) 容器逃逸同 t-container-escape（已接受）。(2) 若目標回應攻陷了 http_case 的容器，容器內的程式仍知道模型寫的 oracle 與
       control 文字（每個案例至多約 26 KB）；fixture 路徑的容器只知道會送出的 step 請求（本文即送往 model_body 端點的內容）。兩者都可藉

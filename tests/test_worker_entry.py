@@ -698,9 +698,9 @@ def test_a_result_that_is_not_an_object_is_reported_as_a_supervisor_failure_that
     assert result["error_type"] == "ValueError" and isinstance(result["error_location"], int)
     assert result["cleanup_confirmed"] is False
     assert json.loads(Path(supervisor.task["result_file"]).read_text()) == result
-    # The egress was already closed when the worker finished; the lease itself is left to expire with its TTL,
-    # because revoke_network returns early the second time (see the findings in the pull request).
-    assert supervisor.revoked.is_set()
+    # The egress was already closed when the worker finished, so revoke_network returns early the second time;
+    # the lease is revoked by the failure path itself.
+    assert supervisor.revoked.is_set() and lease_is_revoked(leases, supervisor)
 
 
 def test_a_supervisor_that_cannot_write_the_worker_task_says_nothing_was_started(leases, monkeypatch, tmp_path, stdout):
@@ -777,9 +777,29 @@ def test_a_container_that_cannot_be_removed_is_not_reported_as_stopped(leases, m
     result = final_result(stdout)
     assert result["status"] == "outcome_unknown" and result["cleanup_confirmed"] is False
     assert result["lifecycle"][-1] == "cleanup_unknown"
-    # The reason is the last one recorded, the completion note, not a cleanup message (see the findings in the pull request).
-    assert result["reason"] == "Worker completed; egress closed"
+    assert result["reason"] == "Worker cleanup could not be confirmed", "the completion note is not a reason to doubt the cleanup"
     assert lease_is_revoked(leases, supervisor)
+
+
+def test_a_failed_worker_whose_container_also_cannot_be_removed_keeps_the_reason_it_failed_for(leases, monkeypatch, tmp_path, stdout):
+    supervisor, _, _ = docker_supervisor(leases, monkeypatch, tmp_path, [FakeChild(), FakeChild(code=1)], lambda *a: a[0] != "rm")
+    run_supervisor(supervisor, stdout)
+    result = final_result(stdout)
+    assert result["cleanup_confirmed"] is False and result["lifecycle"][-1] == "cleanup_unknown"
+    assert result["reason"] == "Worker exited without a valid result", "the cleanup message only replaces a completion note"
+
+
+@posix_only
+def test_a_result_that_cannot_be_saved_after_the_task_was_journaled_leaves_the_finished_task_alone(leases, monkeypatch, tmp_path, stdout):
+    supervisor = make_supervisor(leases, monkeypatch, tmp_path, argv=child_that_prints(GOOD_RESULT), result_file=str(tmp_path / "no-such-dir" / "result.json"))
+    run_supervisor(supervisor, stdout)
+    results = [f["result"] for f in stdout.frames() if f["kind"] == "result"]
+    assert [r["status"] for r in results] == ["completed", "outcome_unknown"], "the failure follows the result already sent"
+    assert results[-1]["reason"] == "Supervisor failed; task cannot be replayed"
+    binding = supervisor.cap["binding"]
+    journaled = leases.finished_result(run_id=binding["run_id"], case_hash="case", threat_hash="threat", manifest_hash="manifest",
+                                       operation="selftest", repetition=0, spec_hash=canonical_hash(supervisor.spec))
+    assert journaled is not None and journaled["status"] == "completed", "revoking a finished lease must not turn it into an unknown outcome"
 
 
 def test_a_create_error_is_reported_without_the_host_paths_in_it(leases, monkeypatch, tmp_path, stdout):
