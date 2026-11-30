@@ -18,7 +18,7 @@ python scripts/package-release.py --check                         # CI 會跑
 python scripts/redact-receipts.py --check                         # docs/ 裡的收據不得含主機或帳號名稱
 python scripts/reanchor-doc-refs.py                               # 改動程式後，把 docs/ 裡被移走的行號參照對回去（CI 對 pull request 跑 --check）
 python -m ruff check backend tests scripts                        # lint：未使用的名稱與匯入、語法錯誤、bugbear、bandit 資安規則、UP、SIM（規則在 pyproject.toml）
-python -m pip install --require-hashes -r requirements.audit.lock.txt   # 放進獨立 venv：pip-audit 與它的相依；CI 用它掃 requirements.lock.txt，已知無法升級的 filelock 公告在 ci.yml 逐項忽略
+python -m pip install --require-hashes -r requirements.audit.lock.txt   # 放進獨立 venv：pip-audit 與它的相依；CI 用它掃 requirements.lock.txt，不得忽略任何公告，暫時無法修的才逐項以編號忽略並寫明原因
 sh scripts/contract-smoke.sh                                      # 對真實 loopback 後端跑控制台的 SSR／API 契約 smoke（CI 會跑）
 sh scripts/dev-env.sh                                             # 本機重開機後重建 PostgreSQL 容器、離線 OSV 與 runtime-static.json（~/.cache/vibeaudit-dev），最後印出整合測試要的環境變數
 cd frontend && npm ci && npm run typecheck && npm test && npm run check:i18n && npm run check:messages && npm run build   # dist/ 有提交進版控；npm test 跑 tests/ 的 vitest 單元與元件測試；check:i18n 找出沒有英文對照的介面中文；check:messages 比對前後端讀訊息對照表的結果
@@ -73,7 +73,7 @@ python scripts/package-release.py --check                         # CI runs this
 python scripts/redact-receipts.py --check                         # receipts in docs/ name no host or account
 python scripts/reanchor-doc-refs.py                               # after changing code, re-anchor the line references in docs/ it moved (CI runs --check on pull requests)
 python -m ruff check backend tests scripts                        # lint: unused names and imports, syntax errors, bugbear, bandit security checks, UP, SIM (rules in pyproject.toml)
-python -m pip install --require-hashes -r requirements.audit.lock.txt   # into a separate venv: pip-audit and its closure; CI audits requirements.lock.txt with it, and the filelock advisories that cannot be upgraded yet are ignored by id in ci.yml
+python -m pip install --require-hashes -r requirements.audit.lock.txt   # into a separate venv: pip-audit and its closure; CI audits requirements.lock.txt with it and ignores no advisory; one that cannot be fixed yet is ignored by id, with the reason written next to it
 sh scripts/contract-smoke.sh                                      # the console's SSR/API contract smoke against a real loopback backend (CI runs it)
 sh scripts/dev-env.sh                                             # after a local reboot: rebuild the PostgreSQL container, offline OSV and runtime-static.json (~/.cache/vibeaudit-dev), then print the integration-test variables
 cd frontend && npm ci && npm run typecheck && npm test && npm run check:i18n && npm run check:messages && npm run build   # dist/ is committed; npm test runs the vitest unit and component tests in tests/; check:i18n finds interface Chinese with no English counterpart; check:messages compares how the console and backend read the message table
