@@ -260,7 +260,7 @@ def parse_tool_result(tool_id, result, *, case_id):
         elif tool_id == "schemathesis":
             data = raw("schemathesis.xml")
             _refuse_xml_declarations(data)
-            root = ET.fromstring(data)
+            root = ET.fromstring(data)  # noqa: S314  (_refuse_xml_declarations above rejects DOCTYPE and entities first)
             tests = list(root.iter("testcase"))
             if not tests:
                 raise ToolInputError("Schemathesis executed no test cases")

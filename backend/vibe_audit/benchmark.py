@@ -63,7 +63,7 @@ def load_dataset(path):
 def schedule(dataset, repetitions=3, seed=731, split="test"):
     if not 1 <= repetitions <= 100 or split not in {"train", "validation", "test"}:
         raise BenchmarkError("Invalid repetition count or split")
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311  (seeded so that a sample can be reproduced, not a secret)
     jobs = []
     for project in dataset["projects"]:
         if project["split"] != split:

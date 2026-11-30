@@ -11,7 +11,7 @@ Nothing is upgraded: the pins change only through scripts/hash-lock.py and npm, 
 any pinned version has an advisory, so the weekly workflow turns red for that and only that.
 """
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import json
 import re
 import sys
@@ -125,7 +125,7 @@ def report():
 
 
 def markdown(rows, show_all):
-    today = datetime.now(timezone.utc).date().isoformat()
+    today = datetime.now(UTC).date().isoformat()
     lines = [f"# Dependency drift ({today})", ""]
     shown = [row for row in rows if show_all or row["behind"] or row["advisories"]]
     lines.append(f"{len(rows)} pins checked; {sum(row['behind'] for row in rows)} behind the latest release; "

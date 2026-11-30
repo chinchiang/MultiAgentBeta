@@ -13,7 +13,7 @@ import zipfile
 
 
 def provision(root):
-    manifest = {"schema_version": 1, "downloaded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    manifest = {"schema_version": 1, "downloaded_at": datetime.datetime.now(datetime.UTC).isoformat(),
                 "scanner_version": "2.3.5", "ecosystems": []}
     for ecosystem in ("PyPI", "npm"):
         url = f"https://osv-vulnerabilities.storage.googleapis.com/{ecosystem}/all.zip"

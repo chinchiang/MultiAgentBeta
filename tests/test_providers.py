@@ -743,7 +743,7 @@ async def test_a_failed_model_call_names_its_status_but_never_its_body(profile, 
         status_code = failure
         # As _invoke records it: the status the transport really received.
         vibeaudit_http_status = failure
-    answers[:] = [asyncio.TimeoutError() if failure == "timeout" else StatusError("secret body text")]
+    answers[:] = [TimeoutError() if failure == "timeout" else StatusError("secret body text")]
     with pytest.raises(providers.ProviderError) as error:
         await send(profile, policy)
     assert error.value.code == code and "secret body" not in str(error.value)

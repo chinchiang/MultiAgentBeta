@@ -19,6 +19,7 @@ from vibe_audit.providers import ProviderError
 from vibe_audit.service import Engine, report_markdown, report_sarif
 from vibe_audit.stage_answers import Seat
 from vibe_audit.store import Store
+from datetime import UTC
 
 
 @pytest.fixture(autouse=True)
@@ -3382,10 +3383,10 @@ def test_prune_runs_removes_old_completed_runs_with_their_rows_and_evidence(engi
 
 
 def test_startup_prunes_with_a_thirty_day_window_by_default(engine, monkeypatch):
-    from datetime import datetime, timezone
+    from datetime import datetime
     calls = []
     monkeypatch.setattr(engine.store, "prune_runs", lambda before: (calls.append(before), [])[1])
     Engine(engine.store)
     assert len(calls) == 1
-    age = datetime.now(timezone.utc) - datetime.fromisoformat(calls[0])
+    age = datetime.now(UTC) - datetime.fromisoformat(calls[0])
     assert 29 * 86400 < age.total_seconds() < 31 * 86400

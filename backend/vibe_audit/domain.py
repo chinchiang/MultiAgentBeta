@@ -5,7 +5,7 @@ import ipaddress
 import json
 import re
 import ssl
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
@@ -16,7 +16,7 @@ from .contracts import OperatorCase, SecurityRequirement
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def digest(value: Any) -> str:

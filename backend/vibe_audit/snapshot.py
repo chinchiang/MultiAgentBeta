@@ -30,7 +30,7 @@ _SECRET_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx"
 _SECRET_NAMES = {"credentials", "credentials.json", "credential.json", "secrets.json", "secrets.yaml", "secrets.yml", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", ".npmrc", ".pypirc", ".netrc", "service-account.json", "service_account.json"}
 _PRIVATE_KEY = re.compile(r"-----BEGIN [^-\r\n]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [^-\r\n]*PRIVATE KEY(?: BLOCK)?-----|\Z)", re.S)
 # Short forms count only as a whole name segment (DB_PASS, smtp-pwd), so bypass or compass stay readable.
-_SECRET_WORDS = (r"api[_-]?key|password|passwd|secret|access[_-]?token|auth[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key"
+_SECRET_WORDS = (r"api[_-]?key|password|passwd|secret|access[_-]?token|auth[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key"  # noqa: S105  (a pattern of secret names to redact, not a secret)
                  r"|(?<![a-z])(?:pass(?:[_-]?phrase)?|pwd)(?![a-z])|(?:signing|encryption|hmac|master|webhook|access)[_-]?key")
 # SECRET_KEY / SECRET_KEY_BASE style names; password_hash and similar code stay readable for reviewers.
 _KEY_SUFFIX = r"(?:[_-]?key(?:[_-]?base)?)?"
