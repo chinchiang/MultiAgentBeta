@@ -140,7 +140,7 @@ def bound_model_credentials(environ: Mapping[str, str] | None = None) -> set[str
     return set(DEFAULT_CREDENTIAL_ORIGINS) | set(extra)
 
 
-def redact_credentials(
+def redact_credentials(  # noqa: UP047  (kept as is: this module is mutation-tested)
     value: T,
     manifest: Mapping[str, Any] | None = None,
     *,

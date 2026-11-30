@@ -502,7 +502,7 @@ def blocked(manifest, case, message, **kwargs):
 def test_prepared_request_defaults():
     assert _prepare_request({}, {}) == ("GET", "/", {"Accept": "application/json", "Accept-Encoding": "identity", "Connection": "close"}, None, [])
     method, path, headers, body, secrets = _prepare_request({}, {"method": "POST", "path": "/ok!", "body": {"m": "中"}})
-    assert (method, path, body, secrets) == ("POST", "/ok!", '{"m": "中"}'.encode("utf-8"), [])
+    assert (method, path, body, secrets) == ("POST", "/ok!", '{"m": "中"}'.encode(), [])
     assert list(headers.items()) == [("Accept", "application/json"), ("Accept-Encoding", "identity"), ("Connection", "close"), ("Content-Type", "application/json")]
 
 
@@ -1005,7 +1005,7 @@ async def test_execute_case_enforces_strict_ascii_length_deployment_header_and_u
     replies = {
         "/plus": b"HTTP/1.1 200 OK\r\nContent-Length: +5\r\nConnection: close\r\n\r\nhello",
         "/space": b"HTTP/1.1 200 OK\r\nContent-Length:  5 \r\nConnection: close\r\n\r\nhello",
-        "/non-ascii": "HTTP/1.1 200 OK\r\nContent-Length: ۱۲\r\nConnection: close\r\n\r\n123456789012".encode("utf-8"),
+        "/non-ascii": "HTTP/1.1 200 OK\r\nContent-Length: ۱۲\r\nConnection: close\r\n\r\n123456789012".encode(),
         "/declared-big": b"HTTP/1.1 200 OK\r\nContent-Length: 999999\r\nConnection: close\r\n\r\nx",
         "/body-big": b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + b"x" * 64,
         "/gzip": response(200, b"x", ["Content-Encoding: gzip"]),

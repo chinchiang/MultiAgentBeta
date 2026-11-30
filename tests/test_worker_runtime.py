@@ -997,7 +997,7 @@ def test_supervisor_forward_delegates_to_target_transport_and_refuses_non_ascii_
     raw_listener.listen()
     port=raw_listener.getsockname()[1]
     replies=[
-        "HTTP/1.1 200 OK\r\nContent-Length: ۱۲\r\nConnection: close\r\n\r\n123456789012".encode("utf-8"),
+        "HTTP/1.1 200 OK\r\nContent-Length: ۱۲\r\nConnection: close\r\n\r\n123456789012".encode(),
         b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Type: text/plain\r\nX-Deploy: v1\r\nConnection: close\r\n\r\nok",
         b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
     ]
@@ -1063,7 +1063,7 @@ def test_supervisor_forward_delegates_to_target_transport_and_refuses_non_ascii_
             "incomplete_body":"Incomplete or oversized response",
             "invalid_utf8":"Response body is not UTF-8",
         }
-        assert BROKER_REFUSALS=={**expected_pre_send,**expected_post_send}
+        assert {**expected_pre_send,**expected_post_send} == BROKER_REFUSALS
         pin_rules={"invalid_allowed_ips","no_allowed_ips","refused_ip","dns_failed","unlisted_ip"}
         for rule,expected_reason in expected_pre_send.items():
             if rule in pin_rules:

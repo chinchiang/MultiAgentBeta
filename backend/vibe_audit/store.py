@@ -619,7 +619,7 @@ class Store:
         run = json.loads(row[0])
         return {key: run.get(key) for key in SUMMARY_FIELDS}
 
-    def summaries(self) -> "builtins.list[dict]":
+    def summaries(self) -> builtins.list[dict]:
         """The inventory of runs: what a list shows, without events, findings, cases or evidence records."""
         with self.lock:
             rows = self._execute(self.sql["runs"]).fetchall()

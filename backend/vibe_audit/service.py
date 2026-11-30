@@ -7,7 +7,7 @@ import json
 import html
 import re
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from functools import partial
 from typing import Any, TypedDict
 
@@ -68,7 +68,7 @@ class Engine:
         store.claim_controller()
         # Drop completed runs past the retention window before recovery lists and rewrites what is left.
         if run_retention_days > 0:
-            store.prune_runs((datetime.now(timezone.utc)-timedelta(days=run_retention_days)).isoformat())
+            store.prune_runs((datetime.now(UTC)-timedelta(days=run_retention_days)).isoformat())
         for run in store.list():
             self.interrupted(run,restarted=True)
         self.sweep_staging()

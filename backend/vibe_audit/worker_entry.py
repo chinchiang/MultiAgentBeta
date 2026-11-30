@@ -76,7 +76,7 @@ def docker_api(method,path,timeout=5):
         except ValueError: server=()
         if status!=200 or len(server)!=2 or server<DOCKER_API_MIN:
             raise ValueError("Docker Engine API 1.44 (Docker 25) or newer is required")
-        _docker_api_version="v%d.%d"%min(server,DOCKER_API_MAX)
+        _docker_api_version="v%d.%d"%min(server,DOCKER_API_MAX)  # noqa: UP031  (a tuple formatted with %d.%d)
     return _docker_request(method,"/"+_docker_api_version+path,timeout)
 
 
@@ -136,7 +136,7 @@ def terminate_tree(proc):
 
 def spawn(argv,**kwargs):
     options={"creationflags":0x08000200} if os.name=="nt" else {"start_new_session":True}
-    proc=subprocess.Popen(argv,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,**options,**kwargs)
+    proc=subprocess.Popen(argv,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,**options,**kwargs)  # noqa: S603  (argv is built by the supervisor, never from target text)
     if os.name=="nt":
         import ctypes
         from ctypes import wintypes
@@ -550,7 +550,7 @@ class Supervisor:
             class Server(socketserver.ThreadingUnixStreamServer): daemon_threads=True
             address=str(Path(self.task["broker_dir"])/"broker.sock")
             self.server=Server(address,Handler)
-            os.chmod(address,0o666)
+            os.chmod(address,0o666)  # noqa: S103  (the black-box worker runs as another UID and must reach the broker socket)
             endpoint={"unix":"/broker/broker.sock"}
         else:
             class Server(socketserver.ThreadingTCPServer): daemon_threads=True;allow_reuse_address=True

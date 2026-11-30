@@ -33,7 +33,7 @@ def elapsed_seconds(run: dict) -> float:
     """Active time across attempts; the gap between an interruption and its resume spends no budget."""
     total = run.get("active_seconds", 0)
     if run.get("attempt_started_at"):
-        total += (datetime.now(timezone.utc)-datetime.fromisoformat(run["attempt_started_at"])).total_seconds()
+        total += (datetime.now(timezone.utc)-datetime.fromisoformat(run["attempt_started_at"])).total_seconds()  # noqa: UP017  (kept as is: this module is mutation-tested)
     return total
 
 
@@ -154,7 +154,7 @@ class Policy:
                 plan_case(run["manifest"],case,live=run["mode"]=="live")
             except RequestRefused as refused:
                 raise PolicyError(GATE_REFUSALS[refused.rule]) from None
-            if run["mode"]=="live":
+            if run["mode"]=="live":  # noqa: SIM102  (kept as is: this module is mutation-tested)
                 if case.get("fixture_profile"):
                     from .fixture_protocol import fixture_profile_hash
                     if case.get("fixture_profile_hash")!=fixture_profile_hash(case["fixture_profile"]):

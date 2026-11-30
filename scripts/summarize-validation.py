@@ -21,7 +21,7 @@ for path in sorted((root/"docs").glob("*.xml")):
         "skip_reasons":sorted({node.get("message","") for node in doc.iter("skipped")}),
         "failures_detail":[{"test":test.get("classname","")+"."+test.get("name",""),"reason":node.get("message","")}
             for test in doc.iter("testcase") for node in list(test) if node.tag in {"failure","error"}]})
-result = {"generated_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),
+result = {"generated_at":datetime.datetime.now(datetime.UTC).isoformat(),
     "model_endpoints_tested":False,"efficacy_established":False,
     "note":"Suites overlap; do not add counts as distinct tests. JUnit successful records include subtests where emitted. Docker, database and synthetic model contracts are separate evidence.",
     "reports":reports}

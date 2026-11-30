@@ -16,7 +16,7 @@ import json
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from html import unescape
 from pathlib import Path
 from urllib.parse import quote
@@ -87,7 +87,7 @@ def fetch(item):
             json.loads(data)
         (ROOT / spec["file"]).write_bytes(data)
         return name, spec | {"sha256": sha(data), "final_url": response.url,
-                             "retrieved_at": datetime.now(timezone.utc).isoformat()}
+                             "retrieved_at": datetime.now(UTC).isoformat()}
 
 
 def main():
@@ -191,7 +191,7 @@ def main():
           "Official PDF download returned no-access HTML; published repository mapping and announcement are the ingested sources."])
     previous = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8")) if (ROOT / "manifest.json").is_file() else {}
     # Unchanged collections keep their timestamp, so a rebuild with no content change is byte-identical.
-    generated_at = previous["generated_at"] if previous.get("collections") == json.loads(json.dumps(collections)) else datetime.now(timezone.utc).isoformat()
+    generated_at = previous["generated_at"] if previous.get("collections") == json.loads(json.dumps(collections)) else datetime.now(UTC).isoformat()
     manifest = {"schema_version": 1, "generated_at": generated_at, "collections": collections,
                 "trust_note": "Hashes detect local drift against this trusted manifest; they are not OWASP signatures.",
                 "id_conventions": {"ASVS": "ASVS- namespace + official versioned ID; official v5.0.0-* accepted as explicit aliases", "WSTG": "OWASP version-qualified WSTG-v42-*", "LLM": "Official LLMnn:2026", "AGENTIC": "Official ASInn with explicit :2026 application qualifier"}}

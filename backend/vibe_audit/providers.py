@@ -53,7 +53,7 @@ class _NotSent(ProviderError):
     """The endpoint could not be resolved or connected, so no request byte left the controller."""
 
 
-def _not_sent(exc: BaseException | None) -> "_NotSent | None":
+def _not_sent(exc: BaseException | None) -> _NotSent | None:
     # SDKs wrap transport errors; the original stays on the cause/context chain.
     seen = set()
     while exc is not None and id(exc) not in seen:
@@ -64,7 +64,7 @@ def _not_sent(exc: BaseException | None) -> "_NotSent | None":
     return None
 
 
-def _unsent(exc: BaseException) -> "_NotSent":
+def _unsent(exc: BaseException) -> _NotSent:
     """A failure before the transport wrote anything: fixed text, since SDK messages are not reviewed."""
     if isinstance(exc, ProviderError):
         return _NotSent(str(exc), code=exc.code)

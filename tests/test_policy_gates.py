@@ -8,7 +8,7 @@ import json
 import re
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 
 import pytest
@@ -65,7 +65,7 @@ def refused(gate, record, message):
 def test_sealed_ignores_the_hash_field_and_elapsed_time_adds_the_running_attempt():
     assert sealed({"a": 1, "hash": "x"}) == sealed({"a": 1}) == digest({"a": 1})
     assert elapsed_seconds({}) == 0 and elapsed_seconds({"active_seconds": 7}) == 7
-    started = (datetime.now(timezone.utc) - timedelta(seconds=30)).isoformat()
+    started = (datetime.now(UTC) - timedelta(seconds=30)).isoformat()
     assert 36 <= elapsed_seconds({"active_seconds": 7, "attempt_started_at": started}) < 40
 
 
