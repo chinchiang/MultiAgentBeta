@@ -208,3 +208,64 @@ async def test_tool_and_fixture_tasks_stay_inside_the_run_time_budget():
 def test_playwright_sends_every_body_as_json_like_the_supervisor_expects():
     from vibe_audit.tool_runners import _PLAYWRIGHT
     assert "data:c.body===null?undefined:JSON.stringify(c.body)" in _PLAYWRIGHT
+
+
+@pytest.mark.asyncio
+async def test_run_tool_keeps_supervisor_recorded_leak_when_tool_container_fails():
+    from vibe_audit.tool_runners import run_tool
+
+    class FailingToolRuntime:
+        def __init__(self, body):
+            self.body = body
+
+        async def execute_tool(self, spec, *, manifest, cancel_event, request_hook, lease_hook, repetition):
+            return {
+                "status": "execution_error",
+                "exit_code": 1,
+                "stdout": "",
+                "stderr": "tool crashed after receiving response",
+                "artifacts": {},
+                "reason": "Tool exited with status 1",
+                "cleanup_confirmed": True,
+                "broker_observations": [{
+                    "case_id": "C-1",
+                    "method": "GET",
+                    "path": "/secret",
+                    "identity": None,
+                    "status_code": 200,
+                    "body": self.body,
+                    "complete": True,
+                    "peer_ip": "127.0.0.1",
+                }],
+            }
+
+    manifest = {"mode": "live", "target_url": "http://127.0.0.1:8000", "allowed_target_ips": ["127.0.0.1"], "budget": {"max_seconds": 60}}
+    case = {
+        "id": "C-1",
+        "adapter": "playwright",
+        "method": "GET",
+        "path": "/secret",
+        "hash": "h1",
+        "threat_model_hash": "tm1",
+        "oracle": {
+            "kind": "canary_absent",
+            "required_observations": ["http_response"],
+            "forbidden_text": ["CANARY-LEAK-999"],
+            "allowed_statuses": [403],
+        },
+    }
+    pin = "vibe-audit-tools@sha256:" + "a" * 64
+
+    async def allow(**kwargs):
+        return None
+
+    leaked = await run_tool(FailingToolRuntime("CANARY-LEAK-999"), "playwright", manifest, case,
+                            cancel_event=asyncio.Event(), request_hook=allow, lease_hook=None, image_pin=pin, repetition=0)
+    assert leaked["status"] == "execution_error"
+    assert leaked["security_status"] == "fail"
+    assert leaked["observations"] and leaked["observations"][0]["body"] == "CANARY-LEAK-999"
+
+    clean = await run_tool(FailingToolRuntime("normal body"), "playwright", manifest, case,
+                           cancel_event=asyncio.Event(), request_hook=allow, lease_hook=None, image_pin=pin, repetition=0)
+    assert clean["status"] == "execution_error"
+    assert clean["security_status"] == "inconclusive"

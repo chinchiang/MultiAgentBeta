@@ -19,7 +19,8 @@ from .diagnostics import note_failure
 from .domain import Budget, ModelProfile, RunInput
 from .messages import PATTERNS, STATUS_ZH, ZH, zh
 from .policy import PolicyError
-from .service import REPORT_LANGUAGES, Engine, report_markdown, report_sarif
+from .reporting import REPORT_LANGUAGES, report_markdown, report_sarif
+from .service import Engine
 from .settings import DEFAULT_CONSOLE_ORIGINS, ROOT, Settings, startup_token_strong  # noqa: F401  (startup_token_strong: kept for callers)
 from .store import ControllerBusy, RunConflict, RunNotFound, Store
 

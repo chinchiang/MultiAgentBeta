@@ -407,3 +407,124 @@ def test_canonical_hash_is_compact_sorted_utf8_json_without_nan():
     assert canonical_hash(value)=="7baf084910a6febb9b817cc2475aced0416889cd9582bef43aa2cd3302554877"
     assert canonical_hash({"a":"\u65e5\u672c","b":[1,{"y":"\u00e9","z":None}]})==canonical_hash(value)
     with pytest.raises(ValueError):canonical_hash({"x":float("nan")})
+
+
+def test_expire_rechecks_expiry_under_lock_and_skips_renewed_lease(tmp_path):
+    now=[100.0]
+    store=LeaseStore(tmp_path/"lease.sqlite3",clock=lambda:now[0])
+    try:
+        cap=store.issue(run_id="r1",case_hash="c1",threat_hash="t1",manifest_hash="m1",max_requests=2,ttl_seconds=5,max_seconds=30)
+        store.claim(cap,"w1")
+        now[0]=105.0
+        # Simulate another connection renewing the lease after expire() collected candidate IDs.
+        real_expire_one=store._expire_one
+        def renew_before_expire(lease_id):
+            now[0]=104.0
+            store.renew(cap)
+            now[0]=105.0
+            return real_expire_one(lease_id)
+        store._expire_one=renew_before_expire
+        assert store.expire()==[]
+        assert store._row(cap["id"])["state"]=="active"
+        assert store.task(cap["task_id"])["state"]=="prepared"
+        # Once at exact expiry boundary (now == expires), expire() revokes it under row lock and returns its id.
+        store._expire_one=real_expire_one
+        row_locks=[]
+        real_row=store._row
+        def spy_row(lease_id,*,lock=False):
+            row_locks.append(lock)
+            return real_row(lease_id,lock=lock)
+        store._row=spy_row
+        now[0]=109.0
+        assert store.expire()==[cap["id"]]
+        assert row_locks==[True]
+        assert store._row(cap["id"])["state"]=="revoked"
+        assert store.task(cap["task_id"])["state"]=="outcome_unknown"
+        # Already revoked lease is not re-expired.
+        assert store._expire_one(cap["id"]) is False
+    finally:
+        store.close()
+
+
+def test_postgres_sql_reconnects_outside_transaction_and_protects_rollback(tmp_path,monkeypatch):
+    import psycopg
+    store=LeaseStore(tmp_path/"lease.sqlite3")
+    real_conn=store.conn
+    try:
+        store.postgres=True
+        reconnected=[]
+        class BrokenConn:
+            def __init__(self,fail_once=False,fail_rollback=False):
+                self.fail_once=fail_once
+                self.fail_rollback=fail_rollback
+                self.calls=[]
+            def close(self):
+                pass
+            def execute(self,query,args):
+                self.calls.append((query,args))
+                if self.fail_once:
+                    self.fail_once=False
+                    raise psycopg.OperationalError("connection closed")
+                if query=="ROLLBACK" and self.fail_rollback:
+                    raise psycopg.OperationalError("rollback on dead socket")
+                if query=="SELECT fail":
+                    raise RuntimeError("boom inside tx")
+                return "ok"
+        fresh=BrokenConn()
+        monkeypatch.setattr(store,"_connect",lambda:reconnected.append(1) or fresh)
+        broken=BrokenConn(fail_once=True)
+        store.conn=broken
+        # Outside a transaction, OperationalError triggers a single reconnect and retry with exact args.
+        assert store._sql("SELECT %s",(42,))=="ok"
+        assert len(reconnected)==1 and store.conn is fresh
+        assert broken.calls==[("SELECT %s",(42,))] and fresh.calls==[("SELECT %s",(42,))]
+        # Inside a transaction, OperationalError is NOT retried and a failing ROLLBACK does not mask the original error.
+        store.conn=BrokenConn(fail_rollback=True)
+        with pytest.raises(RuntimeError,match="^boom inside tx$"):
+            with store._transaction():
+                store._sql("SELECT fail")
+        assert store.transacting is False
+        assert ("ROLLBACK",()) in store.conn.calls
+        store.conn=BrokenConn(fail_once=False)
+        with pytest.raises(psycopg.OperationalError,match="connection closed"):
+            with store._transaction():
+                store.conn.fail_once=True
+                store._sql("SELECT 1",())
+        assert store.transacting is False
+        assert len(reconnected)==1
+    finally:
+        store.postgres=False
+        store.conn=real_conn
+        store.close()
+
+
+def test_postgres_connect_checks_utf8_encoding_and_connection_options(tmp_path,monkeypatch):
+    import psycopg
+    store=LeaseStore(tmp_path/"lease.sqlite3")
+    try:
+        store.database_url="postgresql://user@127.0.0.1/testdb"
+        seen=[]
+        class FakeInfo:
+            def __init__(self,params):
+                self.params=params
+            def parameter_status(self,name):
+                return self.params.get(name)
+        class FakePgConn:
+            def __init__(self,params):
+                self.info=FakeInfo(params)
+                self.closed=False
+            def close(self):
+                self.closed=True
+        good=FakePgConn({"server_encoding":"UTF8","client_encoding":"UTF8"})
+        monkeypatch.setattr(psycopg,"connect",lambda *a,**k:seen.append((a,k)) or good)
+        assert store._connect() is good
+        assert seen==[(("postgresql://user@127.0.0.1/testdb",),{"autocommit":True,"connect_timeout":3,"options":"-c statement_timeout=2000 -c lock_timeout=1000"})]
+        assert good.closed is False
+        for bad_params in ({"server_encoding":"SQL_ASCII","client_encoding":"UTF8"},{"server_encoding":"UTF8","client_encoding":"LATIN1"}):
+            bad=FakePgConn(bad_params)
+            monkeypatch.setattr(psycopg,"connect",lambda *a,**k:bad)
+            with pytest.raises(LeaseError,match="^The PostgreSQL lease database and connection must use UTF8 encoding$"):
+                store._connect()
+            assert bad.closed is True
+    finally:
+        store.close()

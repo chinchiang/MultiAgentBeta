@@ -851,7 +851,16 @@ async def test_execute_case_cancellation_and_hook_refusals_keep_what_was_dispatc
         calls.append(context)
         event.set()
     assert await execute_case(target.manifest, live_case(), cancel_event=event, request_hook=cancelling) == _result("blocked", "Run was cancelled before a request.")
-    assert calls == [{"method": "GET", "path": "/ok"}] and target.seen == []
+    assert calls == [{"method": "GET", "path": "/ok", "identity": None}] and target.seen == []
+    # An authenticated case forwards its identity to request_hook for per-identity authorization.
+    with patch.dict(os.environ, {"VIBEAUDIT_T_TOKEN": "tok", "VIBEAUDIT_TARGET_CREDENTIAL_ORIGINS": f"VIBEAUDIT_T_TOKEN={target.manifest['target_url']}"}, clear=False):
+        authed_manifest = {**target.manifest, "auth_profiles": [{"id": "alice", "header": "Authorization", "scheme": "Bearer", "credential_env": "VIBEAUDIT_T_TOKEN"}]}
+        authed_event = asyncio.Event()
+        async def authed_cancelling(**context):
+            calls.append(context)
+            authed_event.set()
+        assert await execute_case(authed_manifest, live_case(identity="alice"), cancel_event=authed_event, request_hook=authed_cancelling) == _result("blocked", "Run was cancelled before a request.")
+        assert calls[-1] == {"method": "GET", "path": "/ok", "identity": "alice"}
 
     async def refusing(**context):
         raise RuntimeError("budget")

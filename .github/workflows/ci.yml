@@ -50,17 +50,14 @@ jobs:
       - run: python -m pip check
       # Known advisories in the pinned runtime closure. pip-audit and its own closure live in requirements.audit.lock.txt,
       # in a separate environment, so the tool never enters the lock the product installs. Python does not change what is
-      # vulnerable, so one interpreter is enough.
-      # filelock 3.32.7: the fix is in 4.x, which litellm 1.104.2 forbids (filelock<4.0), and it is only used for the
-      # Hugging Face cache lock. Each advisory is ignored by id, so any new one still fails here; drop the ids when
-      # litellm allows filelock 4.
+      # vulnerable, so one interpreter is enough. No advisory is ignored: when one cannot be fixed yet, ignore it here by
+      # id with a comment saying why and what must change, so any new advisory still fails this step.
       - name: pip-audit
         if: matrix.python-version == '3.12'
         run: |
           python -m venv "$RUNNER_TEMP/audit"
           "$RUNNER_TEMP/audit/bin/python" -m pip install --require-hashes -r requirements.audit.lock.txt
-          "$RUNNER_TEMP/audit/bin/pip-audit" -r requirements.lock.txt --require-hashes --disable-pip \
-            $(for id in 112907 112908 112909 112910 112911 112912 112913 112915 112935 112936 112938 112939 112940; do printf -- '--ignore-vuln CVE-2026-%s ' "$id"; done)
+          "$RUNNER_TEMP/audit/bin/pip-audit" -r requirements.lock.txt --require-hashes --disable-pip
       # Unused names and imports, syntax errors, the bugbear mistakes, the bandit security checks and the simplifications
       # (rules in pyproject.toml).
       - run: python -m ruff check backend tests scripts

@@ -89,6 +89,7 @@ class Policy:
             raise PolicyError("Threat model hash mismatch")
         self.standards(tm.get("standards",[]),run.get("catalog_manifest"))
         assets={a["id"] for a in tm["assets"]}
+        flows={f["id"] for f in tm["dataflows"] if f.get("id")}
         requirements={r["id"]:r for r in tm.get("requirements",[])}
         if not requirements or len(requirements)!=len(tm["requirements"]):
             raise PolicyError("Threat model requires unique security requirement objects")
@@ -108,6 +109,8 @@ class Policy:
                 raise PolicyError("Threat-to-requirement traceability is broken")
             if not set(threat["asset_ids"])<=assets:
                 raise PolicyError("Threat references unknown asset")
+            if not set(threat.get("dataflow_ids",[]))<=flows:
+                raise PolicyError("Threat references unknown dataflow")
             if threat.get("testability") not in {"automated","blocked"}:
                 raise PolicyError("Threat testability missing")
             if threat["testability"]=="blocked" and not threat.get("blocked_reason"):

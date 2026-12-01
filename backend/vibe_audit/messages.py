@@ -51,6 +51,7 @@ ZH = {
     "Incomplete or duplicate threat": "威脅不完整或重複",
     "Threat-to-requirement traceability is broken": "威脅與需求之間的追溯中斷",
     "Threat references unknown asset": "威脅參照了不存在的資產",
+    "Threat references unknown dataflow": "威脅參照了不存在的資料流",
     "Threat testability missing": "威脅缺少可測試性",
     "Untestable threat needs a reason": "無法測試的威脅需要說明原因",
     "Security requirement references an unknown threat": "安全需求參照了不存在的威脅",

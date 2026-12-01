@@ -310,8 +310,10 @@ def test_threat_gate_reads_each_optional_field_by_its_exact_name(run):
     passes(lambda r, tm: tm.pop("standards"))
     passes(lambda r, tm: tm["requirements"][0].pop("standard_ids"))
     passes(lambda r, tm: tm["requirements"].append({"id": "R-D", "statement": "s", "source": "model", "source_kind": "derived"}))
-    # A threat may reference every asset, and a requirement every threat: the subset checks are inclusive.
+    # A threat may reference every asset and every dataflow, and a requirement every threat: the subset checks are inclusive.
     passes(lambda r, tm: tm["threats"][0].update(asset_ids=["user", "orders", "agent"]))
+    passes(lambda r, tm: tm["threats"][0].update(dataflow_ids=[f["id"] for f in tm["dataflows"]]))
+    passes(lambda r, tm: tm["threats"][0].pop("dataflow_ids", None))
     passes(lambda r, tm: tm["requirements"][0].update(threat_ids=["T-001", "T-002"]))
     # An operator requirement with a threat mapped to it passes.
     passes(lambda r, tm: (tm["threats"][0].update(requirement_id="R-OP"),
@@ -324,6 +326,8 @@ def test_threat_gate_reads_each_optional_field_by_its_exact_name(run):
     refused(policy.threat_gate, stale, "Catalog version differs from the run's frozen reference data")
     missing = copy.deepcopy(run); del missing["threat_model"]["requirements"]; reseal(missing)
     refused(policy.threat_gate, missing, "Threat model requires unique security requirement objects")
+    bad_flow = copy.deepcopy(run); bad_flow["threat_model"]["threats"][0]["dataflow_ids"] = ["DF-UNKNOWN"]; reseal(bad_flow)
+    refused(policy.threat_gate, bad_flow, "Threat references unknown dataflow")
 
 
 def test_case_gate_reads_each_optional_field_by_its_exact_name(run):

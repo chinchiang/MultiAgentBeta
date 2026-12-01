@@ -1059,6 +1059,8 @@ class NoTimer:
 @posix_only
 def test_the_container_worker_stages_runs_and_prints_exactly_one_result_frame(tmp_path, monkeypatch, stdout):
     monkeypatch.setattr(threading, "Timer", NoTimer)
+    # Without a broker (e.g. whitebox scanner container), no local HTTP relay server is started.
+    monkeypatch.setattr(module, "_relay_server", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("relay must not start without broker")))
     inputs = tmp_path / "inputs"
     inputs.mkdir()
     monkeypatch.chdir(inputs)

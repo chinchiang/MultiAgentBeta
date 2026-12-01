@@ -317,15 +317,21 @@ async def run_tool(runtime, tool_id, manifest, case, *, cancel_event, request_ho
     normalized["tool_observations"] = normalized.pop("observations", [])
     # Only the independent supervisor's response records become HTTP evidence.
     # A scanner artifact or target-supplied 'trusted' field cannot take this path.
+    for row in result.get("broker_observations", []):
+        if (row.get("case_id") == case["id"] and row.get("method") == case.get("method", "GET")
+                and row.get("path") == case["path"] and row.get("identity") == case.get("identity")):
+            observations.append({"kind": "http_response", "provenance": "adapter.http", "case_id": case["id"],
+                "repetition": repetition, "status_code": row.get("status_code"), "body": row.get("body", ""),
+                "complete": row.get("complete") is True, "peer_ip": row.get("peer_ip")})
     if normalized["status"] == "completed":
-        for row in result.get("broker_observations", []):
-            if (row.get("case_id") == case["id"] and row.get("method") == case.get("method", "GET")
-                    and row.get("path") == case["path"] and row.get("identity") == case.get("identity")):
-                observations.append({"kind": "http_response", "provenance": "adapter.http", "case_id": case["id"],
-                    "repetition": repetition, "status_code": row.get("status_code"), "body": row.get("body", ""),
-                    "complete": row.get("complete") is True, "peer_ip": row.get("peer_ip")})
         verdict = evaluate_oracle(case, observations)
         normalized["security_status"] = verdict["status"]
         normalized["reason"] = verdict.get("reason", normalized["reason"])
+    elif observations:
+        # A supervisor-recorded violation (e.g. canary leak) stands even if the tool container failed or errored.
+        verdict = evaluate_oracle(case, observations)
+        if verdict["status"] == "fail":
+            normalized["security_status"] = "fail"
+            normalized["reason"] = verdict.get("reason", normalized["reason"])
     normalized["observations"] = observations
     return normalized

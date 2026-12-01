@@ -272,7 +272,7 @@ def test_every_release_string_names_the_same_version():
     for name in ("README.md", "NOTICE", "docs/DELIVERY.md", "docs/VALIDATION.md"):
         first = (ROOT / name).read_text(encoding="utf-8").splitlines()[0]
         found[name] = (re.findall(r"\b\d+\.\d+\.\d+\b", first) or [None])[0]
-    sarif = re.search(r'"name":"Vibe Audit","version":"([^"]+)"', (PACKAGE / "service.py").read_text(encoding="utf-8"))
+    sarif = re.search(r'"name":\s*"Vibe Audit",\s*"version":\s*"([^"]+)"', (PACKAGE / "reporting.py").read_text(encoding="utf-8"))
     found["SARIF driver"] = sarif and sarif.group(1)
     assert {name: value for name, value in found.items() if value != version} == {}
 

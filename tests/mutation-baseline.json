@@ -7,7 +7,9 @@
     "src/vibe_audit/snapshot.py": 12,
     "src/vibe_audit/messages.py": 0,
     "src/vibe_audit/request_rules.py": 4,
-    "src/vibe_audit/target_transport.py": 0
+    "src/vibe_audit/target_transport.py": 0,
+    "src/vibe_audit/answers.py": 0,
+    "src/vibe_audit/stage_answers.py": 0
   },
   "functions": {
     "vibe_audit.adapters.x__origin": 3,

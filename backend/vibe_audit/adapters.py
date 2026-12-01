@@ -426,7 +426,7 @@ async def execute_case(manifest: dict, case: dict, *, cancel_event, request_hook
                 pinned = await asyncio.wait_for(asyncio.to_thread(
                     _target_transport.resolve_pinned_ip, host, port, manifest.get("allowed_target_ips", [])), timeout=REQUEST_TIMEOUT_SECONDS)
                 try:
-                    await request_hook(method=method, path=path)
+                    await request_hook(method=method, path=path, identity=request.get("identity"))
                 except asyncio.CancelledError:
                     raise
                 except Exception:

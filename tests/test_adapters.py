@@ -374,7 +374,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["requests"], 2)
             self.assertEqual(result["observations"][0]["kind"], "precondition")
             self.assertNotIn("body", result["observations"][0])
-            self.assertEqual(scoped[-2:], [{"method": "GET", "path": "/leak"}, {"method": "GET", "path": path}])
+            self.assertEqual(scoped[-2:], [{"method": "GET", "path": "/leak", "identity": None}, {"method": "GET", "path": path, "identity": None}])
 
     async def test_model_designed_control_headers_use_fixed_vocabularies(self):
         control = {"name": "fixture_exists", "method": "GET", "path": "/leak", "identity": None,

@@ -10,6 +10,7 @@ import asyncio
 import base64
 import copy
 import hashlib
+import hmac
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -471,7 +472,8 @@ class Supervisor:
             self.dispatch_lock.release()
 
     def _broker_request(self,request,deadline):
-        if self.revoked.is_set() or request.get("broker_token")!=self.task["broker_token"]:
+        token=request.get("broker_token")
+        if self.revoked.is_set() or not isinstance(token,str) or not hmac.compare_digest(token,self.task["broker_token"]):
             raise ValueError("Broker authority unavailable")
         self.lease.validate(self.cap,self.worker_id)
         case_id,step,method,path,headers,body,secrets=self.allowed_request(request)
@@ -834,8 +836,8 @@ def container_worker(task):
     # An absolute deadline also bounds a worker if its supervisor dies during
     # daemon operations. Exiting container PID 1 ends its entire PID namespace.
     timer=threading.Timer(max(0,task["hard_deadline_unix"]-time.time()),lambda:os._exit(124));timer.daemon=True;timer.start()
-    server=_relay_server(task)
-    relay=f"http://127.0.0.1:{server.server_port}"
+    server=_relay_server(task) if task.get("broker") else None
+    relay=f"http://127.0.0.1:{server.server_port}" if server else ""
     inputs,out,writable=_stage_inputs(spec,task,relay)
     operation=spec.get("operation","tool")
     if operation=="http_case":
@@ -846,7 +848,8 @@ def container_worker(task):
         result=_run_selftest(spec,task,out)
     else:
         result=_run_tool(spec,task,relay,writable,out)
-    server.shutdown();server.server_close()
+    if server:
+        server.shutdown();server.server_close()
     sys.stdout.buffer.write(packed(result));sys.stdout.buffer.flush()
 
 def not_started(reason):

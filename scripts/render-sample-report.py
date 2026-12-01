@@ -9,7 +9,7 @@ import sys
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root/"backend"))
-from vibe_audit.service import report_markdown  # noqa: E402
+from vibe_audit.reporting import report_markdown  # noqa: E402
 
 run = json.loads((root/"docs"/"sample-report.json").read_text(encoding="utf-8"))
 text = report_markdown(run, "zh-Hant") + "\n---\n\n" + report_markdown(run, "en")

@@ -77,14 +77,9 @@ class LeaseStore:
         self.sql = dialect(SQL, self.postgres)
         self.clock = clock or time.time
         self.lock = threading.RLock()
+        self.transacting = False
         if self.postgres:
-            import psycopg
-            self.conn = psycopg.connect(database_url, autocommit=True, connect_timeout=3, options="-c statement_timeout=2000 -c lock_timeout=1000")
-            # A SQL_ASCII database or client encoding hands every text column back as undecoded bytes, so token checks would fail obscurely.
-            # Compare the names the server reports: asking for the Python codec raises for an encoding Python lacks.
-            if any(self.conn.info.parameter_status(name) != "UTF8" for name in ("server_encoding", "client_encoding")):
-                self.conn.close()
-                raise LeaseError("The PostgreSQL lease database and connection must use UTF8 encoding")
+            self.conn = self._connect()
         else:
             if not self.database_path:
                 raise LeaseError("A durable lease database is required")
@@ -94,9 +89,29 @@ class LeaseStore:
         for name in ("create_leases", "create_tasks", "create_dispatches"):
             self._sql(self.sql[name])
 
+    def _connect(self):
+        import psycopg
+        conn = psycopg.connect(self.database_url, autocommit=True, connect_timeout=3, options="-c statement_timeout=2000 -c lock_timeout=1000")
+        # A SQL_ASCII database or client encoding hands every text column back as undecoded bytes, so token checks would fail obscurely.
+        # Compare the names the server reports: asking for the Python codec raises for an encoding Python lacks.
+        if any(conn.info.parameter_status(name) != "UTF8" for name in ("server_encoding", "client_encoding")):
+            conn.close()
+            raise LeaseError("The PostgreSQL lease database and connection must use UTF8 encoding")
+        return conn
+
     def _sql(self, query, args=()):
         """Run one statement from self.sql (or a bare BEGIN/COMMIT/ROLLBACK/clock read) with its bound values."""
-        return self.conn.execute(query, args)
+        if not self.postgres:
+            return self.conn.execute(query, args)
+        import psycopg
+        try:
+            return self.conn.execute(query, args)
+        except psycopg.OperationalError:
+            # Outside a transaction the statement is repeated once on a new connection; inside one prior statements were lost.
+            if self.transacting:
+                raise
+            self.conn = self._connect()
+            return self.conn.execute(query, args)
 
     def _now(self):
         return float(self._sql("SELECT EXTRACT(EPOCH FROM clock_timestamp())").fetchone()[0]) if self.postgres else float(self.clock())  # pragma: no mutate (SQL keywords are case-insensitive; the test clock is time.time under PostgreSQL)
@@ -105,12 +120,19 @@ class LeaseStore:
     def _transaction(self):
         with self.lock:
             self._sql("BEGIN" if self.postgres else "BEGIN IMMEDIATE")
+            self.transacting = True
             try:
                 yield
                 self._sql("COMMIT")
             except BaseException:
-                self._sql("ROLLBACK")
+                try:
+                    self._sql("ROLLBACK")
+                except Exception:
+                    # A connection the failure itself closed has nothing left to roll back.
+                    pass
                 raise
+            finally:
+                self.transacting = False
 
     def _row(self, lease_id, *, lock=False):
         row = self._sql(self.sql["lease"] + (" FOR UPDATE" if lock and self.postgres else ""), (lease_id,)).fetchone()  # pragma: no mutate (SQL keywords are case-insensitive)
@@ -234,22 +256,31 @@ class LeaseStore:
                 raise LeaseError("Task is already terminal")
             self._sql(self.sql["lease_finished"], (capability["id"],))
 
+    def _apply_revoke(self, lease_id, row, reason):
+        self._sql(self.sql["lease_revoked"], (lease_id,))
+        self._sql(self.sql["dispatches_unknown"], (lease_id,))
+        self._sql(self.sql["tasks_unknown"], (json.dumps({"binding":json.loads(row["binding"]),"reason":str(reason)[:160]}),lease_id))
+
     def revoke(self, lease_id, reason="revoked"):
         with self._transaction():
             row = self._row(lease_id,lock=True)
             if row["state"] == "finished":
                 return
-            self._sql(self.sql["lease_revoked"], (lease_id,))
-            self._sql(self.sql["dispatches_unknown"], (lease_id,))
-            self._sql(self.sql["tasks_unknown"], (json.dumps({"binding":json.loads(row["binding"]),"reason":str(reason)[:160]}),lease_id))
+            self._apply_revoke(lease_id,row,reason)
+
+    def _expire_one(self, lease_id):
+        with self._transaction():
+            row = self._row(lease_id,lock=True)
+            if row["state"] not in {"issued","active"} or self._now() < min(row["expires"],row["deadline"]):
+                return False
+            self._apply_revoke(lease_id,row,"Lease expired; external task must be reconciled")
+            return True
 
     def expire(self):
         with self.lock:
             now = self._now()
             ids = [r[0] for r in self._sql(self.sql["expired_leases"], (now,now)).fetchall()]
-        for lease_id in ids:
-            self.revoke(lease_id,"Lease expired; external task must be reconciled")
-        return ids
+        return [lease_id for lease_id in ids if self._expire_one(lease_id)]
 
     def task(self, task_id):
         with self.lock:
