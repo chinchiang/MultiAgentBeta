@@ -60,7 +60,7 @@ flowchart TB
 | 確定性閘門 | `policy.py`（manifest、whitebox、threat、case 閘門與 `authorize`）、`contracts.py`、`domain.py`；請求規則（header、路徑、身分、執行範圍、來源與請求計畫）在 `request_rules.py`，封存後的 `authorize`、supervisor 與 fixture 序列都比對案例的請求計畫；標準 ID 目錄在 `catalog.py`，目錄與 benchmark 檔案的 JSON schema 在 `schemas.py` |
 | 獨立 supervisor ＋ 持久 lease | `worker_runtime.py`、`lease.py`；只依賴標準函式庫的鎖定數值 IP 單跳傳輸與統一憑證遮罩在 `target_transport.py`；origin 與憑證綁定、請求組裝、案例執行與 oracle 在 `adapters.py` |
 | 獨立 effect collector | `effect_collector.py`，經 `fixture_protocol.py` 使用 |
-| 證據寫入與 job 帳本 | `store.py`、`traceability.py`；報告匯出在 `service.py` |
+| 證據寫入與 job 帳本 | `store.py`、`traceability.py`；報告匯出在 `reporting.py` |
 | raw 私密 staging／脫敏快照 | `staging.py`（只給掃描器）、`snapshot.py`（只給模型） |
 | 唯讀白箱掃描 worker | `sandbox.py`、`worker_runtime.py` 的 `run_scanner`、`deploy/scanners/`；掃描器輸入與 provisioning 資源的釘選在 `resource_manifest.py` |
 | Docker 黑箱 worker | `worker_entry.py`、`tool_runners.py`、`deploy/worker/` |
@@ -171,7 +171,7 @@ Each node above maps to code in `backend/vibe_audit/` (or the named directory). 
 | Deterministic gates | `policy.py` (manifest, whitebox, threat and case gates and `authorize`), `contracts.py`, `domain.py`; the request rules (headers, path, identity, run scope, source and the request plan) in `request_rules.py`, and after sealing `authorize`, the supervisor and the fixture sequence all match the case's request plan; the standards ID catalog in `catalog.py`, the JSON schemas of catalog and benchmark files in `schemas.py` |
 | Independent supervisor + persistent lease | `worker_runtime.py`, `lease.py`; standard-library-only numeric-IP-pinned single-hop transport and unified credential redaction in `target_transport.py`; origin and credential bindings, request preparation, case execution and oracles in `adapters.py` |
 | Independent effect collector | `effect_collector.py`, used through `fixture_protocol.py` |
-| Evidence writer and job ledger | `store.py`, `traceability.py`; report export in `service.py` |
+| Evidence writer and job ledger | `store.py`, `traceability.py`; report export in `reporting.py` |
 | Raw private staging / redacted snapshot | `staging.py` (scanners only), `snapshot.py` (models only) |
 | Read-only whitebox scanner worker | `sandbox.py`, `run_scanner` in `worker_runtime.py`, `deploy/scanners/`; scanner inputs and provisioning resources pinned in `resource_manifest.py` |
 | Docker blackbox worker | `worker_entry.py`, `tool_runners.py`, `deploy/worker/` |

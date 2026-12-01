@@ -99,7 +99,7 @@ flowchart TB
 | ⑤ case_design | `stage_answers.py`、`answers.py`、`contracts.py`、`request_rules.py`、`fixture_protocol.py`、`policy.py` | 操作者自填或模型設計的固定案例；header 名稱正規化；封存時寫入請求計畫（每一步的方法、路徑、身分、header、本文與來源）；`policy.case_gate` 檢查追溯、oracle、執行範圍與身分 |
 | 核准 | `api.py`（approve-cases） | live 且有模型設計案例時停在「待核准案例」；操作者核准這組封存案例後才送出第一個請求 |
 | ⑥ blackbox | `policy.py`、`request_rules.py`、`worker_runtime.py`、`lease.py`、`worker_entry.py`、`target_transport.py`、`tool_runners.py`、`adapters.py`、`fixture_protocol.py`、`effect_collector.py` | 每個請求都要是案例請求計畫裡的一步，並經 supervisor 檢查 lease、方法／路徑、身分、IP 與預算才送往目標；結果分為 pass／fail／inconclusive／blocked／execution_error／outcome_unknown |
-| ⑦ report | `service.py`、`stage_answers.py`、`answers.py`、`store.py`、`traceability.py` | 驗證證據雜湊；選用 reporter 只能重新排序既有發現；API 匯出 JSON、Markdown（中／英）與 SARIF |
+| ⑦ report | `service.py`、`reporting.py`、`stage_answers.py`、`answers.py`、`store.py`、`traceability.py` | 驗證證據雜湊；選用 reporter 只能重新排序既有發現；API 經 `reporting.py` 匯出 JSON、Markdown（中／英）與 SARIF |
 
 ### 整體目錄結構
 
@@ -109,7 +109,8 @@ MultiAgentBeta/
 │   ├── __main__.py                #   啟動 uvicorn（只聽 127.0.0.1）並印出含權杖的網址
 │   ├── api.py                     #   FastAPI：session／CSRF／Host-Origin、runs、approve-cases、SSE、證據、報告、靜態介面
 │   ├── workspace_api.py           #   專案、模型範本、標準目錄、追溯、複測、裁決、清理確認
-│   ├── service.py                 #   LangGraph 七個階段、閘門呼叫、Markdown／SARIF 報告
+│   ├── service.py                 #   LangGraph 七個階段、閘門呼叫
+│   ├── reporting.py               #   Markdown（中／英）與 SARIF 2.1.0 報告渲染與跳脫
 │   ├── answers.py                 #   一次付費的模型回答：保留額度、計量、驗證與重試、備援代答、模型探測
 │   ├── stage_answers.py           #   階段答案：每個角色由誰回答，答案通過階段檢查才保留、續跑沿用
 │   ├── providers.py               #   送出一次的 LiteLLM port、憑證 origin 綁定、無隱性 fallback
@@ -307,7 +308,7 @@ flowchart TB
 | ⑤ case_design | `stage_answers.py`, `answers.py`, `contracts.py`, `request_rules.py`, `fixture_protocol.py`, `policy.py` | Fixed cases written by the operator or designed by a model; header names are canonicalized; each case is sealed with its request plan (every step's method, path, identity, headers, body and source); `policy.case_gate` checks traceability, oracles, run scope and identities |
 | Approval | `api.py` (approve-cases) | A live run with model-designed cases stops at awaiting approval; the first request goes out only after the operator approves that sealed set |
 | ⑥ blackbox | `policy.py`, `request_rules.py`, `worker_runtime.py`, `lease.py`, `worker_entry.py`, `target_transport.py`, `tool_runners.py`, `adapters.py`, `fixture_protocol.py`, `effect_collector.py` | Every request must be a step of its case's request plan and is checked by the supervisor for lease, method/path, identity, IP and budget before it reaches the target; results are pass / fail / inconclusive / blocked / execution_error / outcome_unknown |
-| ⑦ report | `service.py`, `stage_answers.py`, `answers.py`, `store.py`, `traceability.py` | Verifies evidence hashes; an optional reporter can only reorder existing findings; the API exports JSON, Markdown (Chinese or English) and SARIF |
+| ⑦ report | `service.py`, `reporting.py`, `stage_answers.py`, `answers.py`, `store.py`, `traceability.py` | Verifies evidence hashes; an optional reporter can only reorder existing findings; the API exports JSON, Markdown (Chinese or English) and SARIF via `reporting.py` |
 
 ### Repository Layout
 
@@ -317,7 +318,8 @@ MultiAgentBeta/
 │   ├── __main__.py                #   starts uvicorn (127.0.0.1 only) and prints the URL with the token
 │   ├── api.py                     #   FastAPI: session/CSRF/Host-Origin, runs, approve-cases, SSE, evidence, reports, static UI
 │   ├── workspace_api.py           #   projects, model templates, standards catalog, trace, retest, decisions, cleanup attestation
-│   ├── service.py                 #   the seven LangGraph stages, gate calls, Markdown/SARIF reports
+│   ├── service.py                 #   the seven LangGraph stages, gate calls
+│   ├── reporting.py               #   Markdown (Chinese/English) and SARIF 2.1.0 report rendering and escaping
 │   ├── answers.py                 #   One paid model answer: reservation, metering, validation and retry, fallback answers, model probes
 │   ├── stage_answers.py           #   Stage answers: who answers each role, kept only after the stage's checks pass and reused on resume
 │   ├── providers.py               #   The send-once LiteLLM port, credential origin binding, no implicit fallback
