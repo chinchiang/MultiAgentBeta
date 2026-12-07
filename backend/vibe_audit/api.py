@@ -314,6 +314,11 @@ def _run_routes(api,console):
     async def cancel(run_id:str):
         return await console.engine.stop(run_id)
 
+    @api.post("/runs/{run_id}/delete")
+    async def delete(run_id:str):
+        # Removes the run, its events, trace, evidence files and lease journal; refused while it runs or is retested.
+        return await asyncio.to_thread(console.engine.delete,run_id)
+
     @api.post("/runs/{run_id}/resume")
     async def resume(run_id:str):
         return await console.engine.begin(console.engine.prepare_start,run_id,True)

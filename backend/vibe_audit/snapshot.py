@@ -37,6 +37,9 @@ _KEY_SUFFIX = r"(?:[_-]?key(?:[_-]?base)?)?"
 # Every pattern stays linear in the snapshot size; hostile sources can be megabytes of one token.
 # A name starts at a word start, or the lazy name scan would restart at every letter of a long word.
 _SECRET_ASSIGNMENT = re.compile(rf'''(?im)(["']?(?:(?<![A-Za-z0-9_])[A-Za-z0-9_]*?(?:{_SECRET_WORDS}|token){_KEY_SUFFIX})["']?\s*[:=]\s*)(["'])([^\r\n]*?)(\2)''')
+# A triple-quoted value runs over lines: all of it goes, to the closing quotes or, unterminated, to the end.
+_TRIPLE_SECRET = re.compile(rf"""(?is)(["']?(?:(?<![A-Za-z0-9_])[A-Za-z0-9_]*?(?:{_SECRET_WORDS}|token){_KEY_SUFFIX})["']?[^\S\r\n]*[:=][^\S\r\n]*)"""
+                            r"""(\"{3}|'{3})(.*?)(?:\2|\Z)""")
 # Leading whitespace stays on the key's own line, or every blank line would rescan the rest of the run.
 # A YAML list item (docker-compose "- DB_PASSWORD=x", or quoted "- 'DB_PASSWORD=x'") counts as a line start, but only
 # with "=": "- password: at least 8 characters" is a Markdown list about one. Only the quote opened before the name
@@ -56,6 +59,13 @@ _ENV_DECLARATION = re.compile(rf"(?im)^([^\S\n]*(?:export|ENV|ARG|set|setx)\s+(?
 _DEFINE_SECRET = re.compile(rf'''(?i)(\bdefine\(\s*(["'])(?=[A-Za-z0-9_-]*?(?:{_SECRET_WORDS}|token))[A-Za-z0-9_-]*+\2\s*,\s*)(["'])([^\r\n]*?)(\3)''')
 _CONNECTION_PASSWORD = re.compile(r'''(?im)((?:^|[;"'])[^\S\n]*(?:password|pwd|accountkey|sharedaccesskey)\s*=\s*)([^;"'\r\n]+)''')
 _AUTH_FIELD = re.compile(r'''(?i)(["'](?:auth|identitytoken|registrytoken)["']\s*:\s*)(["'])([^"'\r\n]*)(\2)''')
+# credentials: "user:password" (a registry or basic-auth pair under a name that holds no secret word). The pair is
+# one run without spaces, brackets or a second colon, so a URL, a slice, a call or a C++/Rust path stays readable.
+_CREDENTIAL_PAIR = re.compile(r"""(?i)(credentials?["']?[^\S\r\n]*[:=][^\S\r\n]*["']?[^\s:"'@/#()\[\]{},=]+:)(?![:/])([^\s"'#()\[\]{},]+)""")
+# curl -u user:password / --user user:password, on a line that names curl; the line is found first so that a long
+# run of flags is scanned once.
+_CURL_LINE = re.compile(r"(?im)^[^\r\n]*\bcurl\b[^\r\n]*$")
+_CURL_USER = re.compile(r"""(\s(?:-u\s*|--user[\s=]+)["']?[^\s"':]+:)([^\s"']+)""")
 # A token character before the match is ruled out first, so a long run of them is scanned once,
 # not once per "eyJ" or "sk-" inside it.
 _KNOWN_SECRET = re.compile(r"(?<![A-Za-z0-9_-])(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[A-Z0-9]{16}|AIza[0-9A-Za-z_-]{35}|npm_[A-Za-z0-9]{36}|hf_[A-Za-z0-9]{30,}|ASIA[A-Z0-9]{16}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|ya29\.[A-Za-z0-9_-]{20,}|shp(?:at|ss|ca|pa)_[a-fA-F0-9]{32}|dop_v1_[a-f0-9]{64}|pypi-[A-Za-z0-9_-]{50,}|hooks\.slack\.com/services/[A-Za-z0-9_/-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b")
@@ -82,6 +92,7 @@ def redact_text(text: str, keep: frozenset[str] = frozenset()) -> str:
         return original if not value.strip() or value.strip().strip("'\";,") in keep else replacement
 
     text = _PRIVATE_KEY.sub("[REDACTED_PRIVATE_KEY]", text)
+    text = _TRIPLE_SECRET.sub(lambda m: kept(m[3], m[1] + "[REDACTED]", m[0]), text)
     text = _SECRET_ASSIGNMENT.sub(lambda m: kept(m[3], m[1] + m[2] + "[REDACTED]" + m[4], m[0]), text)
     text = _UNQUOTED_SECRET.sub(lambda m: kept(m[4], m[1] + "[REDACTED]", m[0]), text)
     text = _UNQUOTED_TOKEN.sub(lambda m: kept(m[4], m[1] + "[REDACTED]", m[0]), text)
@@ -89,6 +100,8 @@ def redact_text(text: str, keep: frozenset[str] = frozenset()) -> str:
     text = _DEFINE_SECRET.sub(lambda m: kept(m[4], m[1] + m[3] + "[REDACTED]" + m[5], m[0]), text)
     text = _CONNECTION_PASSWORD.sub(lambda m: kept(m[2], m[1] + "[REDACTED]", m[0]), text)
     text = _AUTH_FIELD.sub(lambda m: kept(m[3], m[1] + m[2] + "[REDACTED]" + m[4], m[0]), text)
+    text = _CREDENTIAL_PAIR.sub(lambda m: kept(m[2], m[1] + "[REDACTED]", m[0]), text)
+    text = _CURL_LINE.sub(lambda line: _CURL_USER.sub(lambda m: kept(m[2], m[1] + "[REDACTED]", m[0]), line[0]), text)
     text = _KNOWN_SECRET.sub(lambda m: kept(m[0], "[REDACTED_TOKEN]", m[0]), text)
     text = _BEARER.sub(lambda m: kept(m[0][len(m[1]):], m[1] + "[REDACTED]", m[0]), text)
     text = _AUTH_HEADER.sub(lambda m: kept(m[0][len(m[1]):], m[1] + "[REDACTED]", m[0]), text)

@@ -25,7 +25,7 @@ requirements.lock.txt 為每個鎖定版本列出 PyPI 上所有發布檔的 sha
 
 ## 2. 資料庫與工作目錄
 
-準備專用 PostgreSQL role/database，允許建立本工具的表。以 VIBEAUDIT_DATABASE_URL 保存連線資訊，勿把密碼寫進專案設定或 prompt。使用管理者預建的資料目錄，控制處理程序對其有權限；受測來源只放在明確准許的根目錄。已完成（completed）的 run 預設保留 30 天，控制台啟動時會清除更舊的（連同其工作、事件、追溯與證據檔）；可恢復與進行中的 run 不論多舊都保留。可用 VIBEAUDIT_RUN_RETENTION_DAYS 調整天數，0 代表停用。
+準備專用 PostgreSQL role/database，允許建立本工具的表。以 VIBEAUDIT_DATABASE_URL 保存連線資訊，勿把密碼寫進專案設定或 prompt。使用管理者預建的資料目錄，控制處理程序對其有權限；受測來源只放在明確准許的根目錄。run 預設永久保留，不會自動清除。要刪除單一 run，在控制台該 run 的工具列按「刪除」（或呼叫 POST /runs/{id}/delete）：它的設定、工作、事件、追溯、證據檔與已結束的租約紀錄會一併移除且無法復原；進行中的 run 要先停止，仍有複測（retest）指向它的 run 要先刪除那些複測。要定期清理，設定 VIBEAUDIT_RUN_RETENTION_DAYS 為天數：控制台啟動時會清除超過該天數的已完成（completed）run；可恢復與進行中的 run 不論多舊都保留。未設定或 0 代表不自動清除。
 
 ```sh
 export VIBEAUDIT_DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5432/vibeaudit'
@@ -125,7 +125,7 @@ requirements.lock.txt lists, for each locked version, the sha256 of every releas
 
 ## 2. Database and working directories
 
-Prepare a dedicated PostgreSQL role/database, allowed to create this tool's tables. Keep the connection details in VIBEAUDIT_DATABASE_URL; never write the password into project settings or prompts. Use a data directory pre-created by the administrator, for which the control program has permissions; sources under test go only under explicitly approved root directories. Completed runs are kept for 30 days by default; the console prunes older ones at startup (with their jobs, events, trace and evidence files), while resumable and in-flight runs are kept whatever their age. VIBEAUDIT_RUN_RETENTION_DAYS changes the window, and 0 disables pruning.
+Prepare a dedicated PostgreSQL role/database, allowed to create this tool's tables. Keep the connection details in VIBEAUDIT_DATABASE_URL; never write the password into project settings or prompts. Use a data directory pre-created by the administrator, for which the control program has permissions; sources under test go only under explicitly approved root directories. Runs are kept indefinitely by default; nothing is pruned automatically. To delete one run, press Delete on its toolbar in the console (or call POST /runs/{id}/delete): its configuration, jobs, events, trace, evidence files and ended lease records are removed together and cannot be restored; stop a run in flight first, and delete the retests of a run before the run itself. For periodic cleanup set VIBEAUDIT_RUN_RETENTION_DAYS to a number of days: the console then prunes completed runs older than that at startup, while resumable and in-flight runs are kept whatever their age. Unset or 0 means no automatic pruning.
 
 ```sh
 export VIBEAUDIT_DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5432/vibeaudit'

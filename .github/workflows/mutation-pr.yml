@@ -9,8 +9,9 @@
 # keeps them equal. A test change can mutate several modules whole (tests/test_properties.py covers seven, close to a
 # full run), so the timeout is the full run's.
 #
-# Off by default: the pull-request run happens only when the repository variable VIBEAUDIT_MUTATION is "true"
-# (Settings > Secrets and variables > Actions > Variables); a manual dispatch always runs.
+# On by default, so a change to a gate or parser cannot merge with its tests unproven. Setting the repository
+# variable VIBEAUDIT_MUTATION to "false" (Settings > Secrets and variables > Actions > Variables) turns the
+# pull-request run off, for a repository that cannot spend the runner minutes; a manual dispatch always runs.
 name: mutation-pr
 
 on:
@@ -40,7 +41,7 @@ concurrency:
 
 jobs:
   changed:
-    if: github.event_name == 'workflow_dispatch' || vars.VIBEAUDIT_MUTATION == 'true'
+    if: github.event_name == 'workflow_dispatch' || vars.VIBEAUDIT_MUTATION != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 330
     services:

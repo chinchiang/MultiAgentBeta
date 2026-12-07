@@ -71,17 +71,19 @@ def test_the_lazy_readers_follow_the_process_environment(monkeypatch, tmp_path):
     assert isinstance(settings.source_roots()[0], Path)
 
 
-def test_run_retention_defaults_to_thirty_days():
-    assert Settings.from_environ({}).run_retention_days == 30
+def test_run_retention_is_off_by_default():
+    # A completed run holds the final evidence: nothing is deleted unless the operator sets a window.
+    assert Settings.from_environ({}).run_retention_days == 0
 
 
 def test_run_retention_is_read_from_the_environment():
     assert Settings.from_environ({"VIBEAUDIT_RUN_RETENTION_DAYS": "7"}).run_retention_days == 7
 
 
-def test_run_retention_falls_back_to_the_default_for_an_invalid_or_negative_value():
-    assert Settings.from_environ({"VIBEAUDIT_RUN_RETENTION_DAYS": "30d"}).run_retention_days == 30
-    assert Settings.from_environ({"VIBEAUDIT_RUN_RETENTION_DAYS": "-5"}).run_retention_days == 30
+def test_run_retention_stays_off_for_an_invalid_or_negative_value():
+    # A misread number must not start deleting evidence.
+    assert Settings.from_environ({"VIBEAUDIT_RUN_RETENTION_DAYS": "30d"}).run_retention_days == 0
+    assert Settings.from_environ({"VIBEAUDIT_RUN_RETENTION_DAYS": "-5"}).run_retention_days == 0
 
 
 def test_run_retention_of_zero_disables_pruning():

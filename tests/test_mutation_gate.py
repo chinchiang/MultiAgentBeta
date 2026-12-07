@@ -44,6 +44,12 @@ def test_the_pull_request_run_has_the_full_runs_time():
 
 
 @from_checkout
+def test_the_pull_request_gate_runs_unless_switched_off_and_the_weekly_run_only_when_switched_on():
+    assert workflow()["jobs"]["changed"]["if"] == "github.event_name == 'workflow_dispatch' || vars.VIBEAUDIT_MUTATION != 'false'"
+    assert workflow("mutation.yml")["jobs"]["mutmut"]["if"] == "github.event_name == 'workflow_dispatch' || vars.VIBEAUDIT_MUTATION == 'true'"
+
+
+@from_checkout
 def test_a_manual_dispatch_compares_with_the_default_branch():
     # base_ref is empty outside a pull request; "origin/" alone is no revision.
     runs = [step["run"] for step in workflow()["jobs"]["changed"]["steps"] if "mutation-test.py" in step.get("run", "")]

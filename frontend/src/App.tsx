@@ -168,9 +168,26 @@ export default function App({
       if (!attestation) return;
       body = { attestation };
     }
+    if (
+      kind === "delete" &&
+      !confirm(
+        t(
+          `將永久刪除「${selected.name}」：設定、發現、證據、請求與回應紀錄、報告都會移除，無法復原。需要留存請先匯出報告。`,
+          `This permanently deletes "${selected.name}": its configuration, findings, evidence, request and response records and reports are all removed and cannot be restored. Export the report first if you need to keep it.`,
+        ),
+      )
+    )
+      return;
     setBusy(kind);
     setError("");
     try {
+      if (kind === "delete") {
+        await api(`/runs/${encodeURIComponent(selected.id)}/delete`, {});
+        const rest = runs.filter((r) => r.id !== selected.id);
+        setRuns(rest);
+        setSelected(rest.length ? await api<Run>(`/runs/${encodeURIComponent(rest[0].id)}`) : null);
+        return;
+      }
       syncRun(await api<Run>(`/runs/${encodeURIComponent(selected.id)}/${kind}`, body));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

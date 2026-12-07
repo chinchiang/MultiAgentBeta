@@ -17,6 +17,7 @@
 | GET / POST | /runs | 列出 run 摘要（id、名稱、模式、狀態、階段、時間、用量、錯誤；事件、發現與證據紀錄隨 /runs/{id} 回傳）／建立不可變的 manifest |
 | GET | /runs/{id} | 狀態、用量、缺口與發現 |
 | POST | /runs/{id}/start, /cancel, /resume | 生命週期轉換；對 awaiting_approval 的 run 呼叫 /cancel 即退回模型設計的案例（狀態改為 cancelled，不送出任何請求；之後 resume 會重新交付審視） |
+| POST | /runs/{id}/delete | 永久刪除一個 run 與它的工作、事件、追溯、證據檔及已結束的租約紀錄；進行中的 run 或仍有複測指向它的 run 回 409 |
 | POST | /runs/{id}/approve-cases | 操作者核准確切的封存案例集（{receipt}：run 的 gate_receipts.cases），記錄為 operator-attestation 證據後恢復進入黑箱執行 |
 | GET | /runs/{id}/events | SSE 進度事件 |
 | GET | /runs/{id}/trace | 持久化的實體、連結與歷史 |
@@ -90,6 +91,7 @@ All routes start with /api; with a session, an unknown /api path is a JSON 404. 
 | GET / POST | /runs | List run summaries (id, name, mode, status, stage, times, usage, error; events, findings and evidence records come with /runs/{id}) / create immutable manifests |
 | GET | /runs/{id} | State, usage, gaps and findings |
 | POST | /runs/{id}/start, /cancel, /resume | Lifecycle transitions; /cancel on an awaiting_approval run declines its model-designed cases (status cancelled, nothing sent; a resume brings them back for review) |
+| POST | /runs/{id}/delete | Permanently deletes one run with its jobs, events, trace, evidence files and ended lease records; a run in flight, or one that retests still point to, answers 409 |
 | POST | /runs/{id}/approve-cases | Operator approval of the exact sealed case set ({receipt}: the run's gate_receipts.cases), recorded as an operator-attestation artifact; then resumes into black-box execution |
 | GET | /runs/{id}/events | SSE progress events |
 | GET | /runs/{id}/trace | Persisted entities, links and history |

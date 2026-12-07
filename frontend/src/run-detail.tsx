@@ -78,7 +78,7 @@ function ReportMenu({ run }: { run: Run }) {
     </details>
   );
 }
-export type RunAction = "start" | "cancel" | "resume" | "reconcile" | "approve-cases";
+export type RunAction = "start" | "cancel" | "resume" | "reconcile" | "approve-cases" | "delete";
 export function RunDetail({
   run,
   tab,
@@ -218,6 +218,11 @@ export function RunDetail({
               </span>
             ))}
           <ReportMenu run={run} />
+          {!["running", "cancelling"].includes(run.status) && (
+            <button className="button danger small" disabled={!!busy} onClick={() => void action("delete")}>
+              {t("刪除", "Delete")}
+            </button>
+          )}
         </div>
       </div>
       <section className="stage-panel" aria-label={t("評估階段", "Assessment stages")}>
