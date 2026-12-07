@@ -487,6 +487,12 @@ SECRET_FORMATS = [
     'Authorization: Digest username="synthetic-secret", response="synthetic-secret"',
     '{"Authorization": "Digest username=\\"a\\", response=\\"synthetic-secret\\""}',
     "h = {'Proxy-Authorization': 'Digest username=\"a\", response=\"synthetic-secret\"'}",
+    # A triple-quoted value over several lines, closed and unterminated.
+    'PASSWORD = """first\nsynthetic-secret\n"""\nnext = 1', "api_key: '''\nsynthetic-secret'''", 'secret = """a\nsynthetic-secret',
+    # A user:password pair under a credentials name, and on a curl command line.
+    'credentials: "deploy:synthetic-secret"', "registry_credential = deploy:synthetic-secret",
+    "curl -u deploy:synthetic-secret https://registry.test/v2/", "RUN curl -fsS --user=deploy:synthetic-secret https://registry.test",
+    "curl --user 'deploy:synthetic-secret' https://registry.test", "curl -udeploy:synthetic-secret https://registry.test",
 ]
 
 
@@ -506,6 +512,11 @@ def test_redaction_covers_common_secret_formats(content):
                                      "preauthorization: Basic dXNlcjpwYXNz", "xhttp_authorization: Basic dXNlcjpwYXNz",
                                      # Dates, versions and plain numbers under a token key; Markdown lists about passwords.
                                      "token: 2024-01-01", "token: 1.2.3-rc1", "  token: v10.20.30", "token: 123456789012",
+                                     # A credentials name with no pair behind it, and -u flags of other commands.
+                                     "credentials: include", "credentials = data[1:3]", "credentials: http://localhost:8080/login",
+                                     "credentials = std::env::var(name)", 'credentials = load(user="a")', "credentials:\n  user: a",
+                                     "sort -u names:list", "curl -o out https://registry.test:8443/v2/", "curl -u deploy https://registry.test",
+                                     'doc = """a:b\nc"""',
                                      "- password: must be 8 chars", "- token: rotated every 90 days", "  - secret: keep it out of logs"])
 def test_redaction_keeps_security_relevant_code_readable(content):
     # Reviewers must still see how credentials are handled, not only that they exist.
@@ -516,7 +527,8 @@ def test_redaction_keeps_security_relevant_code_readable(content):
                                   "eyJ-", "sk-a", "xoxb-", "glpat-", "pass", "_pass", "DB_PASS=", "export pwd_",
                                   "SG.", "hf_", "ASIA", "ya29.", "hooks.slack.com/services/", ";AccountKey=",
                                   "- ", "- token=1", "token: 1", "\ntoken=", "authorization: basic ", "Authorization:", "- 'pass=", "- \"pass=a'",
-                                  "authorization: digest ", "authorization: \"digest \\", "token: 1.1", "- token=a1"])
+                                  "authorization: digest ", "authorization: \"digest \\", "token: 1.1", "- token=a1",
+                                  'password = """', "token='''a", "curl ", "curl -u ", "curl -u a", " -u a:", "credentials:", "credentials: a", "credentials=a:"])
 def test_redaction_stays_linear_on_hostile_single_token_files(unit):
     # Each of these took minutes at the per-file limit with backtracking name scans.
     import time
@@ -582,10 +594,27 @@ def test_tokenizer_loader_rejects_unknown_network_assets():
     ('- "DB_PASSWORD=ab\'cd#ef"', '- "DB_PASSWORD=[REDACTED]"'),
     ("""- 'API_KEY=a"b' # rotated""", "- 'API_KEY=[REDACTED]' # rotated"),
     ("postgres://user:pw@host/db", "postgres://[REDACTED]@host/db"),
+    # Every line of a triple-quoted value goes, and what follows the closing quotes stays.
+    ('password = """one\ntwo\n"""\nport = 1', "password = [REDACTED]\nport = 1"),
+    ("  api_key: '''a\nb'''\n  port: 1", "  api_key: [REDACTED]\n  port: 1"),
+    ('secret = """one\ntwo', "secret = [REDACTED]"),
+    # The user name of a pair stays; only the password goes.
+    ('credentials: "deploy:hunter2"', 'credentials: "deploy:[REDACTED]"'),
+    ("Credential = deploy:hunter2 # ci", "Credential = deploy:[REDACTED] # ci"),
+    ("curl -u deploy:hunter2 https://h/", "curl -u deploy:[REDACTED] https://h/"),
+    ('  CURL --user="deploy:hunter2" -o x https://h/', '  CURL --user="deploy:[REDACTED]" -o x https://h/'),
+    ("curl -udeploy:hunter2 -u other:pw2 h", "curl -udeploy:[REDACTED] -u other:[REDACTED] h"),
+    ("echo a:b\ncurl -u a:b h\necho -u a:b", "echo a:b\ncurl -u a:[REDACTED] h\necho -u a:b"),
 ])
 def test_redaction_replaces_each_secret_form_exactly(content, expected):
     # The marker is what reviewers and the report see; a prefix or the value's quotes must survive unchanged.
     assert redact_text(content) == expected
+
+
+@pytest.mark.parametrize("content", ['password = """hunter2"""', 'credentials: "deploy:hunter2"', "curl -u deploy:hunter2 https://h/"])
+def test_redaction_keeps_a_declared_test_literal_in_the_multi_line_pair_and_curl_forms(content):
+    assert redact_text(content, frozenset({"hunter2"})) == content
+    assert "hunter2" not in redact_text(content, frozenset({"other"}))
 
 
 @pytest.mark.parametrize("name,secret", [
