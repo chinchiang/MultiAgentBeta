@@ -3382,11 +3382,84 @@ def test_prune_runs_removes_old_completed_runs_with_their_rows_and_evidence(engi
         assert store.get(keep)["id"] == keep
 
 
-def test_startup_prunes_with_a_thirty_day_window_by_default(engine, monkeypatch):
+def test_startup_prunes_nothing_by_default_and_the_configured_window_when_set(engine, monkeypatch):
     from datetime import datetime
     calls = []
-    monkeypatch.setattr(engine.store, "prune_runs", lambda before: (calls.append(before), [])[1])
-    Engine(engine.store)
+    monkeypatch.setattr(engine.store, "prune_runs", lambda before: (calls.append(before), ["gone"])[1])
+    assert Engine(engine.store).pruned == set() and calls == []
+    assert Engine(engine.store, run_retention_days=30).pruned == {"gone"}
     assert len(calls) == 1
     age = datetime.now(UTC) - datetime.fromisoformat(calls[0])
     assert 29 * 86400 < age.total_seconds() < 31 * 86400
+
+
+def test_delete_removes_a_stored_run_with_its_rows_and_evidence(engine):
+    from vibe_audit.store import RunNotFound
+    store = engine.store
+    run = _stored_run(engine, "failed")            # retention never prunes this one; the operator may delete it
+    record = store.put_evidence(run["id"], "scanner", {"finding": 1})
+    run["artifacts"] = [record]
+    engine.event(run, "kept until deleted")
+    keep = _stored_run(engine, "completed")
+    assert engine.delete(run["id"]) == {"deleted": run["id"]}
+    with pytest.raises(RunNotFound):
+        store.get(run["id"])
+    assert not (store.artifacts / record["filename"]).exists()
+    assert store.jobs(run["id"]) == [] and store.trace(keep["id"])["run_id"] == keep["id"]
+    for table in ("events", "entity_versions", "relations"):
+        assert store.conn.execute(f"SELECT count(*) FROM {table} WHERE run_id=?", (run["id"],)).fetchone()[0] == 0  # noqa: S608
+    assert run["id"] in engine.pruned
+    with pytest.raises(RunNotFound):
+        engine.delete(run["id"])
+
+
+@pytest.mark.parametrize("status", ["running", "cancelling"])
+def test_delete_refuses_a_run_in_flight(engine, status):
+    run = _stored_run(engine, status)
+    if status == "cancelling":
+        run["workers_pending_cleanup"] = True      # still waits for the operator's reconcile
+        engine.store.save(run)
+        with pytest.raises(PolicyError, match="Stop the run before deleting it"):
+            engine.delete(run["id"])
+    else:
+        # No attempt holds it, so it is first closed as an interrupted attempt (incomplete) and may then go.
+        engine.starting.add(run["id"])
+        with pytest.raises(PolicyError, match="Stop the run before deleting it"):
+            engine.delete(run["id"])
+        engine.starting.discard(run["id"])
+    assert engine.store.get(run["id"])["id"] == run["id"]
+
+
+def test_delete_refuses_a_run_that_is_still_retested(engine):
+    parent = _stored_run(engine, "completed")
+    child = engine.create(RunInput(name="retest", parent_run_id=parent["id"]))
+    with pytest.raises(PolicyError, match="Delete the retests of this run"):
+        engine.delete(parent["id"])
+    engine.delete(child["id"])
+    assert engine.delete(parent["id"]) == {"deleted": parent["id"]}
+
+
+def test_delete_drops_the_runs_lease_journal_from_open_lease_databases(engine, tmp_path):
+    from types import SimpleNamespace
+    from vibe_audit.lease import LeaseStore
+    leases = LeaseStore(tmp_path / "leases.sqlite3")
+    run = _stored_run(engine, "failed")
+    cap = leases.issue(run_id=run["id"], case_hash="c", threat_hash="t", manifest_hash="m", max_requests=1)
+    leases.revoke(cap["id"])
+    engine.runtimes["profile"] = SimpleNamespace(leases=leases)
+    engine.delete(run["id"])
+    assert leases.conn.execute("SELECT count(*) FROM worker_leases").fetchone()[0] == 0
+    # A lease database that fails is logged, never an error of the delete itself.
+    leases.close()
+    other = _stored_run(engine, "failed")
+    assert engine.delete(other["id"]) == {"deleted": other["id"]}
+
+
+def test_delete_route_removes_the_run_and_answers_404_after(tmp_path):
+    with TestClient(create_app(tmp_path, testing=True)) as client:
+        authorize(client)
+        run = client.post("/api/runs", json={"name": "to delete"}).json()
+        assert client.post(f"/api/runs/{run['id']}/delete", json={}).json() == {"deleted": run["id"]}
+        assert client.get(f"/api/runs/{run['id']}").status_code == 404
+        assert client.post(f"/api/runs/{run['id']}/delete", json={}).status_code == 404
+        assert run["id"] not in [r["id"] for r in client.get("/api/runs").json()["runs"]]

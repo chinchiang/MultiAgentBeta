@@ -85,4 +85,36 @@ describe('App action confirm/prompt', () => {
     expect(prompt).toHaveBeenCalledOnce();
     expect(calls.some(c => c.path.endsWith('/reconcile'))).toBe(false);
   });
+
+  it('deletes the run only after the confirm is accepted, then shows no run', async () => {
+    const run = { ...base, status: 'completed' } as Run;
+    const calls: { path: string; body: unknown }[] = [];
+    serveWith(run, calls);
+    const confirm = vi.fn(() => true);
+    render(<App confirm={confirm} prompt={() => null} />);
+    fireEvent.click(await screen.findByRole('button', { name: '刪除' }));
+    await waitFor(() => expect(calls.some(c => c.path.endsWith('/delete'))).toBe(true));
+    expect(confirm).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByRole('button', { name: '刪除' })).toBeNull());
+  });
+
+  it('does not delete when the confirm is declined', async () => {
+    const run = { ...base, status: 'completed' } as Run;
+    const calls: { path: string; body: unknown }[] = [];
+    serveWith(run, calls);
+    const confirm = vi.fn(() => false);
+    render(<App confirm={confirm} prompt={() => null} />);
+    fireEvent.click(await screen.findByRole('button', { name: '刪除' }));
+    await Promise.resolve();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(calls.some(c => c.path.endsWith('/delete'))).toBe(false);
+  });
+
+  it('offers no delete while the run is running', async () => {
+    const run = { ...base, status: 'running' } as Run;
+    serveWith(run, []);
+    render(<App confirm={() => true} prompt={() => null} />);
+    await screen.findByRole('button', { name: /停止/ });
+    expect(screen.queryByRole('button', { name: '刪除' })).toBeNull();
+  });
 });

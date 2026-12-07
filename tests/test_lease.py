@@ -528,3 +528,38 @@ def test_postgres_connect_checks_utf8_encoding_and_connection_options(tmp_path,m
             assert bad.closed is True
     finally:
         store.close()
+
+
+def _lease_rows(store):
+    return {table: sorted(row[0] for row in store._sql(f"SELECT {column} FROM {table}").fetchall())  # noqa: S608
+            for table, column in (("worker_leases", "id"), ("worker_tasks", "lease_id"), ("worker_dispatches", "task_id"))}
+
+
+def test_forget_run_deletes_only_the_ended_leases_of_that_run(leases):
+    store,_=leases
+    gone_run,kept_run=uuid.uuid4().hex,uuid.uuid4().hex
+    finished=issue(store,run_id=gone_run)
+    store.claim(finished,"w1")
+    request={"method":"GET","path":"/a"}
+    store.reserve_dispatch(finished,"w1","r1",request)
+    store.finish_dispatch(finished,"w1","r1",request,{"status_code":200})
+    store.finish_task(finished,"w1",{"status":"completed"})
+    revoked=issue(store,run_id=gone_run,repetition=1)
+    store.claim(revoked,"w2")
+    store.reserve_dispatch(revoked,"w2","r2",request)
+    store.revoke(revoked["id"])
+    issued=issue(store,run_id=gone_run,repetition=2)          # not yet claimed: a supervisor may still start
+    active=issue(store,run_id=gone_run,repetition=3)
+    store.claim(active,"w3")                                   # held by a live worker
+    other=issue(store,run_id=kept_run)
+    store.claim(other,"w4")
+    store.reserve_dispatch(other,"w4","r3",request)
+    store.revoke(other["id"])
+    assert store.forget_run(gone_run)==2
+    kept=sorted([issued["id"],active["id"],other["id"]])
+    assert _lease_rows(store)=={"worker_leases":kept,"worker_tasks":kept,"worker_dispatches":[other["task_id"]]}
+    # Nothing of the run is left to forget, and an unknown run forgets nothing.
+    assert store.forget_run(gone_run)==0 and store.forget_run(uuid.uuid4().hex)==0
+    assert _lease_rows(store)["worker_leases"]==kept
+    # The live leases of the run still work: forgetting never ends a worker's authority.
+    assert store.validate(active,"w3")["state"]=="active"

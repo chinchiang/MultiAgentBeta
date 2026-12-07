@@ -66,17 +66,18 @@ def runtime_config(environ=None) -> Path | None:
 
 
 def run_retention_days(environ=None) -> int:
-    """VIBEAUDIT_RUN_RETENTION_DAYS: how many days a completed run is kept before startup prunes it; 30 by default,
-    0 disables pruning. A non-numeric or negative value falls back to the default rather than crashing the boot or
-    silently disabling pruning."""
+    """VIBEAUDIT_RUN_RETENTION_DAYS: how many days a completed run is kept before startup prunes it. Off (0) by
+    default: a completed run holds the assessment's final evidence, so nothing is deleted unless the operator asks for
+    it, here or with the workbench's delete action. A non-numeric or negative value also leaves pruning off rather
+    than crashing the boot or deleting on a misread number."""
     configured = _environ(environ).get("VIBEAUDIT_RUN_RETENTION_DAYS")
     if not configured:
-        return 30
+        return 0
     try:
         days = int(configured)
     except ValueError:
-        return 30
-    return days if days >= 0 else 30
+        return 0
+    return max(days, 0)
 
 
 def source_roots(environ=None) -> tuple[Path, ...]:

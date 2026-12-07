@@ -48,7 +48,7 @@ class CaseApprovalRequired(Exception):
 
 
 class Engine:
-    def __init__(self, store: Store, database_url: str | None = None, model_port=None, run_retention_days: int = 30):
+    def __init__(self, store: Store, database_url: str | None = None, model_port=None, run_retention_days: int = 0):
         from .providers import LiteLLMPort
         self.store=store
         # The seam to the model providers: one request per send. Tests give a fake port; production sends through LiteLLM.
@@ -72,9 +72,11 @@ class Engine:
         self.starting: set[str]=set()
         # Recovery rewrites every running run and deletes staged copies: only the one controller of this data may do it.
         store.claim_controller()
-        # Drop completed runs past the retention window before recovery lists and rewrites what is left.
+        # Off unless the operator set a retention window: completed runs past it go before recovery lists and
+        # rewrites what is left. Their lease journals go once a runtime opens their lease database (forget_leases).
+        self.pruned: set[str]=set()
         if run_retention_days > 0:
-            store.prune_runs((datetime.now(UTC)-timedelta(days=run_retention_days)).isoformat())
+            self.pruned.update(store.prune_runs((datetime.now(UTC)-timedelta(days=run_retention_days)).isoformat()))
         for run in store.list():
             self.interrupted(run,restarted=True)
         self.sweep_staging()
@@ -369,6 +371,35 @@ class Engine:
 
     def executing(self,run_id):
         return run_id in self.tasks and not self.tasks[run_id].done()
+
+    def delete(self,run_id):
+        """Delete a run the operator no longer wants, with its events, trace, evidence files and lease journal; database
+        work only, so the API runs it in a thread. A run in flight is stopped first, a run waiting for worker cleanup is
+        reconciled first, and a run that others retest goes after them: each of those still needs its record."""
+        if self.executing(run_id) or run_id in self.starting:
+            raise PolicyError("Stop the run before deleting it")
+        self.recover(run_id)
+        with self.store.lock:
+            run=self.store.get(run_id)
+            if self.executing(run_id) or run_id in self.starting or run["status"] in {"running","cancelling"}:
+                raise PolicyError("Stop the run before deleting it")
+            if self.store.retests_of(run_id):
+                raise PolicyError("Delete the retests of this run before deleting it")
+            self.store.delete_run(run_id)
+            self.unsaved.pop(run_id,None)
+        self.pruned.add(run_id)
+        self.forget_leases()
+        return {"deleted":run_id}
+
+    def forget_leases(self):
+        """Drop the lease journals of deleted runs from every lease database a runtime has opened. A run whose lease
+        database is not open yet stays listed until a runtime opens it; a failure is logged and tried again then."""
+        for runtime in list(self.runtimes.values()):
+            for run_id in sorted(self.pruned):
+                try:
+                    runtime.leases.forget_run(run_id)
+                except Exception as exc:
+                    note_failure(f"lease journal of deleted run {run_id}",exc)
 
     def approve_cases(self,run_id,receipt,actor):
         """Record the operator's approval of the exact sealed case set, then resume into black-box execution. The API
@@ -676,6 +707,8 @@ class Engine:
         run["runtime_config_hash"]=checksum
         if checksum not in self.runtimes:
             self.runtimes[checksum]=WorkerRuntime(config)
+            # The lease journals of runs deleted before this lease database was open go now.
+            self.forget_leases()
             self.runtime_configs[checksum]=config
         return self.runtimes[checksum]
 

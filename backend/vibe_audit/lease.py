@@ -56,6 +56,10 @@ SQL = {
     "tasks_unknown": "UPDATE worker_tasks SET state='outcome_unknown',payload=? WHERE lease_id=? AND state IN ('prepared','sent')",
     "expired_leases": "SELECT id FROM worker_leases WHERE state IN ('issued','active') AND (expires<=? OR deadline<=?)",
     "task": "SELECT idempotency_key,lease_id,state,payload FROM worker_tasks WHERE id=?",
+    "lease_bindings": "SELECT id,binding,state FROM worker_leases",
+    "delete_lease_dispatches": "DELETE FROM worker_dispatches WHERE task_id IN (SELECT id FROM worker_tasks WHERE lease_id=?)",
+    "delete_lease_tasks": "DELETE FROM worker_tasks WHERE lease_id=?",
+    "delete_lease": "DELETE FROM worker_leases WHERE id=?",
 }
 
 
@@ -288,6 +292,18 @@ class LeaseStore:
             if not row:
                 raise LeaseError("Worker task not found")
             return {"id":task_id,"key":row[0],"lease_id":row[1],"state":row[2],"payload":json.loads(row[3])}
+
+    def forget_run(self, run_id):
+        """Delete the leases, tasks and dispatch journal of a run that was itself deleted, and return how many leases
+        went. A lease a worker may still hold (issued or active) stays: it ends by expiry or revocation first."""
+        with self._transaction():
+            gone = [row[0] for row in self._sql(self.sql["lease_bindings"]).fetchall()
+                    if row[2] not in {"issued", "active"} and json.loads(row[1]).get("run_id") == run_id]
+            for lease_id in gone:
+                self._sql(self.sql["delete_lease_dispatches"], (lease_id,))
+                self._sql(self.sql["delete_lease_tasks"], (lease_id,))
+                self._sql(self.sql["delete_lease"], (lease_id,))
+        return len(gone)
 
     def close(self):
         self.conn.close()

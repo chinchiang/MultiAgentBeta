@@ -92,6 +92,8 @@ ZH = {
     "Scanner versions, rules or offline data changed after preflight": "掃描器版本、規則或離線資料在預檢後被變更",
     "Finding references evidence outside this run": "發現參照了此執行以外的證據",
     "Finish or stop the original assessment before creating a retest": "請先完成或停止原本的評估，再建立複測",
+    "Stop the run before deleting it": "請先停止這次執行，再刪除",
+    "Delete the retests of this run before deleting it": "請先刪除這次執行的複測，再刪除它",
     "Retest references a finding outside the parent run": "複測參照了上層執行以外的發現",
     "Live runs require VIBEAUDIT_DATABASE_URL (PostgreSQL); SQLite is demo-only": "實測執行需要 VIBEAUDIT_DATABASE_URL（PostgreSQL）；SQLite 只供示範",
     "Isolated runtime unavailable": "隔離執行環境無法使用",

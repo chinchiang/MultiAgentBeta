@@ -445,26 +445,46 @@ class Store:
     def prune_runs(self, before: str) -> list[str]:
         """Delete completed runs last updated before `before` (an ISO-8601 UTC timestamp), with their jobs, events,
         entity versions, relations and evidence files, and return the ids pruned. A run that is still resumable or in
-        flight (anything but completed) is kept whatever its age, as is any run updated at or after `before`.
-
-        The row deletes share one transaction; the evidence files and the in-memory bookkeeping follow once the rows
-        are gone, so a rollback never leaves a file deleted for a row that survived."""
+        flight (anything but completed) is kept whatever its age, as is any run updated at or after `before`."""
         with self.lock:
             rows = self._execute(self.sql["runs"]).fetchall()
             expired = [run for run in (json.loads(payload) for payload, _ in rows)
                        if run.get("status") in PRUNABLE_STATUSES and run.get("updated_at", "") < before]
+            self._remove(expired)
+        return [run["id"] for run in expired]
+
+    def delete_run(self, run_id: str) -> dict:
+        """Delete one run with its jobs, events, entity versions, relations and evidence files, and return the run as
+        it was stored. The caller (Engine.delete) decides whether the run may go; this only removes it."""
+        with self.lock:
+            run = self.get(run_id)
+            self.confirm_controller()
+            self._remove([run])
+        return run
+
+    def _remove(self, runs: builtins.list[dict]):
+        """The row deletes share one transaction; the evidence files and the in-memory bookkeeping follow once the rows
+        are gone, so a rollback never leaves a file deleted for a row that survived."""
+        with self.lock:
             with self.transaction():
-                for run in expired:
+                for run in runs:
                     for statement in ("delete_run", "delete_jobs", "delete_events", "delete_entities", "delete_relations"):
                         self._execute(self.sql[statement], (run["id"],))
-            for run in expired:
+            for run in runs:
                 for artifact in run.get("artifacts", []):
                     filename = artifact.get("filename")
                     # Only a name under the artifacts directory, never a path the record could have redirected.
                     if filename and "/" not in filename and "\\" not in filename:
                         (self.artifacts / filename).unlink(missing_ok=True)
+                self.writers.pop(run["id"], None)
                 self.forget(run["id"])
-        return [run["id"] for run in expired]
+
+    def retests_of(self, run_id: str) -> builtins.list[str]:
+        """The ids of the stored runs that retest this one."""
+        with self.lock:
+            rows = self._execute(self.sql["runs"]).fetchall()
+        return [run["id"] for run in (json.loads(payload) for payload, _ in rows)
+                if (run.get("manifest") or {}).get("parent_run_id") == run_id]
 
     def snapshot(self, run: dict) -> str:
         """The run as it is now, as the text a write stores: only serialization, cheap enough for the event loop."""
