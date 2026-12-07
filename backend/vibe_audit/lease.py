@@ -81,7 +81,7 @@ class LeaseStore:
         self.sql = dialect(SQL, self.postgres)
         self.clock = clock or time.time
         self.lock = threading.RLock()
-        self.transacting = False
+        self.transacting = False  # pragma: no mutate (only ever tested for truth: None behaves as False)
         if self.postgres:
             self.conn = self._connect()
         else:
