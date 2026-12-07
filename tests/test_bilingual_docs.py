@@ -14,8 +14,9 @@ CJK = re.compile(r"[一-鿿]")
 def documents():
     tracked = subprocess.run(["git", "ls-files", "*.md"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
     # Upstream source snapshots are not project documentation.
-    # CLAUDE.md is only the line @AGENTS.md; AGENTS.md carries the bilingual project notes.
-    names = [name for name in tracked if not name.startswith("catalogs/sources/") and name != "CLAUDE.md"]
+    # CLAUDE.md is only the line @AGENTS.md, and AGENTS.md holds the agent notes in Chinese only: both load into
+    # every agent turn, so they carry one language rather than two.
+    names = [name for name in tracked if not name.startswith("catalogs/sources/") and name not in {"CLAUDE.md", "AGENTS.md"}]
     return sorted(names + ["NOTICE"])
 
 
