@@ -2,6 +2,27 @@
 
 本檔的格式依循 Keep a Changelog，版本編號遵循語意化版本（Semantic Versioning）。
 
+## [未發佈]
+
+### 新增
+- 刪除單一 run：`POST /runs/{id}/delete` 與控制台工具列的「刪除」，連同工作、事件、追溯、證據檔與已結束的租約紀錄一併移除；進行中或仍被複測指向的 run 會拒絕。
+- 選用的保存期限 `VIBEAUDIT_RUN_RETENTION_DAYS`：設定天數後，控制台啟動時清除更舊的已完成 run。預設不自動清除任何 run。
+- CI 加上 pip-audit、涵蓋率報告與前端 Prettier 格式檢查；ruff 加入 S、UP、SIM 規則。
+
+### 變更
+- pull request 的突變測試閘門（`mutation-pr.yml`）預設開啟，repository variable `VIBEAUDIT_MUTATION=false` 才關閉；每週完整執行維持選用。
+- 相依更新改由每週的 dependency-drift 報告與 `scripts/hash-lock.py` 處理，移除 Dependabot 版本更新設定（它的 pull request 無法重產 `source-manifest.sha256` 與雜湊鎖定檔）。
+
+### 移除
+- 未使用的相依 `langgraph-checkpoint-postgres` 與 `psycopg` 的 pool 附加套件。
+
+### 修正
+- worker 進入點在例外分支確實撤銷租約。
+
+### 安全性
+- 原始碼快照的遮蔽補上三種形式：三引號的多行祕密值、`credentials` 欄位的 `user:password`，以及 `curl -u`／`--user` 的密碼。
+- 修補併發與安全缺陷並做安全硬化（run 版本檢查、單一控制者鎖等）。
+
 ## [0.2.1] - 2026-11-29
 
 ### 新增
@@ -16,6 +37,27 @@
 # Changelog
 
 This file follows Keep a Changelog, and version numbers follow Semantic Versioning.
+
+## [Unreleased]
+
+### Added
+- Deleting one run: `POST /runs/{id}/delete` and Delete on the console toolbar remove it with its jobs, events, trace, evidence files and ended lease records; a run in flight, or one that retests still point to, is refused.
+- An optional retention window, `VIBEAUDIT_RUN_RETENTION_DAYS`: with a number of days set, the console prunes older completed runs at startup. By default no run is pruned automatically.
+- CI gained pip-audit, a coverage report and a Prettier format check for the console; ruff gained the S, UP and SIM rules.
+
+### Changed
+- The pull-request mutation gate (`mutation-pr.yml`) is on by default and turns off only with the repository variable `VIBEAUDIT_MUTATION=false`; the weekly full run stays opt-in.
+- Dependency updates go through the weekly dependency-drift report and `scripts/hash-lock.py`; the Dependabot version-update configuration is removed (its pull requests cannot regenerate `source-manifest.sha256` or the hash-checked lock files).
+
+### Removed
+- The unused dependencies `langgraph-checkpoint-postgres` and the `psycopg` pool extra.
+
+### Fixed
+- The worker entry point revokes its lease on the exception path.
+
+### Security
+- Source snapshot redaction covers three more forms: multi-line triple-quoted secret values, `user:password` under a `credentials` field, and the password of `curl -u` / `--user`.
+- Concurrency and security defects fixed, with hardening (run version checks, the single-controller lock and others).
 
 ## [0.2.1] - 2026-11-29
 
