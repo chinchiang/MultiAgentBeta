@@ -598,6 +598,8 @@ def test_tokenizer_loader_rejects_unknown_network_assets():
     ('password = """one\ntwo\n"""\nport = 1', "password = [REDACTED]\nport = 1"),
     ("  api_key: '''a\nb'''\n  port: 1", "  api_key: [REDACTED]\n  port: 1"),
     ('secret = """one\ntwo', "secret = [REDACTED]"),
+    # Inside a literal no later form matches the key again, so this marker is the multi-line form's own.
+    ('cfg = {"password": """one\ntwo"""}', 'cfg = {"password": [REDACTED]}'),
     # The user name of a pair stays; only the password goes.
     ('credentials: "deploy:hunter2"', 'credentials: "deploy:[REDACTED]"'),
     ("Credential = deploy:hunter2 # ci", "Credential = deploy:[REDACTED] # ci"),
