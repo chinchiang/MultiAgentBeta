@@ -289,9 +289,10 @@ def test_changelog_follows_keep_a_changelog_and_records_the_release():
     assert re.search(r"\[0\.2\.1\]", text)
 
 
-def test_dependabot_updates_the_three_ecosystems_weekly():
-    text = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
-    ecosystems = re.findall(r'package-ecosystem:\s*"?([a-z-]+)"?', text)
-    assert set(ecosystems) == {"pip", "npm", "github-actions"}
-    intervals = re.findall(r'interval:\s*"?([a-z]+)"?', text)
-    assert intervals and set(intervals) == {"weekly"}
+def test_no_dependabot_version_updates():
+    # A Dependabot pull request changes a pinned file without regenerating source-manifest.sha256 or the hash-checked
+    # lock files, so none of them can pass CI. Updates go through scripts/hash-lock.py and npm after the weekly
+    # dependency-drift report and the pip-audit step in ci.yml.
+    assert not (ROOT / ".github" / "dependabot.yml").exists()
+    drift = (ROOT / ".github" / "workflows" / "dependency-drift.yml").read_text(encoding="utf-8")
+    assert "schedule:" in drift and "dependency-drift.py" in drift
