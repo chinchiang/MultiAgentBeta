@@ -846,3 +846,32 @@ def test_chunked_reads_watchdog_timeouts_and_protocol_errors(serve):
 
 
 
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_no_socket_timeout_or_watchdog_exceeds_the_requested_timeout(serve, tls_pair, scheme):
+    # deadline - now is not timeout when the clock has not moved: at this reading (t + 1.5) - t is 1.5000000000000004.
+    # A coarse clock (Windows) often returns the same reading twice, so every remaining time is capped at timeout.
+    frozen = 2.8000000000000003
+    assert (frozen + 1.5) - frozen > 1.5
+    server_ctx, cert_file = tls_pair
+    server = serve(wire_response(200, b"ok"), ssl_context=server_ctx if scheme == "https" else None)
+    timeouts, intervals = [], []
+    real_settimeout, real_timer = socket.socket.settimeout, threading.Timer
+
+    def spy_timer(interval, function):
+        intervals.append(interval)
+        return real_timer(interval, function)
+
+    with patch.object(target_transport.time, "monotonic", lambda: frozen), patch.object(
+        socket.socket, "settimeout", lambda s, v: timeouts.append(v) or real_settimeout(s, v)
+    ), patch.object(target_transport.threading, "Timer", spy_timer):
+        response = send_pinned_request(scheme, "secure.fixture", server.port, "127.0.0.1", timeout=1.5,
+                                       trusted_ca=cert_file.read_text())
+    assert (response["status_code"], response["body"]) == (200, "ok")
+    assert intervals == [1.5]
+    # Connect, the TLS handshake (https only), the request and every body read each set the remaining time. The
+    # loopback server's own sockets are set to 2 seconds (LoopbackServer), so those are not the client's.
+    client = [v for v in timeouts if v != 2]
+    assert len(client) >= (4 if scheme == "https" else 3)
+    assert all(v == 1.5 for v in client), client

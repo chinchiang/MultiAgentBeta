@@ -215,13 +215,19 @@ def send_pinned_request(
 
     sockets, lock, revoked = egress if egress is not None else (set(), threading.Lock(), threading.Event())
     deadline = time.monotonic() + timeout
+
+    def left() -> float:
+        # deadline - now exceeds timeout by a rounding error when the clock has not moved since the deadline was
+        # set, and a coarse clock (Windows) often reads the same twice.
+        return min(timeout, deadline - time.monotonic())
+
     sock = socket.socket(socket.AF_INET6 if address.version == 6 else socket.AF_INET)
     with lock:
         if revoked.is_set():
             sock.close()
             raise TransportRefused("revoked", delivered=False)
         sockets.add(sock)
-    remaining = deadline - time.monotonic()
+    remaining = left()
     if remaining <= 0:
         with lock:
             sockets.discard(sock)
@@ -247,7 +253,7 @@ def send_pinned_request(
             sock.settimeout(remaining)
             sock.connect((pinned_ip, port))
             if scheme == "https":
-                remaining = deadline - time.monotonic()
+                remaining = left()
                 if remaining <= 0:
                     raise TimeoutError
                 sock.settimeout(remaining)
@@ -267,7 +273,7 @@ def send_pinned_request(
                 secure.do_handshake()
             if revoked.is_set():
                 raise TransportRefused("revoked", delivered=False)
-            remaining = deadline - time.monotonic()
+            remaining = left()
             if remaining <= 0 or expired.is_set():
                 raise TimeoutError
             sock.settimeout(remaining)
@@ -318,7 +324,7 @@ def send_pinned_request(
                 chunks: list[bytes] = []
                 size = 0
                 while True:
-                    remaining = deadline - time.monotonic()
+                    remaining = left()
                     if remaining <= 0:  # pragma: no mutate (the exact instant cannot be hit; the watchdog ends the transport then)
                         raise TimeoutError
                     if response.fp is not None:
