@@ -218,7 +218,9 @@ def terminate(url, *pids):
     import psycopg
     with psycopg.connect(url, autocommit=True) as admin:
         for pid in pids:
-            admin.execute("SELECT pg_terminate_backend(%s)", (pid,))
+            # Without a timeout the call only signals the backend, which may still hold its advisory lock when the
+            # next statement runs; with one it waits (up to 5 s) for the session to end.
+            admin.execute("SELECT pg_terminate_backend(%s, 5000)", (pid,))
 
 
 def test_a_lock_session_lost_unseen_is_taken_again_before_the_next_write(tmp_path):
