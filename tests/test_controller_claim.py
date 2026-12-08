@@ -157,7 +157,6 @@ def test_a_second_process_on_the_same_database_is_refused(tmp_path):
 
 
 def test_a_database_restart_is_noticed_and_the_lock_taken_again(tmp_path):
-    import psycopg
     from vibe_audit import store as module
     url = postgres_url()
     store = Store(tmp_path, url)
@@ -165,8 +164,7 @@ def test_a_database_restart_is_noticed_and_the_lock_taken_again(tmp_path):
     try:
         claim = module._CLAIMS["db:" + url]
         pid = claim.handle.info.backend_pid
-        with psycopg.connect(url, autocommit=True) as admin:
-            admin.execute("SELECT pg_terminate_backend(%s)", (pid,))
+        terminate(url, pid)
         # The lock went with its session; the next recovery confirms it and takes it on a new session.
         run = running_run(engine)
         engine.cancel(run["id"])
@@ -218,7 +216,9 @@ def terminate(url, *pids):
     import psycopg
     with psycopg.connect(url, autocommit=True) as admin:
         for pid in pids:
-            admin.execute("SELECT pg_terminate_backend(%s)", (pid,))
+            # Without a timeout the call only signals the backend, which may still hold its advisory lock when the
+            # next statement runs; with one it waits (up to 5 s) for the session to end.
+            admin.execute("SELECT pg_terminate_backend(%s, 5000)", (pid,))
 
 
 def test_a_lock_session_lost_unseen_is_taken_again_before_the_next_write(tmp_path):
