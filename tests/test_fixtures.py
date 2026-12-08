@@ -118,7 +118,8 @@ class RunningFixture:
         reader = threading.Thread(target=lambda: ready.put(self.process.stdout.readline()), daemon=True)
         reader.start()
         try:
-            line = ready.get(timeout=8)
+            # A Windows runner can take over 8 seconds to start the fixture interpreter when another run shares it.
+            line = ready.get(timeout=30)
             data = json.loads(line)
             assert data["synthetic"] is True
             self.origin = data["origin"]
