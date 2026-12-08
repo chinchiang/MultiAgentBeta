@@ -5,38 +5,61 @@
 ## 模型回答
 
 **模型回答（model answer）**：
-某個 Agent 對一個問題得到的一份已驗證輸出，連同它的全部代價：送出前預扣的保留額度、計量、一次有界的重試與代答。一次模型回答可能包含不只一次模型呼叫。續跑時要不要沿用，不歸模型回答管，見階段答案：模型回答管付費與驗證，階段答案管角色由誰回答、答案留不留。
+某個 Agent 對一個問題得到的一份已驗證輸出，連同它的全部代價：送出前預扣的保留額度、計量、一次有界的重試與代答。一次模型回答可能包含不只一次模型呼叫。模型回答管付費與驗證；角色由誰回答、續跑時答案留不留，歸階段答案管。
+程式裡：`answers.py` 的 `ModelAnswers`。
 _避免_：模型呼叫、generation
 
 **階段答案（stage answer）**：
-某個階段為一個角色取得的模型回答，通過這個階段的檢查之後才保留，續跑時問同一個問題就沿用、不再付費，並重跑檢查。沒通過檢查就不保留，沿用的答案沒通過也一樣移除，下次續跑重問；取消不算沒通過。審查員的回答不保留，續跑以已封存的審查為準。
+某個階段為一個角色取得的模型回答，通過這個階段的檢查之後才保留，續跑時問同一個問題就沿用、不再付費，並重跑檢查。審查員的回答不保留，續跑以已封存的審查為準。什麼情況會移除保留的答案、取消算不算失敗，見 `StageAnswers.answer` 的 docstring。
+程式裡：`stage_answers.py` 的 `StageAnswers`；答案保留在 run 的 `model_outputs`，回答的角色與 Agent 是一個 `Seat`。
 _避免_：stage output、cached answer
 
 **保留額度（reservation）**：
-送出一次模型呼叫前，從 run 的 token 預算預扣的估計額度（以 token 計，不以位元組計）。重試前，已計量的那次呼叫改以實際用量佔住預算，不再另外疊一份。回答結束時結清：計入實際用量後釋放；取消時，進行中那次呼叫以位元組計的上限算為已用；用量不明時保留下來，之後的付費呼叫一律停止。它不是 run 的預算本身，也不是 lease 的保留帳本。
+送出一次模型呼叫前，從 run 的 token 預算預扣的估計額度（以 token 計，不以位元組計），回答結束時結清。它不是 run 的預算本身，也不是 lease 的保留帳本。重試、取消與用量不明時怎麼結清，見 `docs/ARCHITECTURE.md` 的「工具與 AI 邊界」。
+程式裡：`ModelAnswers.reserve`。
 _避免_：預扣、hold
 
 **代答（fallback answer）**：
 主要 Agent 拒答或輸出被截斷時，由操作者設定的備援 Agent 回答同一個問題。這份回答仍放在原 Agent 的位置，並標明實際作答的備援 Agent。備援跟著實際作答的 Agent 走：commander 代替別的角色作答時（例如沒有專職 challenger），由列了 commander 的備援代答。它不是重試：重試是同一個 Agent 再問一次。
+程式裡：`ModelAnswers.answer_or_fallback`；實際作答的備援 Agent 記在 `answered_by`。
 _避免_：備援呼叫、替代回答
 
 ## 送往目標的請求
 
 **請求規則（request rule）**：
 決定一個送往目標的請求能長什麼樣、能不能送出的規則：方法與路徑、header、身分、本文、會不會改變狀態，各自依這一步的來源而定。
+程式裡：`request_rules.py`。
 _避免_：scope（已指執行範圍）、政策（policy 另指各階段的閘門）
 
 **請求計畫（request plan）**：
 案例封存時一起寫進去的逐步請求清單，涵蓋案例本身、它的正向控制與引擎在前後加的 fixture 生命週期。它跟案例一起由雜湊與操作者的核准涵蓋，封存之後送出的每個請求都必須是其中一步。
-_避免_：steps（operator 案例的欄位名）、allowed_requests（舊案例的生命週期欄位）
+程式裡：案例的 `request_plan`，由 `request_rules.plan_case` 產生。
+_避免_：steps（operator 案例的欄位名）、`allowed_requests`（那是執行範圍的欄位；請求計畫出現之前封存的舊案例，也用同名欄位記它的生命週期）
 
 **來源（source）**：
 請求計畫裡一步請求是誰寫的：模型、操作者，或引擎。只有列在操作者自己案例清單、而且不是模型寫的案例才算操作者的，其餘都是引擎的；模型寫的步驟受最嚴的請求規則約束。
+程式裡：每一步的 `source`，由 `request_rules._source` 判定。
 _避免_：designed_by（案例的欄位，不等於每一步的來源）、作者、provenance（另指證據的來源證明）
 
 **執行範圍（run scope）**：
 操作者為一次 run 允許的方法與確切路徑清單，每一項還可以註明模型寫的請求能不能帶本文、能用哪些 header 值。它只是外框：每一步請求都必須在裡面，哪一步能送、以什麼身分送，由請求計畫決定。
+程式裡：manifest 的 `allowed_requests`，每一項可帶 `model_body`（模型寫的請求能不能帶本文）與 `model_headers`（能用哪些 header 值）。
 _避免_：allowlist、白名單
+
+**封存（seal）**：
+把一個物件（案例、威脅模型）除了 `hash` 以外的所有欄位算成雜湊，寫進它的 `hash`，從此固定：之後改了任何欄位，雜湊就對不上，閘門會拒絕。案例封存時也綁定 run 的原始碼摘要與威脅模型雜湊，操作者核准的就是封存後的案例。審查的封存較寬鬆：記下審查依據的原始碼摘要（`input_hash`）之後不再修改，但不寫 `hash`。
+程式裡：`policy.sealed()`；案例在 `service.py` 的 `seal_cases` 封存，審查在同一檔的 `sealed_review`。
+_避免_：凍結（freeze 另指威脅模型與參考資料在黑箱階段前固定）
+
+**正向控制（positive control）**：
+案例送出前先發的 GET 請求，預期 2xx 狀態碼並包含指定文字，用來確立案例要找的敏感 fixture 或禁止的 canary 確實存在。少了它，「回應裡沒看到 canary」不能當作證據。
+程式裡：案例 `preconditions` 裡的物件項目；字串項目只是尚未驗證的要求，不算正向控制。
+_避免_：前置條件（`preconditions` 也收字串項目，不全是正向控制）
+
+**fixture 生命週期（fixture lifecycle）**：
+引擎在 fixture 案例前後加上的請求，例如重設 fixture、重設 session、安裝 effect collector，以及登入與登出的序列。它們是請求計畫裡來源為引擎的步驟，跟案例一起封存與核准。
+程式裡：`fixture_protocol.fixture_lifecycle()`。
+_避免_：cleanup（案例的清理欄位，只是生命週期的一部分）
 
 ---
 
@@ -47,35 +70,58 @@ This glossary holds the concepts specific to this project, so the code, the docu
 ## Model answers
 
 **Model answer**:
-One validated output an Agent obtains for one question, with everything it cost: the reservation held before sending, the metering, one bounded retry and a fallback answer. One model answer can take more than one model call. Whether a resumed stage reuses it is not the model answer's concern but the stage answer's: the model answer pays for and validates, the stage answer decides who answers a role and whether the answer is kept.
+One validated output an Agent obtains for one question, with everything it cost: the reservation held before sending, the metering, one bounded retry and a fallback answer. One model answer can take more than one model call. The model answer pays for and validates; who answers a role and whether a resumed stage keeps the answer is the stage answer's concern.
+In the code: `ModelAnswers` in `answers.py`.
 _Avoid_: model call, generation
 
 **Stage answer**:
-The model answer a stage obtains for one role, kept only once it passes that stage's checks and reused, unpaid and checked again, when a resumed stage asks the same question. An answer that fails its checks is not kept, and a reused one that fails is removed too, so the next resume asks again; a cancellation is no failure. Reviewers' answers are never kept: a resume goes by the sealed reviews.
+The model answer a stage obtains for one role, kept only once it passes that stage's checks and reused, unpaid and checked again, when a resumed stage asks the same question. Reviewers' answers are never kept: a resume goes by the sealed reviews. When a kept answer is removed, and why a cancellation is no failure, is in the docstring of `StageAnswers.answer`.
+In the code: `StageAnswers` in `stage_answers.py`; the answers are kept in the run's `model_outputs`, and the role with its Agent is a `Seat`.
 _Avoid_: stage output, cached answer
 
 **Reservation**:
-The estimate, in tokens rather than bytes, held against a run's token budget before one model call is sent. Before a retry, the call already metered holds its actual usage instead, so no second reservation is stacked on it. It settles when the answer ends: released once the actual usage is counted; on cancellation the call in flight is charged as used at its byte bound; kept when usage is unknown, which stops every later paid call. It is neither the run's budget itself nor the lease's reservation ledger.
+The estimate, in tokens rather than bytes, held against a run's token budget before one model call is sent, settled when the answer ends. It is neither the run's budget itself nor the lease's reservation ledger. How it settles on a retry, a cancellation or unknown usage is in "Tool and AI boundaries" in `docs/ARCHITECTURE.md`.
+In the code: `ModelAnswers.reserve`.
 _Avoid_: hold, pre-charge
 
 **Fallback answer**:
 The answer the operator's fallback Agent gives to the same question when the primary Agent refuses or is truncated. It stays in the primary Agent's place and names the fallback Agent that actually answered. The fallback follows the Agent that actually answers: when the commander answers in another role's place (with no dedicated challenger, say), the fallback that lists the commander answers. It is not a retry: a retry asks the same Agent again.
+In the code: `ModelAnswers.answer_or_fallback`; the fallback Agent that answered is recorded in `answered_by`.
 _Avoid_: backup call, substitute answer
 
 ## Requests to the target
 
 **Request rule**:
 A rule deciding what a request to the target may look like and whether it may be sent: its method and path, headers, identity, body and whether it changes state, each judged by the source of the step.
+In the code: `request_rules.py`.
 _Avoid_: scope (that is the run scope), policy (the stages' gates)
 
 **Request plan**:
 The step-by-step list of requests sealed into a case: its own request, its positive controls and the fixture lifecycle the engine adds around them. The case hash and the operator's approval cover it with the case, and after sealing every request sent must be one of its steps.
-_Avoid_: steps (an operator case's field), allowed_requests (an old case's lifecycle field)
+In the code: a case's `request_plan`, built by `request_rules.plan_case`.
+_Avoid_: steps (an operator case's field), `allowed_requests` (the run scope's field; a case sealed before request plans existed also kept its lifecycle in a field of that name)
 
 **Source**:
 Who wrote one step of a request plan: the model, the operator or the engine. Only a case on the operator's own case list that the model did not write is the operator's, every other is the engine's; a step the model wrote is held to the strictest request rules.
+In the code: each step's `source`, decided by `request_rules._source`.
 _Avoid_: designed_by (a case's field, not each step's source), author, provenance (the evidence's proof of origin)
 
 **Run scope**:
 The methods and exact paths the operator allows for one run, each of which may also say whether a model-written request may carry a body and which header values it may use. It is only the outer bound: every request step must be inside it, and which step may be sent, as which identity, the request plan decides.
+In the code: the manifest's `allowed_requests`, each entry of which may carry `model_body` (whether a model-written request may carry a body) and `model_headers` (which header values it may use).
 _Avoid_: allowlist, whitelist
+
+**Seal**:
+Hash every field of an object (a case, a threat model) except `hash` and write the result into its `hash`, which fixes it: once any field changes the hash no longer matches and the gates refuse it. A sealed case is also bound to the run's source digest and threat model hash, and the sealed case is what the operator approves. Sealing a review is looser: it records the source digest the review was based on (`input_hash`) and is not changed afterwards, but carries no `hash`.
+In the code: `policy.sealed()`; cases are sealed in `seal_cases` in `service.py`, reviews in `sealed_review` in the same file.
+_Avoid_: freeze (the threat model and reference data are frozen before the black-box stage)
+
+**Positive control**:
+A GET request sent before the case, expecting a 2xx status and given text, that establishes the sensitive fixture or forbidden canary the case looks for really exists. Without it, "no canary in the response" is no evidence.
+In the code: the object entries of a case's `preconditions`; a string entry is an unverified requirement, not a positive control.
+_Avoid_: precondition (`preconditions` also holds string entries, which are not positive controls)
+
+**Fixture lifecycle**:
+The requests the engine adds around a fixture case, such as resetting the fixture, resetting the session, instrumenting an effect collector, and a login and logout sequence. They are the request plan's steps whose source is the engine, sealed and approved with the case.
+In the code: `fixture_protocol.fixture_lifecycle()`.
+_Avoid_: cleanup (the case's cleanup field, only one part of the lifecycle)

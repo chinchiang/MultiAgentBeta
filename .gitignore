@@ -16,3 +16,4 @@ mutants/
 .hypothesis/
 .coverage
 coverage.xml
+scratch/
