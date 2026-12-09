@@ -7,7 +7,7 @@ import re
 import secrets
 import time
 from collections import deque
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
@@ -19,6 +19,7 @@ from .diagnostics import note_failure
 from .domain import Budget, ModelProfile, RunInput
 from .messages import PATTERNS, STATUS_ZH, ZH, zh
 from .policy import PolicyError
+from .progress import ProgressFeed
 from .reporting import REPORT_LANGUAGES, report_markdown, report_sarif
 from .service import Engine
 from .settings import DEFAULT_CONSOLE_ORIGINS, ROOT, Settings, startup_token_strong  # noqa: F401  (startup_token_strong: kept for callers)
@@ -42,6 +43,9 @@ LIMITATIONS_ZH=[
 SESSION_SECONDS=28800
 SESSION_IDLE_SECONDS=3600
 MAX_SESSIONS=8
+# An open progress stream with nothing new still wakes this often: to send a heartbeat, notice its session ended, and
+# read once in case a write told no one.
+HEARTBEAT_SECONDS=15
 # Each wrong startup token in the last window slows the next wrong answer; the right token is never held back,
 # so another local process cannot lock the operator out. Guessing resistance comes from the token's entropy.
 TOKEN_FAILURE_WINDOW,TOKEN_FAILURE_DELAY,TOKEN_FAILURE_DELAY_MAX=60,0.25,5.0
@@ -72,6 +76,7 @@ class _Console:
     def __init__(self,settings,store,engine,testing):
         self.store=store
         self.engine=engine
+        self.progress=ProgressFeed(store,engine)
         self.sessions={}
         self.token_failures=deque()
         # Wrong guesses wait in turn, so parallel requests cannot share one delay.
@@ -344,30 +349,22 @@ def _run_routes(api,console):
         except ValueError:
             cursor=0
         async def stream():
-            nonlocal cursor
-            while not await request.is_disconnected():
-                # A session that ended (logout, idle or absolute expiry) stops receiving progress.
-                if console.current_session(request) is None:
-                    yield "event: expired\ndata: {}\n\n"
-                    return
-                # Read before the poll: an attempt that ends while the poll runs leaves its closing events for the next one.
-                live=console.engine.executing(run_id)
-                # Only the events after the cursor are read: the run's body is not loaded whole every half second.
-                def poll():
-                    return console.store.events_after(run_id,cursor),console.store.summary(run_id)
-                events,run=await asyncio.to_thread(poll)
-                for event in events:
-                    cursor=event["seq"]
-                    yield f"id: {cursor}\nevent: progress\ndata: {json.dumps(event,ensure_ascii=False)}\n\n"
-                # A cancelling run with no task left only changes through an operator reconcile, and a running one with
-                # none lost its last save: the next resume or cancel settles it (Engine.recover). Checked again after the
-                # poll too, so a run that started while it ran keeps its stream.
-                if (run["status"] not in {"running","cancelling","created"}
-                        or run["status"]!="created" and not live and not console.engine.executing(run_id)):
-                    yield "event: done\ndata: {}\n\n"
-                    return
-                yield ": heartbeat\n\n"
-                await asyncio.sleep(.5)
+            async with aclosing(console.progress.follow(run_id,cursor,HEARTBEAT_SECONDS)) as updates:
+                async for update in updates:
+                    # A session that ended (logout, idle or absolute expiry) stops receiving progress: checked before
+                    # every update, so at most a heartbeat after it ended.
+                    if console.current_session(request) is None:
+                        yield "event: expired\ndata: {}\n\n"
+                        return
+                    if await request.is_disconnected():
+                        return
+                    for event in update.events:
+                        yield f"id: {event['seq']}\nevent: progress\ndata: {json.dumps(event,ensure_ascii=False)}\n\n"
+                    if update.ended:
+                        yield "event: done\ndata: {}\n\n"
+                        return
+                    if not update.events:
+                        yield ": heartbeat\n\n"
         return StreamingResponse(stream(),media_type="text/event-stream")
 
     @api.get("/runs/{run_id}/evidence/{artifact_id}")
@@ -472,6 +469,7 @@ def create_app(data_dir=None, database_url=None, testing=False, session_token=No
     app=FastAPI(title="Vibe Audit",version="0.2.1",lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
     app.state.store=console.store
     app.state.engine=console.engine
+    app.state.progress=console.progress
     app.state.session_token=settings.session_token
     # __main__ replaces this to print the full workbench URL when logout of every session issues a new token.
     app.state.announce_token=lambda token:print(f"Vibe Audit: every session ended; new startup token in URL fragment #token={token}",flush=True)

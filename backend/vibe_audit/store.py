@@ -278,6 +278,10 @@ class Store:
         # asyncio lock serves one loop, and tests drive one store from several in turn; a loop that is gone takes its
         # locks with it.
         self.persisting: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+        # Callbacks told the id of each run a committed transaction wrote or removed (watch); their own lock, so one
+        # can be added or removed while a writer's thread is telling the others.
+        self.watchers: list = []
+        self.watch_lock = threading.Lock()
         self.claims: list[str] = []
         self.postgres = bool(database_url)
         self.database_url = database_url
@@ -390,6 +394,27 @@ class Store:
                     self.undo = []
                     self.committed = []
 
+    def watch(self, callback):
+        """Have callback(run_id) called once a committed transaction has written or removed that run, and return the
+        function that stops it. It runs in the writer's thread with the store locked, so it must not block or read the
+        store; an error it raises is logged and never fails the save. A rolled-back transaction tells no one."""
+        with self.watch_lock:
+            self.watchers.append(callback)
+        def unwatch():
+            with self.watch_lock:
+                if callback in self.watchers:
+                    self.watchers.remove(callback)
+        return unwatch
+
+    def _tell(self, run_id: str):
+        with self.watch_lock:
+            watchers = list(self.watchers)
+        for callback in watchers:
+            try:
+                callback(run_id)
+            except Exception as exc:
+                note_failure("store watcher", exc)
+
     def save(self, run: dict):
         """Write the run from a thread or synchronous code; on the event loop, await persist() instead.
 
@@ -470,6 +495,8 @@ class Store:
                 for run in runs:
                     for statement in ("delete_run", "delete_jobs", "delete_events", "delete_entities", "delete_relations"):
                         self._execute(self.sql[statement], (run["id"],))
+                    # A follower of a removed run learns it will have no more events.
+                    self.committed.append(functools.partial(self._tell, run["id"]))
             for run in runs:
                 for artifact in run.get("artifacts", []):
                     filename = artifact.get("filename")
@@ -512,6 +539,8 @@ class Store:
         payload = json.dumps(run, ensure_ascii=False)
         with self.transaction():
             version = self._write_run(run["id"], copy, known, payload, run["updated_at"])
+            # Told once the outermost transaction commits, so a follower only ever reads what is stored.
+            self.committed.append(functools.partial(self._tell, run["id"]))
             stored = self._execute(self.sql["last_event"], (run["id"],)).fetchone()[0] or 0
             for event in events[stored:]:
                 self._execute(self.sql["insert_event"], (run["id"], event["seq"], json.dumps(event, ensure_ascii=False)))
