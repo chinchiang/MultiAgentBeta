@@ -105,3 +105,22 @@ def test_a_reference_pinned_to_a_commit_names_that_commit_and_is_never_moved(tmp
     subprocess.run(["git", "commit", "-qam", "pin"], cwd=root, check=True, capture_output=True)
     (root / "app.py").write_text("import os\n\n" + (root / "app.py").read_text(encoding="utf-8"), encoding="utf-8")
     assert [f.ref for f in REANCHOR.reanchor(root, ["doc.yaml"], base="HEAD", search=[""], write=False).stale] == ["app.py:6"]
+
+
+def test_a_reference_re_anchored_onto_the_spelling_another_had_at_the_base_is_not_left_behind(tmp_path):
+    # Moved down by two, b's lines are now where c's were: a reference already re-anchored to app.py:7 must not be
+    # mistaken for c's untouched app.py:7 and moved again.
+    def git(*args):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+    git("init", "-q")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "test")
+    (tmp_path / "app.py").write_text("".join(f"line {n}\n" for n in range(1, 11)), encoding="utf-8")
+    (tmp_path / "doc.yaml").write_text("b at app.py:5\nc at app.py:7\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-q", "-m", "base")
+    (tmp_path / "app.py").write_text("new 1\nnew 2\n" + "".join(f"line {n}\n" for n in range(1, 11)), encoding="utf-8")
+    assert [(f.ref, f.expected) for f in REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""], write=True).stale] == [
+        ("app.py:5", "app.py:7"), ("app.py:7", "app.py:9")]
+    assert (tmp_path / "doc.yaml").read_text(encoding="utf-8") == "b at app.py:7\nc at app.py:9\n"
+    assert REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""], write=False).stale == []

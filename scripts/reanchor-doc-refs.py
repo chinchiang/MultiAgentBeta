@@ -89,6 +89,45 @@ def _refs(text):
             if not PINNED.match(text, m.end())]
 
 
+def _placed(text, refs):
+    """Where each reference sits: the doc line it is on with every reference there blanked, which copy of that line it
+    is (identical lines are told apart by order), and which reference of the line."""
+    keys, copies, lines = [], {}, {}
+    for _, start, end, _, _ in refs:
+        first = text.rfind("\n", 0, start) + 1
+        last = text.find("\n", end)
+        line = REF.sub("", text[first:len(text) if last < 0 else last]).rstrip("\r")
+        if first not in lines:
+            copies[line] = copies.get(line, -1) + 1
+            lines[first] = [copies[line], 0]
+        copy, nth = lines[first]
+        keys.append((line, copy, nth))
+        lines[first][1] += 1
+    return keys
+
+
+def _untouched(then, old_refs, now, new_refs):
+    """The references still spelled as they were at the base. One on a line whose prose is unchanged is compared with the
+    reference in its place on that line; on a line someone edited, references are matched by spelling, in order."""
+    old_keys, new_keys = _placed(then, old_refs), _placed(now, new_refs)
+    at_base = dict(zip(old_keys, range(len(old_refs))))
+    untouched, claimed, rest = [], set(), []
+    for j, key in enumerate(new_keys):
+        i = at_base.get(key)
+        if i is None:
+            rest.append(j)
+            continue
+        claimed.add(i)
+        if old_refs[i][0] == new_refs[j][0]:
+            untouched.append(new_refs[j])
+    left = [r[0] for i, r in enumerate(old_refs) if i not in claimed]
+    matcher = difflib.SequenceMatcher(None, left, [new_refs[j][0] for j in rest], autojunk=False)
+    for tag, i1, i2, j1, _ in matcher.get_opcodes():
+        if tag == "equal":
+            untouched.extend(new_refs[rest[j1 + k]] for k in range(i2 - i1))
+    return sorted(untouched, key=lambda r: r[1])
+
+
 def reanchor(root, docs=DOCS, *, base="origin/main", search=SEARCH, write=False):
     root = Path(root)
     merged = _git(root, "merge-base", base, "HEAD")
@@ -102,9 +141,8 @@ def reanchor(root, docs=DOCS, *, base="origin/main", search=SEARCH, write=False)
         # Bytes in and out: the repository keeps each file's own line endings, and text mode would rewrite them as the OS's.
         now = path.read_bytes().decode("utf-8")
         old_refs, new_refs = _refs(then), _refs(now)
-        # A reference still spelled as it was at the base, in the same place among the others, is one no one touched.
-        matcher = difflib.SequenceMatcher(None, [r[0] for r in old_refs], [r[0] for r in new_refs], autojunk=False)
-        untouched = [new_refs[j1 + k] for tag, i1, i2, j1, _ in matcher.get_opcodes() if tag == "equal" for k in range(i2 - i1)]
+        # A reference still spelled as it was at the base, in the same place, is one no one touched.
+        untouched = _untouched(then, old_refs, now, new_refs)
         edits = []
         for ref, start, end, name, tokens in untouched:
             source = resolve(root, name, search)
