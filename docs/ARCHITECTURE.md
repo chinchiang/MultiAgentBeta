@@ -54,7 +54,7 @@ flowchart TB
 | 節點 | 實作位置 |
 |---|---|
 | React 控制台 | `frontend/src`（建置到 `frontend/dist`，由 FastAPI 提供） |
-| FastAPI：session／CSRF／scope | `api.py`、`workspace_api.py` |
+| FastAPI：session／CSRF／scope | `api.py`、`workspace_api.py`；進度串流（`GET /api/runs/{id}/events`）在 `progress.py` |
 | 指揮與 LangGraph 階段 | `service.py`（`STAGES`，每個階段一個圖節點） |
 | 模型閘道・每個代理的 profile | `stage_answers.py`（`StageAnswers`：角色由誰回答、答案通過階段檢查才保留、續跑沿用）、`answers.py`（`ModelAnswers`：保留額度、計量、驗證與有界重試、操作者設定的備援）、`providers.py`（`LiteLLMPort`：經 LiteLLM 送出一次，無隱性 fallback） |
 | 確定性閘門 | `policy.py`（manifest、whitebox、threat、case 閘門與 `authorize`）、`contracts.py`、`domain.py`；請求規則（header、路徑、身分、執行範圍、來源與請求計畫）在 `request_rules.py`，封存後的 `authorize`、supervisor 與 fixture 序列都比對案例的請求計畫；標準 ID 目錄在 `catalog.py`，目錄與 benchmark 檔案的 JSON schema 在 `schemas.py` |
@@ -165,7 +165,7 @@ Each node above maps to code in `backend/vibe_audit/` (or the named directory). 
 | Node | Implementation |
 |---|---|
 | React console | `frontend/src` (built into `frontend/dist`, served by FastAPI) |
-| FastAPI: session / CSRF / scope | `api.py`, `workspace_api.py` |
+| FastAPI: session / CSRF / scope | `api.py`, `workspace_api.py`; the progress feed (`GET /api/runs/{id}/events`) in `progress.py` |
 | Commander and LangGraph stages | `service.py` (`STAGES`, one graph node per stage) |
 | Model gateway · per-agent profiles | `stage_answers.py` (`StageAnswers`: who answers a role, an answer kept only once it passes the stage's checks and reused on resume), `answers.py` (`ModelAnswers`: reservation, metering, validation and the bounded retry, the operator's fallback), `providers.py` (`LiteLLMPort`: one send through LiteLLM, no implicit fallback) |
 | Deterministic gates | `policy.py` (manifest, whitebox, threat and case gates and `authorize`), `contracts.py`, `domain.py`; the request rules (headers, path, identity, run scope, source and the request plan) in `request_rules.py`, and after sealing `authorize`, the supervisor and the fixture sequence all match the case's request plan; the standards ID catalog in `catalog.py`, the JSON schemas of catalog and benchmark files in `schemas.py` |

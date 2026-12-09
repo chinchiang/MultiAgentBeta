@@ -132,6 +132,7 @@ MultiAgentBeta/
 │   ├── tool_runners.py            #   黑箱工具固定執行：ZAP／Schemathesis／Playwright／promptfoo／PyRIT
 │   ├── lease.py                   #   capability／lease 帳本、續約與撤銷
 │   ├── store.py / traceability.py #   PostgreSQL／SQLite 儲存、版本化實體與證據連結
+│   ├── progress.py                #   進度串流：commit 與嘗試結束時喚醒，依 seq 交出 run 的事件並判斷何時結束
 │   ├── resource_manifest.py       #   掃描器資源版本紀錄
 │   ├── benchmark.py / benchmark_matching.py  # 獨立的比較評估工具（不在評估流程中）
 │   └── tokenizers/                #   離線 tiktoken 詞彙表與授權
@@ -140,7 +141,7 @@ MultiAgentBeta/
 │   ├── tests/                     #   vitest 單元與元件測試（happy-dom 模擬瀏覽器，不需後端）
 │   ├── scripts/                   #   contract-smoke、browser-smoke、check-i18n、check-messages
 │   └── dist/                      #   已建置的介面，由 FastAPI 同 origin 提供
-├── tests/                         # pytest（37 個檔案，含 test_bilingual_docs.py 文件雙語檢查與 test_properties.py 的 Hypothesis 性質測試）
+├── tests/                         # pytest（38 個檔案，含 test_bilingual_docs.py 文件雙語檢查與 test_properties.py 的 Hypothesis 性質測試）
 ├── catalogs/                      # ASVS 5.0.0、WSTG 4.2、LLM 2026、Agentic 2026 標準 JSON 與 manifest
 │   └── sources/                   #   原始標準內容與授權
 ├── fixtures/                      # 掃描器規則與設定（Semgrep、Gitleaks、OSV）
@@ -341,6 +342,7 @@ MultiAgentBeta/
 │   ├── tool_runners.py            #   fixed black-box tool runs: ZAP/Schemathesis/Playwright/promptfoo/PyRIT
 │   ├── lease.py                   #   capability/lease ledger, renewal and revocation
 │   ├── store.py / traceability.py #   PostgreSQL/SQLite storage, versioned entities and evidence links
+│   ├── progress.py                #   progress feed: woken by commits and ended attempts, hands a run's events over by seq and tells when it ends
 │   ├── resource_manifest.py       #   scanner resource version records
 │   ├── benchmark.py / benchmark_matching.py  # separate comparative-evaluation tool (not part of an assessment)
 │   └── tokenizers/                #   offline tiktoken vocabulary and license
@@ -349,7 +351,7 @@ MultiAgentBeta/
 │   ├── tests/                     #   vitest unit and component tests (happy-dom simulated browser, no backend)
 │   ├── scripts/                   #   contract-smoke, browser-smoke, check-i18n, check-messages
 │   └── dist/                      #   built UI, served by FastAPI on the same origin
-├── tests/                         # pytest (37 files, including test_bilingual_docs.py for bilingual docs and the Hypothesis property tests in test_properties.py)
+├── tests/                         # pytest (38 files, including test_bilingual_docs.py for bilingual docs and the Hypothesis property tests in test_properties.py)
 ├── catalogs/                      # ASVS 5.0.0, WSTG 4.2, LLM 2026, Agentic 2026 standard JSON and manifest
 │   └── sources/                   #   original standard content and licenses
 ├── fixtures/                      # scanner rules and settings (Semgrep, Gitleaks, OSV)

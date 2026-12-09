@@ -97,8 +97,10 @@ def test_removing_runs_tells_each_of_them(tmp_path,backend):
         store.delete_run(kept["id"])
         assert heard==[kept["id"]]
         heard.clear()
-        assert sorted(store.prune_runs("9999-01-01T00:00:00Z"))==sorted(run["id"] for run in old)
-        assert sorted(heard)==sorted(run["id"] for run in old)
+        # A shared PostgreSQL test database may hold other tests' completed runs too: each one pruned is told.
+        pruned=store.prune_runs("9999-01-01T00:00:00Z")
+        assert {run["id"] for run in old}<=set(pruned) and kept["id"] not in pruned
+        assert sorted(heard)==sorted(pruned)
     finally:
         store.close()
 
