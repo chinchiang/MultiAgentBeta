@@ -200,7 +200,11 @@ async def test_unrelayable_answer_to_a_read_only_case_is_known_not_unknown(runti
     # A 302 to a login page is a common denial: it must end this case, not the whole live run.
     origin,seen=awkward_target
     result=await runtime.run_case(scoped(origin,("GET",path)),sealed_case(path=path),cancel_event=asyncio.Event(),request_hook=allow)
-    assert result["status"] in {"inconclusive","blocked"} and result["cleanup_confirmed"] is True,result
+    # A rare Windows CI failure ends as outcome_unknown before any request; a str message is printed whole (pytest shortens
+    # a dict), so the supervisor's reason tells a worker that exited early from a lease that lapsed before the first dispatch.
+    detail=(f"status={result['status']!r} reason={result.get('reason')!r} worker_reason={result.get('worker_reason')!r} "
+            f"lifecycle={result.get('lifecycle')!r} cleanup_confirmed={result.get('cleanup_confirmed')!r} seen={seen!r}")
+    assert result["status"] in {"inconclusive","blocked"} and result["cleanup_confirmed"] is True,detail
     assert seen==[("GET","/fixture"),("GET",path)]
     denied=[row for row in result["broker_observations"] if row["path"]==path]
     assert denied and denied[0]["complete"] is False and denied[0]["denied"]
