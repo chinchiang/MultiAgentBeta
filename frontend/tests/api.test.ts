@@ -84,6 +84,44 @@ describe('the CSRF token', () => {
   });
 });
 
+describe('an ended session', () => {
+  it('turns a 401 on any other route into SessionEnded, dropping both tokens and telling the shell', async () => {
+    history.replaceState(null, '', '/#token=abc');
+    const { api, onSessionEnded, setCSRF, SessionEnded } = await fresh();
+    fetchMock.mockResolvedValueOnce(json({ csrf_token: 'c1' }));
+    await api('/session');
+    setCSRF('c1');
+    const ended = vi.fn();
+    onSessionEnded(ended);
+    fetchMock.mockResolvedValueOnce(json({ detail: 'Local session required' }, 401));
+    const error = await api('/runs').catch((e: unknown) => e) as Error;
+    expect(error).toBeInstanceOf(SessionEnded);
+    expect(error.message).toBe('本機 session 已結束（閒置逾時、超過使用期限或已登出）。請用服務啟動時印出的網址重新開啟。');
+    expect(ended).toHaveBeenCalledOnce();
+    expect(sessionStorage.getItem('vibeaudit.csrf')).toBeNull();
+    // Neither the dead CSRF token nor the startup token is sent again: reconnecting needs the startup URL.
+    fetchMock.mockResolvedValueOnce(json({}, 401));
+    await expect(api('/session')).rejects.toThrow('需要啟動權杖');
+    expect(lastRequest().headers).toEqual({});
+    expect(ended).toHaveBeenCalledOnce();
+  });
+
+  it('is reported the same way by downloads and the event stream, and a removed listener is not called', async () => {
+    const { download, streamEvents, onSessionEnded, SessionEnded } = await fresh();
+    const ended = vi.fn();
+    const remove = onSessionEnded(ended);
+    fetchMock.mockResolvedValueOnce(json({ detail: 'Local session required' }, 401));
+    await expect(download('/runs/1/report', 'x')).rejects.toBeInstanceOf(SessionEnded);
+    fetchMock.mockResolvedValueOnce(json({ detail: 'Local session required' }, 401));
+    await expect(streamEvents('/runs/1/events', () => {}, new AbortController().signal)).rejects.toBeInstanceOf(SessionEnded);
+    expect(ended).toHaveBeenCalledTimes(2);
+    remove();
+    fetchMock.mockResolvedValueOnce(json({}, 401));
+    await expect(download('/runs/1/report', 'x')).rejects.toBeInstanceOf(SessionEnded);
+    expect(ended).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('errors', () => {
   it('read the service detail in the console language, switching with it', async () => {
     const { api } = await fresh();
