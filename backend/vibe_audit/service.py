@@ -5,6 +5,7 @@ import copy
 import hashlib
 import json
 import re
+import threading
 import uuid
 from datetime import datetime, timedelta, UTC
 from functools import partial
@@ -58,6 +59,10 @@ class Engine:
         self.console_origins: set[str]=set()
         self.policy=Policy()
         self.tasks: dict[str,asyncio.Task]={}
+        # Callbacks told the id of a run whose attempt has ended (watch); an attempt can end without a save that
+        # tells the store's watchers, when its last save is still waiting for the database.
+        self.watchers: list=[]
+        self.watch_lock=threading.Lock()
         # Attempt tasks that have entered _run's try: only these are cancelled directly, so a cancel that races a
         # not-yet-started task falls back to the flag (caught at the first check_active) instead of killing it pre-try.
         self.started: set[asyncio.Task]=set()
@@ -291,8 +296,31 @@ class Engine:
         task=asyncio.create_task(self._run(run))
         self.tasks[run_id]=task
         forget=partial(self.forget_attempt,run_id,task,cancel_flag,lock,run)
-        task.add_done_callback(lambda _finished: forget())
+        def ended(_finished):
+            forget()
+            self._tell(run_id)
+        task.add_done_callback(ended)
         return copy.deepcopy(run)
+
+    def watch(self,callback):
+        """Have callback(run_id) called on the event loop once an attempt of that run has ended and no longer counts as
+        executing, and return the function that stops it. An error it raises is logged, never raised."""
+        with self.watch_lock:
+            self.watchers.append(callback)
+        def unwatch():
+            with self.watch_lock:
+                if callback in self.watchers:
+                    self.watchers.remove(callback)
+        return unwatch
+
+    def _tell(self,run_id):
+        with self.watch_lock:
+            watchers=list(self.watchers)
+        for callback in watchers:
+            try:
+                callback(run_id)
+            except Exception as exc:
+                note_failure("engine watcher",exc)
 
     def forget_attempt(self,run_id,task,cancel_flag,lock,run):
         # A finished attempt's engine state must not accumulate across runs, but a newer
