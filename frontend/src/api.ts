@@ -35,6 +35,31 @@ function takeStartupToken() {
 export function forgetStartupToken() {
   startupToken = "";
 }
+/** The session ended on the service's side: idle too long, past its lifetime, evicted, or signed out. */
+export class SessionEnded extends Error {
+  override get message() {
+    return t(
+      "本機 session 已結束（閒置逾時、超過使用期限或已登出）。請用服務啟動時印出的網址重新開啟。",
+      "The local session has ended (idle too long, past its lifetime, or signed out). Reopen the console with the URL printed when the service started.",
+    );
+  }
+}
+let sessionEndedListener: () => void = () => {};
+/** The shell's hook for an ended session; returns the function that removes it. */
+export function onSessionEnded(listener: () => void): () => void {
+  sessionEndedListener = listener;
+  return () => {
+    if (sessionEndedListener === listener) sessionEndedListener = () => {};
+  };
+}
+// The page now holds a dead CSRF token, and a startup token the service may have replaced: drop both, as a
+// logout does, so the console asks for the startup URL instead of failing every request.
+export function endSession(): SessionEnded {
+  setCSRF("");
+  forgetStartupToken();
+  sessionEndedListener();
+  return new SessionEnded();
+}
 function headers(path: string, json: boolean): Record<string, string> {
   const result: Record<string, string> = json ? { "Content-Type": "application/json" } : {};
   const token = path === "/session" ? takeStartupToken() : "";
@@ -102,6 +127,8 @@ export async function api<T>(
       ),
     );
   }
+  // Every other route answers 401 only when the session is gone (a wrong CSRF token is a 403).
+  if (response.status === 401) throw endSession();
   if (!response.ok) throw await failure(response);
   try {
     return (await response.json()) as T;
@@ -117,6 +144,7 @@ export async function api<T>(
 // A plain link cannot send the CSRF header, so exports are fetched and handed to the browser as a file.
 export async function download(path: string, filename: string): Promise<void> {
   const response = await fetch(`/api${path}`, { credentials: "same-origin", headers: headers(path, false) });
+  if (response.status === 401) throw endSession();
   if (!response.ok) throw await failure(response);
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");
@@ -134,6 +162,7 @@ export async function streamEvents(path: string, onEvent: (name: string) => void
     headers: { ...headers(path, false), Accept: "text/event-stream" },
     signal,
   });
+  if (response.status === 401) throw endSession();
   if (!response.ok || !response.body) throw await failure(response);
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";

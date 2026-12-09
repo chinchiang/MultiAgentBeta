@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, forgetStartupToken, setCSRF, streamEvents } from "./api";
+import { SessionEnded, api, endSession, forgetStartupToken, onSessionEnded, setCSRF, streamEvents } from "./api";
 import { CapabilitiesView } from "./capabilities";
 import { CreateForm } from "./create-form";
 import { setLang, t, useLang } from "./i18n";
@@ -52,6 +52,14 @@ export default function App({
       setConnecting(false);
     }
   }, []);
+  // A logout and a session the service ended leave the same screen: nothing loaded, and the startup-URL card.
+  const signedOut = useCallback((message: string) => {
+    setSession(null);
+    setRuns([]);
+    setSelected(null);
+    setCapabilities(null);
+    setError(message);
+  }, []);
   const logout = useCallback(async () => {
     try {
       await api("/session/logout", {});
@@ -60,17 +68,14 @@ export default function App({
     }
     forgetStartupToken();
     setCSRF("");
-    setSession(null);
-    setRuns([]);
-    setSelected(null);
-    setCapabilities(null);
-    setError(
+    signedOut(
       t(
         "已登出。請用服務啟動時印出的網址重新開啟。",
         "Signed out. Reopen the console with the URL printed when the service started.",
       ),
     );
-  }, []);
+  }, [signedOut]);
+  useEffect(() => onSessionEnded(() => signedOut(new SessionEnded().message)), [signedOut]);
   useEffect(() => {
     void connect();
   }, [connect]);
@@ -94,7 +99,8 @@ export default function App({
           delay = 2500;
         }
       } catch (e) {
-        if (active) {
+        // An ended session has already taken the console back to the startup-URL card.
+        if (active && !(e instanceof SessionEnded)) {
           if (delay === 2500)
             setError(
               t(
@@ -117,8 +123,13 @@ export default function App({
     streamEvents(
       `/runs/${encodeURIComponent(selectedId)}/events`,
       (name) => {
+        if (name === "expired") {
+          stream.abort();
+          endSession();
+          return;
+        }
         void refresh();
-        if (name === "done" || name === "expired") stream.abort();
+        if (name === "done") stream.abort();
       },
       stream.signal,
     ).catch(() => {});

@@ -4,11 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import sample from '../../docs/sample-report.json';
 import App from '../src/App';
-import { api } from '../src/api';
+import { api, endSession, streamEvents } from '../src/api';
 import { setLang } from '../src/i18n';
 import type { Run } from '../src/types';
 
-vi.mock('../src/api', () => ({
+// SessionEnded, endSession and onSessionEnded stay real, so an ended session reaches the shell as it would in use.
+vi.mock('../src/api', async (importActual) => ({
+  ...(await importActual<typeof import('../src/api')>()),
   api: vi.fn(),
   setCSRF: vi.fn(),
   forgetStartupToken: vi.fn(),
@@ -116,5 +118,36 @@ describe('App action confirm/prompt', () => {
     render(<App confirm={() => true} prompt={() => null} />);
     await screen.findByRole('button', { name: /停止/ });
     expect(screen.queryByRole('button', { name: '刪除' })).toBeNull();
+  });
+});
+
+describe('App when the service ends the session', () => {
+  const ended = '本機 session 已結束（閒置逾時、超過使用期限或已登出）。請用服務啟動時印出的網址重新開啟。';
+
+  it('goes back to the startup-URL card when a request is answered 401', async () => {
+    const run = { ...base, status: 'completed' } as Run;
+    serveWith(run, []);
+    const served = serve.getMockImplementation()!;
+    serve.mockImplementation(async (path: string, body?: unknown) => {
+      if (path.endsWith('/delete')) throw endSession();
+      return served(path, body);
+    });
+    render(<App confirm={() => true} prompt={() => null} />);
+    fireEvent.click(await screen.findByRole('button', { name: '刪除' }));
+    expect(await screen.findByRole('heading', { name: '等待本地服務' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(ended);
+    expect(screen.queryByRole('button', { name: '登出' })).toBeNull();
+    expect(screen.queryByText(run.name)).toBeNull();
+  });
+
+  it('goes back to the startup-URL card when the event stream says the session expired, without refreshing', async () => {
+    const run = { ...base, status: 'running' } as Run;
+    serveWith(run, []);
+    vi.mocked(streamEvents).mockImplementationOnce(async (_path, onEvent) => { onEvent('expired'); });
+    render(<App confirm={() => true} prompt={() => null} />);
+    expect(await screen.findByRole('heading', { name: '等待本地服務' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(ended);
+    // The session load fetched the run once; the expired event did not fetch it again with a dead session.
+    expect(serve.mock.calls.filter(([path]) => path === `/runs/${run.id}`)).toHaveLength(1);
   });
 });
