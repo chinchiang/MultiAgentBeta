@@ -75,6 +75,16 @@ def test_a_reference_left_behind_by_moved_code_is_found_and_re_anchored(tmp_path
     assert reanchor.reanchor(root, ["doc.yaml"], base="HEAD", search=[""], write=False).stale == []
 
 
+@pytest.mark.parametrize("eol", [b"\n", b"\r\n"])
+def test_re_anchoring_keeps_the_doc_line_endings(tmp_path, eol):
+    # The repository keeps every file's own line endings (.gitattributes `* -text`); a rewrite must not convert them.
+    root = repo_with_moved_code(tmp_path)
+    lines = [b"a lives at app.py:1-2", b"b at app.py:5-6"]
+    (root / "doc.yaml").write_bytes(eol.join(lines) + eol)
+    REANCHOR.reanchor(root, ["doc.yaml"], base="HEAD", search=[""], write=True)
+    assert (root / "doc.yaml").read_bytes() == eol.join([b"a lives at app.py:3-4", b"b at app.py:7-8"]) + eol
+
+
 def test_a_reference_someone_already_moved_or_whose_lines_were_rewritten_is_not_stale(tmp_path):
     reanchor = REANCHOR
     root = repo_with_moved_code(tmp_path)

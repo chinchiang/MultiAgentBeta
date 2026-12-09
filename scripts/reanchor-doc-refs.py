@@ -99,7 +99,8 @@ def reanchor(root, docs=DOCS, *, base="origin/main", search=SEARCH, write=False)
         path = root / doc
         if then is None or not path.is_file():
             continue
-        now = path.read_text(encoding="utf-8")
+        # Bytes in and out: the repository keeps each file's own line endings, and text mode would rewrite them as the OS's.
+        now = path.read_bytes().decode("utf-8")
         old_refs, new_refs = _refs(then), _refs(now)
         # A reference still spelled as it was at the base, in the same place among the others, is one no one touched.
         matcher = difflib.SequenceMatcher(None, [r[0] for r in old_refs], [r[0] for r in new_refs], autojunk=False)
@@ -126,7 +127,7 @@ def reanchor(root, docs=DOCS, *, base="origin/main", search=SEARCH, write=False)
         if write and edits:
             for start, end, moved in reversed(edits):
                 now = now[:start] + moved + now[end:]
-            path.write_text(now, encoding="utf-8")
+            path.write_bytes(now.encode("utf-8"))
     return found
 
 
