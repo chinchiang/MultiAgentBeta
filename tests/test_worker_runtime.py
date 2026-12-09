@@ -631,14 +631,22 @@ async def test_heartbeat_renews_off_the_event_loop(tmp_path,monkeypatch):
         monkeypatch.setattr(rt.leases,"renew",wrapped)
         cancel=asyncio.Event()
         operation=asyncio.create_task(rt.execute_tool({"operation":"selftest","selftest":"spawn_child","timeout_seconds":30},manifest=manifest(),cancel_event=cancel,request_hook=allow))
-        # Heartbeats renew four times per TTL; wait for three, with room for a slow process spawn (Windows).
-        for _ in range(200):
-            if len(idents)>=3: break
+        def claimed():
+            with rt.leases.lock:
+                return any(row[0]=="active" for row in rt.leases._sql("SELECT state FROM worker_leases").fetchall())
+        # Heartbeats renew four times per TTL whether or not the supervisor has started. A cancel before its claim
+        # ends the task as blocked (no worker started), so count three renewals only once the supervisor holds the
+        # lease; a slow interpreter start (Windows) can take longer than three renewals.
+        renewed_at_claim=None
+        for _ in range(600):
+            if renewed_at_claim is None and claimed(): renewed_at_claim=len(idents)
+            if renewed_at_claim is not None and len(idents)>=renewed_at_claim+3: break
             await asyncio.sleep(.05)
         cancel.set()
         result=await asyncio.wait_for(operation,30)
-        assert result["status"]=="outcome_unknown"
-        assert len(idents)>=3,idents
+        assert renewed_at_claim is not None,"the supervisor never claimed its lease"
+        assert result["status"]=="outcome_unknown",result
+        assert len(idents)>=renewed_at_claim+3,idents
         assert loop_thread not in set(idents)
     finally:
         rt.leases.close()
