@@ -107,20 +107,153 @@ def test_a_reference_pinned_to_a_commit_names_that_commit_and_is_never_moved(tmp
     assert [f.ref for f in REANCHOR.reanchor(root, ["doc.yaml"], base="HEAD", search=[""], write=False).stale] == ["app.py:6"]
 
 
-def test_a_reference_re_anchored_onto_the_spelling_another_had_at_the_base_is_not_left_behind(tmp_path):
-    # Moved down by two, b's lines are now where c's were: a reference already re-anchored to app.py:7 must not be
-    # mistaken for c's untouched app.py:7 and moved again.
+def repo_with_shifted_lines(tmp_path, doc, name="doc.yaml"):
     def git(*args):
         subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
     git("init", "-q")
     git("config", "user.email", "test@example.invalid")
     git("config", "user.name", "test")
     (tmp_path / "app.py").write_text("".join(f"line {n}\n" for n in range(1, 11)), encoding="utf-8")
-    (tmp_path / "doc.yaml").write_text("b at app.py:5\nc at app.py:7\n", encoding="utf-8")
+    (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / name).write_text(doc, encoding="utf-8")
     git("add", ".")
     git("commit", "-q", "-m", "base")
     (tmp_path / "app.py").write_text("new 1\nnew 2\n" + "".join(f"line {n}\n" for n in range(1, 11)), encoding="utf-8")
+
+
+def test_a_reference_re_anchored_onto_the_spelling_another_had_at_the_base_is_not_left_behind(tmp_path):
+    # Moved down by two, b's lines are now where c's were: a reference already re-anchored to app.py:7 must not be
+    # mistaken for c's untouched app.py:7 and moved again.
+    repo_with_shifted_lines(tmp_path, "b at app.py:5\nc at app.py:7\n")
     assert [(f.ref, f.expected) for f in REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""], write=True).stale] == [
         ("app.py:5", "app.py:7"), ("app.py:7", "app.py:9")]
     assert (tmp_path / "doc.yaml").read_text(encoding="utf-8") == "b at app.py:7\nc at app.py:9\n"
     assert REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""], write=False).stale == []
+
+
+@pytest.mark.parametrize(("current", "expected", "corrected"), [
+    ("- app.py:5\n", [("app.py:5", "app.py:7")], "- app.py:7\n"),
+    ("- app.py:3\n- app.py:5\n- app.py:7\n", [("app.py:5", "app.py:7"), ("app.py:7", "app.py:9")],
+     "- app.py:3\n- app.py:7\n- app.py:9\n"),
+])
+def test_repeated_list_rows_inserted_or_deleted(tmp_path, current, expected, corrected):
+    repo_with_shifted_lines(tmp_path, "- app.py:5\n- app.py:7\n")
+    doc = tmp_path / "doc.yaml"
+    doc.write_text(current, encoding="utf-8")
+    found = REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""], write=True)
+    assert [(f.ref, f.expected) for f in found.stale] == expected
+    assert doc.read_text(encoding="utf-8") == corrected
+    assert REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""]).stale == []
+
+    repeated = REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""], write=True)
+    assert [f.ref for f in repeated.ambiguous] == (["app.py:7"] if corrected == "- app.py:7\n" else [])
+    assert doc.read_text(encoding="utf-8") == corrected
+
+
+def test_ambiguous_row_prints_a_manual_review_location(tmp_path, monkeypatch, capsys):
+    name = "docs/threat-model.yaml"
+    repo_with_shifted_lines(tmp_path, "- app.py:5\n- app.py:7\n", name)
+    doc = tmp_path / name
+    doc.write_text("- app.py:7\n", encoding="utf-8")
+    monkeypatch.setattr(REANCHOR, "ROOT", tmp_path)
+    for args in (["--check"], []):
+        assert REANCHOR.main(["--base", "HEAD", *args]) == 0
+        assert "docs/threat-model.yaml:1: app.py:7: ambiguous row origin" in capsys.readouterr().out
+        assert doc.read_text(encoding="utf-8") == "- app.py:7\n"
+
+
+def test_surviving_row_uses_both_reference_slots(tmp_path):
+    repo_with_shifted_lines(tmp_path, "- app.py:5 / app.py:1\n- app.py:7 / app.py:4\n")
+    doc = tmp_path / "doc.yaml"
+    doc.write_text("- app.py:7 / app.py:1\n", encoding="utf-8")
+    found = REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""], write=True)
+    assert [(f.ref, f.expected) for f in found.stale] == [("app.py:1", "app.py:3")]
+    assert found.ambiguous == []
+    assert doc.read_text(encoding="utf-8") == "- app.py:7 / app.py:3\n"
+    again = REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""], write=True)
+    assert again.stale == again.ambiguous == []
+    assert doc.read_text(encoding="utf-8") == "- app.py:7 / app.py:3\n"
+
+
+def test_reordered_rows_are_not_moved_again_after_writeback(tmp_path):
+    repo_with_shifted_lines(tmp_path, "- app.py:3\n- app.py:5\n- app.py:7\n- app.py:9\n")
+    doc = tmp_path / "doc.yaml"
+    doc.write_text("- app.py:7\n- app.py:3\n- app.py:5\n", encoding="utf-8")
+    first = REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""], write=True)
+    assert [(f.ref, f.expected) for f in first.stale] == [
+        ("app.py:7", "app.py:9"), ("app.py:3", "app.py:5"), ("app.py:5", "app.py:7")]
+    corrected = "- app.py:9\n- app.py:5\n- app.py:7\n"
+    assert doc.read_text(encoding="utf-8") == corrected
+    for write in (False, True):
+        again = REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""], write=write)
+        assert again.stale == []
+        assert ("doc.yaml:1", "app.py:9") in [(f.doc, f.ref) for f in again.ambiguous]
+        assert doc.read_text(encoding="utf-8") == corrected
+
+
+def test_edited_prose_sharing_a_possible_origin_is_flagged(tmp_path):
+    repo_with_shifted_lines(tmp_path, "- app.py:5\n- app.py:7\n")
+    doc = tmp_path / "doc.yaml"
+    current = "- app.py:7\nrenamed app.py:7\n"
+    doc.write_text(current, encoding="utf-8")
+    for write in (False, True, True):
+        found = REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""], write=write)
+        assert found.stale == []
+        assert [(f.doc, f.ref) for f in found.ambiguous] == [
+            ("doc.yaml:1", "app.py:7"), ("doc.yaml:2", "app.py:7")]
+        assert doc.read_text(encoding="utf-8") == current
+
+
+def test_corrected_multicolumn_rows_can_change_order(tmp_path, monkeypatch, capsys):
+    name = "docs/threat-model.yaml"
+    repo_with_shifted_lines(tmp_path, "app.py:1 / app.py:3\napp.py:1 / app.py:5\napp.py:3 / app.py:5\n", name)
+    # Delete the first row, reverse the survivors, and update all four references.
+    doc = tmp_path / name
+    corrected = b"app.py:5 / app.py:7\napp.py:3 / app.py:7\n"
+    doc.write_bytes(corrected)
+    monkeypatch.setattr(REANCHOR, "ROOT", tmp_path)
+    for args in (["--check"], [], []):
+        assert REANCHOR.main(["--base", "HEAD", *args]) == 0
+        assert capsys.readouterr().out == ""
+        assert doc.read_bytes() == corrected
+
+
+def test_equivalent_row_origins_agree_on_the_same_corrections(tmp_path):
+    repo_with_shifted_lines(tmp_path, "- app.py:1 / app.py:5\n" * 2)
+    for write in (False, True):
+        found = REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""], write=write)
+        assert [(f.ref, f.expected) for f in found.stale] == [
+            ("app.py:1", "app.py:3"), ("app.py:5", "app.py:7")] * 2
+        assert found.ambiguous == []
+    corrected = "- app.py:3 / app.py:7\n" * 2
+    doc = tmp_path / "doc.yaml"
+    assert doc.read_text(encoding="utf-8") == corrected
+    again = REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""], write=True)
+    assert again.stale == again.ambiguous == []
+    assert doc.read_text(encoding="utf-8") == corrected
+
+
+def test_fallback_keeps_the_column_of_a_manually_retargeted_reference(tmp_path, monkeypatch, capsys):
+    name = "docs/threat-model.yaml"
+    repo_with_shifted_lines(tmp_path, "app.py:3 / app.py:5\napp.py:3 / app.py:7\n", name)
+    doc = tmp_path / name
+    # Retarget both fields in the first row; follow the moved code in the second.
+    edited = b"app.py:1 / app.py:3\napp.py:5 / app.py:9\n"
+    doc.write_bytes(edited)
+    monkeypatch.setattr(REANCHOR, "ROOT", tmp_path)
+    for args in (["--check"], [], []):
+        assert REANCHOR.main(["--base", "HEAD", *args]) == 0
+        assert capsys.readouterr().out == ""
+        assert doc.read_bytes() == edited
+
+
+def test_fallback_follows_a_split_row_alongside_an_existing_single_column(tmp_path):
+    repo_with_shifted_lines(tmp_path, "keep app.py:10\nleft app.py:1 and right app.py:5\n")
+    doc = tmp_path / "doc.yaml"
+    doc.write_bytes(b"keep app.py:10\nleft app.py:1\nright app.py:5\n")
+    REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""], write=True)
+    expected = b"keep app.py:12\nleft app.py:3\nright app.py:7\n"
+    assert doc.read_bytes() == expected
+    again = REANCHOR.reanchor(tmp_path, ["doc.yaml"], base="HEAD", search=[""], write=True)
+    assert again.stale == again.ambiguous == []
+    assert doc.read_bytes() == expected
