@@ -9,6 +9,7 @@ tests/test_doc_refs.py only checks that each lands inside its file; this compare
 merge base and follows the referenced lines to where they are now. A reference counts as left behind only if the doc
 still says what it said at the base while the lines it named moved; one an author already changed is theirs. Lines
 rewritten where they stood leave nothing to follow, so they are listed for a person to check, and do not fail --check.
+When repeated rows allow conflicting interpretations, their ambiguous references are also reported for manual review.
 A reference followed by a commit in parentheses, such as app.py:12（c7ae273）, names that commit's lines and is left alone.
 Only the standard library is used, so CI runs this without installing anything.
 """
@@ -18,6 +19,8 @@ import difflib
 import re
 import subprocess
 import sys
+from collections import Counter, defaultdict
+from functools import cache
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -50,6 +53,7 @@ class Finding:
 class Found:
     stale: list = field(default_factory=list)
     rewritten: list = field(default_factory=list)
+    ambiguous: list = field(default_factory=list)
 
 
 def _git(root, *args):
@@ -89,10 +93,156 @@ def _refs(text):
             if not PINNED.match(text, m.end())]
 
 
+def _placed(text, refs):
+    """Group rows by their surrounding text; keep all references on a row together."""
+    rows = defaultdict(list)
+    for index, (_, start, _, _, _) in enumerate(refs):
+        first = text.rfind("\n", 0, start) + 1
+        rows[first].append(index)
+
+    groups = defaultdict(list)
+    slots = {}
+    for first, indices in rows.items():
+        cursor = first
+        prose = []
+        for column, index in enumerate(indices):
+            slots[index] = (len(indices), column)
+            _, start, end, _, _ = refs[index]
+            prose.append(text[cursor:start])
+            cursor = end
+        last = text.find("\n", cursor)
+        prose.append(text[cursor:len(text) if last < 0 else last].rstrip("\r"))
+        groups[tuple(prose)].append(indices)
+    return groups, slots
+
+
+def _row_origins(old, new, old_refs, new_refs, moved):
+    """Match rows by their reference slots, independently of the order of the document."""
+    if len(old) == len(new) == 1:
+        return [{0}]
+    spellings = [[(old_refs[i][0], moved(old_refs[i])) for i in row] for row in old]
+    origins = []
+    for row in new:
+        scores = [sum(new_refs[j][0] in forms for j, forms in zip(row, source)) for source in spellings]
+        best = max(scores)
+        origins.append({i for i, score in enumerate(scores) if score == best and best > 0})
+
+    # A sole candidate can be reserved only if no other row also needs it as
+    # its sole source. Removing reserved sources can resolve another row.
+    pending = set(range(len(new)))
+    while pending:
+        singles = {j: next(iter(origins[j])) for j in pending if len(origins[j]) == 1}
+        demand = Counter(singles.values())
+        resolved = {j for j, source in singles.items() if demand[source] == 1}
+        if not resolved:
+            break
+        reserved = {singles[j] for j in resolved}
+        pending -= resolved
+        for j in pending:
+            origins[j] -= reserved
+    # Rows with the same alternatives can all be matched if there are enough
+    # sources exclusive to them. Otherwise an inserted row remains possible.
+    alternatives = Counter(frozenset(origins[j]) for j in pending)
+    users = Counter(i for j in pending for i in origins[j])
+    for j in pending:
+        choices = origins[j]
+        copies = alternatives[frozenset(choices)]
+        if sum(users[i] == copies for i in choices) < copies:
+            choices.add(None)
+    return origins
+
+
+def _untouched(then, old_refs, now, new_refs, moved):
+    """Only move a reference when the possible row origins agree that it was left behind."""
+    old_groups, old_slots = _placed(then, old_refs)
+    new_groups, new_slots = _placed(now, new_refs)
+    untouched, ambiguous = [], []
+    claimed, possible, paired = set(), set(), set()
+    for key, new in new_groups.items():
+        old = old_groups.get(key)
+        if not old:
+            continue
+        origins = _row_origins(old, new, old_refs, new_refs, moved)
+        for row, candidates in zip(new, origins):
+            if candidates == {None}:
+                continue
+            source_rows = [old[i] for i in candidates if i is not None]
+            if len(candidates) == 1:
+                claimed.update(source_rows[0])
+            else:
+                for source in source_rows:
+                    possible.update(source)
+            paired.update(row)
+            for slot, j in enumerate(row):
+                exact = sum(old_refs[source[slot]][0] == new_refs[j][0] for source in source_rows)
+                if exact == len(candidates):
+                    untouched.append(new_refs[j])
+                elif exact and moved(new_refs[j]) != new_refs[j][0]:
+                    ambiguous.append(new_refs[j])
+    # Reordered rows and edited prose can still name an old reference. Only confirmed
+    # row matches consume their sources. Keep both spellings for the remaining sources.
+    rest = [j for j in range(len(new_refs)) if j not in paired]
+    if rest:
+        # When a row keeps its width, another column cannot supply its
+        # reference. A different width can result from splitting prose over lines.
+        def compatible(i, j):
+            old_width, old_column = old_slots[i]
+            new_width, new_column = new_slots[j]
+            return old_width != new_width or old_column == new_column
+
+        originals = defaultdict(list)
+        corrected = defaultdict(list)
+        for i, ref in enumerate(old_refs):
+            if i in claimed:
+                continue
+            originals[ref[0]].append(i)
+            after = moved(ref)
+            if after != ref[0]:
+                corrected[after].append(i)
+        current = defaultdict(list)
+        for j in rest:
+            current[new_refs[j][0]].append(j)
+        for j in rest:
+            ref = new_refs[j]
+            spelling = ref[0]
+            sources = [i for i in originals[spelling] if compatible(i, j)]
+            if not sources:
+                continue
+            peers = sum(any(compatible(i, k) for i in sources) for k in current[spelling])
+            already_moved = any(compatible(i, j) for i in corrected[spelling])
+            if already_moved or possible.intersection(sources) or peers > len(sources):
+                if moved(ref) != spelling:
+                    ambiguous.append(ref)
+            else:
+                untouched.append(ref)
+    return sorted(untouched, key=lambda r: r[1]), sorted(ambiguous, key=lambda r: r[1])
+
+
 def reanchor(root, docs=DOCS, *, base="origin/main", search=SEARCH, write=False):
     root = Path(root)
     merged = _git(root, "merge-base", base, "HEAD")
     commit = merged.stdout.strip() if merged.returncode == 0 else base
+
+    @cache
+    def source_lines(name):
+        source = resolve(root, name, search)
+        before = _at(root, commit, source) if source else None
+        if before is None:
+            return None
+        after = (root / source).read_text(encoding="utf-8", errors="replace")
+        return _line_map(before, after) if before != after else None
+
+    def followed_reference(reference):
+        ref, _, _, name, tokens = reference
+        lines = source_lines(name)
+        if lines is None:
+            return ref
+        followed = [_follow(token, lines) for token in re.split(r"、|, ", tokens)]
+        if None in followed:
+            return None
+        separator = "、" if "、" in tokens else ", "
+        return f"{name}:{separator.join(followed)}"
+
     found = Found()
     for doc in docs:
         then = _at(root, commit, doc)
@@ -102,25 +252,18 @@ def reanchor(root, docs=DOCS, *, base="origin/main", search=SEARCH, write=False)
         # Bytes in and out: the repository keeps each file's own line endings, and text mode would rewrite them as the OS's.
         now = path.read_bytes().decode("utf-8")
         old_refs, new_refs = _refs(then), _refs(now)
-        # A reference still spelled as it was at the base, in the same place among the others, is one no one touched.
-        matcher = difflib.SequenceMatcher(None, [r[0] for r in old_refs], [r[0] for r in new_refs], autojunk=False)
-        untouched = [new_refs[j1 + k] for tag, i1, i2, j1, _ in matcher.get_opcodes() if tag == "equal" for k in range(i2 - i1)]
+        # A reference still spelled as it was at the base, in the same place, is one no one touched.
+        untouched, ambiguous = _untouched(then, old_refs, now, new_refs, followed_reference)
+        for ref, start, _, _, _ in ambiguous:
+            line = now.count("\n", 0, start) + 1
+            found.ambiguous.append(Finding(f"{doc}:{line}", ref))
         edits = []
-        for ref, start, end, name, tokens in untouched:
-            source = resolve(root, name, search)
-            before = _at(root, commit, source) if source else None
-            if before is None:
-                continue
-            after = (root / source).read_text(encoding="utf-8", errors="replace")
-            if before == after:
-                continue
-            lines = _line_map(before, after)
-            followed = [_follow(token, lines) for token in re.split(r"、|, ", tokens)]
-            if None in followed:
+        for reference in untouched:
+            ref, start, end, _, _ = reference
+            moved = followed_reference(reference)
+            if moved is None:
                 found.rewritten.append(Finding(doc, ref))
                 continue
-            separator = "、" if "、" in tokens else ", "
-            moved = f"{name}:{separator.join(followed)}"
             if moved != ref:
                 found.stale.append(Finding(doc, ref, moved))
                 edits.append((start, end, moved))
@@ -139,6 +282,8 @@ def main(argv):
         print(f"{finding.doc}: {finding.ref} -> {finding.expected}" + ("" if check else " (rewritten)"))
     for finding in found.rewritten:
         print(f"{finding.doc}: {finding.ref}: the lines it names were rewritten; check it by hand")
+    for finding in found.ambiguous:
+        print(f"{finding.doc}: {finding.ref}: ambiguous row origin; check it by hand")
     if check and found.stale:
         print("These references still name lines the code moved; run python scripts/reanchor-doc-refs.py")
         return 1
