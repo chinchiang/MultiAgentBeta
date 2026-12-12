@@ -12,6 +12,7 @@
 ### 變更
 - pull request 的突變測試閘門（`mutation-pr.yml`）預設開啟，repository variable `VIBEAUDIT_MUTATION=false` 才關閉；每週完整執行維持選用。
 - 相依更新改由每週的 dependency-drift 報告與 `scripts/hash-lock.py` 處理，移除 Dependabot 版本更新設定（它的 pull request 無法重產 `source-manifest.sha256` 與雜湊鎖定檔）。
+- 進度串流（`GET /api/runs/{id}/events`）不再每 0.5 秒為每個開著的串流查資料庫：store 在交易 commit 後、engine 在嘗試結束後喚醒它（`progress.ProgressFeed`），新事件即時送達；沒有新事件時每 15 秒送一次 heartbeat。SSE 協定不變。
 
 ### 移除
 - 未使用的相依 `langgraph-checkpoint-postgres` 與 `psycopg` 的 pool 附加套件。
@@ -48,6 +49,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 ### Changed
 - The pull-request mutation gate (`mutation-pr.yml`) is on by default and turns off only with the repository variable `VIBEAUDIT_MUTATION=false`; the weekly full run stays opt-in.
 - Dependency updates go through the weekly dependency-drift report and `scripts/hash-lock.py`; the Dependabot version-update configuration is removed (its pull requests cannot regenerate `source-manifest.sha256` or the hash-checked lock files).
+- The progress stream (`GET /api/runs/{id}/events`) no longer queries the database every 0.5 seconds for each open stream: the store wakes it once a transaction commits and the engine once an attempt ends (`progress.ProgressFeed`), so new events arrive at once; a stream with nothing new sends a heartbeat every 15 seconds. The SSE protocol is unchanged.
 
 ### Removed
 - The unused dependencies `langgraph-checkpoint-postgres` and the `psycopg` pool extra.
