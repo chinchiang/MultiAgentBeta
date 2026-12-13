@@ -351,8 +351,7 @@ def _run_routes(api,console):
         async def stream():
             async with aclosing(console.progress.follow(run_id,cursor,HEARTBEAT_SECONDS)) as updates:
                 async for update in updates:
-                    # A session that ended (logout, idle or absolute expiry) stops receiving progress: checked before
-                    # every update, so at most a heartbeat after it ended.
+                    # Recheck the session before sending each batch, including an idle heartbeat.
                     if console.current_session(request) is None:
                         yield "event: expired\ndata: {}\n\n"
                         return

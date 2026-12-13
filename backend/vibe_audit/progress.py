@@ -103,4 +103,6 @@ class ProgressFeed:
                     self.waiting.pop(loop, None)
 
     def _read(self, run_id: str, cursor: int):
-        return self.store.events_after(run_id, cursor), self.store.summary(run_id)
+        # A terminal summary implies its closing events are already committed before the event query.
+        run = self.store.summary(run_id)
+        return self.store.events_after(run_id, cursor), run

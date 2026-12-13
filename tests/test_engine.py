@@ -2563,6 +2563,36 @@ def test_event_stream_keeps_the_closing_events_of_an_attempt_that_ends_while_it_
     assert time.monotonic()-started<5
 
 
+def test_event_stream_delivers_terminal_commit_after_cursor_before_done(tmp_path, monkeypatch):
+    with TestClient(create_app(tmp_path, testing=True)) as client:
+        authorize(client)
+        store = client.app.state.store
+        engine = client.app.state.engine
+        run = engine.create(RunInput(name="Terminal commit between reads"))
+        run["status"] = "running"
+        first = dict(seq=1, at="now", stage=run["stage"], level="info", agent_id=None, message="First")
+        run["events"] = [first]
+        store.save(run)
+        monkeypatch.setattr(engine, "executing", lambda run_id: True)
+        read_events = store.events_after
+
+        def finish_after_read(run_id, cursor):
+            events = read_events(run_id, cursor)
+            monkeypatch.setattr(store, "events_after", read_events)
+            run["status"] = "completed"
+            run["events"].append(dict(first, seq=2, message="Finished"))
+            store.save(run)
+            return events
+
+        monkeypatch.setattr(store, "events_after", finish_after_read)
+        response = client.get(f"/api/runs/{run['id']}/events", headers={"Last-Event-ID": "1"})
+
+    assert response.status_code == 200
+    assert [line for line in response.text.splitlines() if line.startswith(("id:", "event:"))] == [
+        "id: 2", "event: progress", "event: done",
+    ]
+
+
 def test_event_stream_of_a_run_no_attempt_holds_ends(tmp_path):
     # The store says running, yet nothing in this controller runs it: its last save was lost, and no event will come.
     with TestClient(create_app(tmp_path,testing=True)) as client:
