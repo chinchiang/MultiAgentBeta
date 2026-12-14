@@ -790,11 +790,14 @@ def test_local_api_session_csrf_origin_host_and_source_boundary(tmp_path):
             assert (response.status_code,response.headers["content-type"])==(404,"application/json")
         assert client.get("/api/openapi.json",headers=headers).json()["info"]["title"]=="Vibe Audit"
         assert "redoc" not in client.get("/redoc").text.lower()
-        # A new startup-token exchange replaces this browser's session instead of adding to it.
-        renewed=open_session(client).json()["csrf_token"]
-        assert renewed!=csrf
-        assert client.get("/api/runs",headers=headers).status_code==403
-        assert client.get("/api/runs",headers={"X-CSRF-Token":renewed}).status_code==200
+        # A second launcher tab shares the cookie and has no CSRF token yet.
+        reopened=open_session(client)
+        assert reopened.json()["csrf_token"]==csrf
+        assert "set-cookie" not in reopened.headers
+        assert len(client.app.state.sessions)==1
+        assert client.get("/api/runs",headers=headers).status_code==200
+        wrong=client.get("/api/session",headers={**headers,"X-VibeAudit-Token":"wrong"})
+        assert wrong.status_code==401 and "csrf_token" not in wrong.json()
 
 
 def test_unconfirmed_worker_cleanup_closes_by_attestation_and_never_resumes(tmp_path):

@@ -193,24 +193,24 @@ def _session_routes(app,api,console):
     @app.get("/api/session")
     async def session(request:Request):
         startup=request.headers.get("x-vibeaudit-token","")
-        if not startup:
-            # A reloaded page proves the session with its stored CSRF token; the cookie alone never yields it.
-            session=console.current_session(request)
-            if session and console.csrf_matches(request,session):
-                session["last_seen"]=clock()
-                return {"csrf_token":session["csrf"],"mode":"local","limitations":LIMITATIONS,"limitations_zh":LIMITATIONS_ZH}
         moment=clock()
         while console.token_failures and console.token_failures[0]<moment-TOKEN_FAILURE_WINDOW:
             console.token_failures.popleft()
-        if not secrets.compare_digest(startup.encode(),app.state.session_token.encode()):
-            if startup:
-                async with console.token_gate:
-                    console.token_failures.append(moment)
-                    await pause(min(TOKEN_FAILURE_DELAY_MAX,TOKEN_FAILURE_DELAY*len(console.token_failures)))
+        if startup and not secrets.compare_digest(startup.encode(),app.state.session_token.encode()):
+            async with console.token_gate:
+                console.token_failures.append(moment)
+                await pause(min(TOKEN_FAILURE_DELAY_MAX,TOKEN_FAILURE_DELAY*len(console.token_failures)))
+            return problem("Startup token required: open the URL printed when the local service started",401)
+        session=console.current_session(request)
+        # Tabs share the cookie. A valid launcher token lets a new tab join the live session;
+        # a reload must prove it with its stored CSRF token. Keep the original absolute expiry.
+        if session and (startup or console.csrf_matches(request,session)):
+            session["last_seen"]=moment
+            return {"csrf_token":session["csrf"],"mode":"local","limitations":LIMITATIONS,"limitations_zh":LIMITATIONS_ZH}
+        if not startup:
             return problem("Startup token required: open the URL printed when the local service started",401)
         for sid in [sid for sid,entry in console.sessions.items() if entry["expires"]<moment or entry["last_seen"]+SESSION_IDLE_SECONDS<moment]:
             del console.sessions[sid]
-        console.sessions.pop(request.cookies.get("vibeaudit_session",""),None)
         # The startup token can open console.sessions until the process restarts, but never more than a few at once.
         while len(console.sessions)>=MAX_SESSIONS:
             del console.sessions[min(console.sessions,key=lambda key:console.sessions[key]["last_seen"])]

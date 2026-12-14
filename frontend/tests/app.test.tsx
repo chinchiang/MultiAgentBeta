@@ -121,6 +121,28 @@ describe('App action confirm/prompt', () => {
   });
 });
 
+describe('App progress tracking', () => {
+  it('follows a created run started in another tab through completion', async () => {
+    const run = { ...base, status: 'created' } as Run;
+    serveWith(run, []);
+    render(<App confirm={() => true} prompt={() => null} />);
+    await waitFor(() => expect(streamEvents).toHaveBeenCalledWith(
+      `/runs/${run.id}/events`, expect.any(Function), expect.any(AbortSignal),
+    ));
+    const [, notify, firstSignal] = vi.mocked(streamEvents).mock.calls[0]!;
+    serveWith({ ...run, status: 'running' }, []);
+    notify('progress');
+    expect(await screen.findByRole('button', { name: /停止/ })).toBeTruthy();
+    await waitFor(() => expect(firstSignal.aborted).toBe(true));
+    const [, finish, runningSignal] = vi.mocked(streamEvents).mock.calls.at(-1)!;
+    serveWith({ ...run, status: 'completed' }, []);
+    finish('done');
+    expect(await screen.findByRole('button', { name: '刪除' })).toBeTruthy();
+    expect(runningSignal.aborted).toBe(true);
+    expect(streamEvents).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('App when the service ends the session', () => {
   const ended = '本機 session 已結束（閒置逾時、超過使用期限或已登出）。請用服務啟動時印出的網址重新開啟。';
 
