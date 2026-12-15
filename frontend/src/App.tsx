@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { SessionEnded, api, endSession, forgetStartupToken, onSessionEnded, setCSRF, streamEvents } from "./api";
 import { CapabilitiesView } from "./capabilities";
 import { CreateForm } from "./create-form";
@@ -27,10 +27,20 @@ export default function App({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [connecting, setConnecting] = useState(true);
+  // The run the operator last chose: a reply about any other run updates only the sidebar.
+  const wanted = useRef<string | null>(null);
   const syncRun = useCallback((run: Run) => {
-    setSelected(run);
+    if (run.id === wanted.current) setSelected(run);
     setRuns((prev) => [run, ...prev.filter((r) => r.id !== run.id)]);
   }, []);
+  // A run the operator just created, such as a retest, becomes the one shown.
+  const adopt = useCallback(
+    (run: Run) => {
+      wanted.current = run.id;
+      syncRun(run);
+    },
+    [syncRun],
+  );
   const connect = useCallback(async () => {
     setConnecting(true);
     setError("");
@@ -45,17 +55,21 @@ export default function App({
       ]);
       setCapabilities(caps);
       setRuns(list.runs);
-      if (list.runs.length) setSelected(await api<Run>(`/runs/${encodeURIComponent(list.runs[0].id)}`));
+      if (list.runs.length) {
+        wanted.current = list.runs[0].id;
+        syncRun(await api<Run>(`/runs/${encodeURIComponent(list.runs[0].id)}`));
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : t("無法連線至本地服務", "Cannot connect to the local service"));
     } finally {
       setConnecting(false);
     }
-  }, []);
+  }, [syncRun]);
   // A logout and a session the service ended leave the same screen: nothing loaded, and the startup-URL card.
   const signedOut = useCallback((message: string) => {
     setSession(null);
     setRuns([]);
+    wanted.current = null;
     setSelected(null);
     setCapabilities(null);
     setError(message);
@@ -141,6 +155,7 @@ export default function App({
     };
   }, [selectedId, selectedStatus, syncRun]);
   async function selectRun(run: RunSummary) {
+    wanted.current = run.id;
     setBusy("load");
     setError("");
     try {
@@ -196,7 +211,9 @@ export default function App({
         await api(`/runs/${encodeURIComponent(selected.id)}/delete`, {});
         const rest = runs.filter((r) => r.id !== selected.id);
         setRuns(rest);
-        setSelected(rest.length ? await api<Run>(`/runs/${encodeURIComponent(rest[0].id)}`) : null);
+        wanted.current = rest[0]?.id ?? null;
+        if (rest.length) syncRun(await api<Run>(`/runs/${encodeURIComponent(rest[0].id)}`));
+        else setSelected(null);
         return;
       }
       syncRun(await api<Run>(`/runs/${encodeURIComponent(selected.id)}/${kind}`, body));
@@ -211,7 +228,7 @@ export default function App({
     setError("");
     try {
       const run = await api<Run>("/runs", input);
-      syncRun(run);
+      adopt(run);
       setView("runs");
       setTab("overview");
       syncRun(await api<Run>(`/runs/${encodeURIComponent(run.id)}/start`, {}));
@@ -421,7 +438,16 @@ export default function App({
                 </button>
               </div>
               {selected ? (
-                <RunDetail run={selected} tab={tab} setTab={setTab} action={action} busy={busy} onCreated={syncRun} />
+                <RunDetail
+                  key={selected.id}
+                  run={selected}
+                  tab={tab}
+                  setTab={setTab}
+                  action={action}
+                  busy={busy}
+                  onCreated={adopt}
+                  onUpdated={syncRun}
+                />
               ) : (
                 <>
                   <div className="welcome-grid">
