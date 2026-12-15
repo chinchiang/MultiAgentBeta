@@ -362,7 +362,10 @@ class Store:
     def transaction(self):
         """Nested callers share the outer atomic boundary under the same lock."""
         with self.lock:
-            active = self.conn.info.transaction_status != 0 if self.postgres else self.conn.in_transaction
+            # On PostgreSQL only this method begins a transaction (the connection autocommits), so its own flag says
+            # whether a caller's is open. The connection's status cannot: one a dropped session closed reads UNKNOWN,
+            # and the next transaction would take it for an outer one, send no BEGIN and autocommit each statement.
+            active = self.transacting if self.postgres else self.conn.in_transaction
             if not active:
                 self._execute("BEGIN")
                 self.transacting = True

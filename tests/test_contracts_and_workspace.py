@@ -14,7 +14,7 @@ from vibe_audit.domain import RunInput, new_run
 from vibe_audit.policy import PolicyError, sealed
 from vibe_audit.service import Engine
 from vibe_audit.staging import discard_staging, stage_source, verify_staging
-from vibe_audit.store import RunNotFound, Store, placeholders
+from vibe_audit.store import RunConflict, RunNotFound, Store, placeholders
 
 
 @pytest.fixture(autouse=True)
@@ -286,6 +286,34 @@ def test_postgres_store_connects_with_a_timeout_and_survives_a_dropped_connectio
             store._execute("SELECT 1")
     assert store.get(run["id"])["name"]=="dropped connection"
     store.close()
+
+
+def test_the_transaction_after_one_a_dropped_connection_ended_is_still_atomic(tmp_path):
+    import psycopg
+    url=os.getenv("VIBEAUDIT_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("Provide dedicated PostgreSQL integration database")
+    store=Store(tmp_path,url)
+    try:
+        run=new_run("run-redropped-"+uuid.uuid4().hex,RunInput(name="dropped mid-transaction"))
+        store.save(run)
+        job=store.job(run["id"],{"id":"case-1","hash":"h"})
+        store.update_job(job,"sent",{"side_effects":True})
+        stale=store.get(run["id"])
+        store.save(store.get(run["id"]))
+        # A database restart ends the session while a transaction is open: that transaction fails as before.
+        with pytest.raises(psycopg.OperationalError):
+            with store.transaction():
+                with psycopg.connect(url,autocommit=True) as admin:
+                    admin.execute("SELECT pg_terminate_backend(%s, 5000)",(store.conn.info.backend_pid,))
+                store._execute("SELECT 1")
+        # The next transaction, with no statement between, must still be all or nothing: a stale copy's save fails,
+        # so the job may not be finished without the execution it belongs to, or resume would send its request again.
+        with pytest.raises(RunConflict):
+            store.finish_job(job,{"id":job,"case_id":"case-1","status":"pass"},stale)
+        assert next(j for j in store.jobs(run["id"]) if j["id"]==job)["status"]=="sent"
+    finally:
+        store.close()
 
 
 def test_workspace_settings_catalog_and_linked_retest(tmp_path):

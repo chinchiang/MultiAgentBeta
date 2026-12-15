@@ -18,6 +18,7 @@
 
 ### 修正
 - worker 進入點在例外分支確實撤銷租約。
+- PostgreSQL：交易進行中資料庫連線被切斷後，下一個交易誤把斷線的連線當成外層交易，沒有送 `BEGIN`，每條語句各自提交。收尾時 `finish_job` 的存檔一失敗，job 已記為 finished、run 卻沒有它的執行紀錄，續跑會再送一次該請求。現在以 store 自己的交易旗標判斷巢狀。
 
 ### 安全性
 - 原始碼快照的遮蔽補上三種形式：三引號的多行祕密值、`credentials` 欄位的 `user:password`，以及 `curl -u`／`--user` 的密碼。
@@ -54,6 +55,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 
 ### Fixed
 - The worker entry point revokes its lease on the exception path.
+- PostgreSQL: after a dropped connection ended a transaction, the next transaction took the dead connection for an outer one, sent no `BEGIN` and committed each statement on its own. When the save in a closeout's `finish_job` then failed, the job stayed finished while the run had no execution for it, and resume would send that request again. Nesting is now decided by the store's own transaction flag.
 
 ### Security
 - Source snapshot redaction covers three more forms: multi-line triple-quoted secret values, `user:password` under a `credentials` field, and the password of `curl -u` / `--user`.
