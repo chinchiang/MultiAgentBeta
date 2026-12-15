@@ -76,6 +76,56 @@ def test_unmapped_and_refused_ips_cover_ipv4_ipv6_and_translations():
         assert target_ip_refused(ipaddress.ip_address(refused)) is True, refused
 
 
+def test_azure_wireserver_and_oracle_metadata_are_refused_but_their_neighbours_are_not():
+    # Azure's WireServer serves extension settings and certificates to any VM; Oracle's legacy metadata answers on
+    # 192.0.0.192. Both outside link-local, so only the list names them.
+    for refused in ("168.63.129.16", "::ffff:168.63.129.16", "192.0.0.192", "::ffff:192.0.0.192"):
+        assert target_ip_refused(ipaddress.ip_address(refused)) is True, refused
+    for allowed in ("168.63.129.15", "168.63.129.17", "192.0.0.191", "192.0.0.193"):
+        assert target_ip_refused(ipaddress.ip_address(allowed)) is False, allowed
+
+
+def test_ipv4_compatible_and_teredo_spellings_are_judged_by_the_ipv4_address_they_reach():
+    # IPv4-compatible (::a.b.c.d) carries the address in its last 32 bits; Teredo (RFC 4380) carries the client's
+    # address inverted: 5601:5601 is 169.254.169.254, a247:27dd is 93.184.216.34.
+    assert unmapped_ip(ipaddress.ip_address("::a9fe:a9fe")) == ipaddress.ip_address("169.254.169.254")
+    assert unmapped_ip(ipaddress.ip_address("2001:0:4136:e378:8000:63bf:5601:5601")) == ipaddress.ip_address("169.254.169.254")
+    for refused in ("::a9fe:a9fe", "::169.254.1.2", "::168.63.129.16", "2001:0:4136:e378:8000:63bf:5601:5601"):
+        assert target_ip_refused(ipaddress.ip_address(refused)) is True, refused
+    # Loopback and the unspecified address keep their IPv6 meaning; ordinary addresses of either kind stay allowed.
+    assert unmapped_ip(ipaddress.ip_address("::1")) == ipaddress.ip_address("::1")
+    for allowed in ("::1", "::5db8:d822", "2001:0:4136:e378:8000:63bf:a247:27dd", "2001:db8::1"):
+        assert target_ip_refused(ipaddress.ip_address(allowed)) is False, allowed
+
+
+def test_a_local_use_nat64_address_is_refused_when_any_prefix_length_would_reach_a_refused_address():
+    # RFC 8215's 64:ff9b:1::/48 may be deployed with an RFC 6052 prefix of /48, /56, /64 or /96, and the address alone
+    # does not say which. 169.254.169.254 (a9.fe.a9.fe) under each, bits 64-71 left zero as RFC 6052 requires:
+    for refused in ("64:ff9b:1:a9fe:a9:fe00::", "64:ff9b:1:a9:fe:a9fe::", "64:ff9b:1:0:a9:fea9:fe00:0", "64:ff9b:1::a9fe:a9fe"):
+        assert target_ip_refused(ipaddress.ip_address(refused)) is True, refused
+    # 93.184.216.34 (5d.b8.d8.22) under /48: read at the other lengths it is 184.216.34.0 or 216.34.0.0, both allowed.
+    # The zero bits after the address read as 0.0.0.0 at /96, which names no target, so they do not refuse it.
+    assert target_ip_refused(ipaddress.ip_address("64:ff9b:1:5db8:d8:2200::")) is False
+
+
+def test_each_local_use_nat64_prefix_length_is_read_on_its_own():
+    # 168.63.129.16 (a8.3f.81.10) under one length only; read at the other lengths it is an allowed address, so the
+    # refusal rests on that one reading. /48: 63.129.16.0 at /56, 129.16.0.0 at /64. /56: 0.168.63.129 at /48.
+    for refused in ("64:ff9b:1:a83f:81:1000::", "64:ff9b:1:a8:3f:8110::"):
+        assert target_ip_refused(ipaddress.ip_address(refused)) is True, refused
+    # 168.191.129.16 under /56 is allowed at every length; it differs from 168.63.129.16 only in bit 72.
+    # Outside 64:ff9b:1::/48, or with bits 64-71 set, no reading is taken: these would read as 169.254.169.254 at /48.
+    for allowed in ("64:ff9b:1:a8:bf:8110::", "2001:db8:1:a9fe:a9:fe00::", "64:ff9b:1:a9fe:80a9:fe00::"):
+        assert target_ip_refused(ipaddress.ip_address(allowed)) is False, allowed
+
+
+def test_the_ipv4_compatible_form_is_only_the_last_32_bits_after_zeros():
+    # ::2 is the lowest IPv4-compatible address; ::1:a9fe:a9fe has bit 95 set, so it is not that form and stays IPv6.
+    assert unmapped_ip(ipaddress.ip_address("::2")) == ipaddress.ip_address("0.0.0.2")
+    assert unmapped_ip(ipaddress.ip_address("::1:a9fe:a9fe")) == ipaddress.ip_address("::1:a9fe:a9fe")
+    assert target_ip_refused(ipaddress.ip_address("::1:a9fe:a9fe")) is False
+
+
 def test_resolve_pinned_ip_validates_allowlist_and_sorts_deterministically():
     for bad in (None, "127.0.0.1", ("127.0.0.1",), [123], ["example.test"], ["127.0.0.0/24"]):
         with pytest.raises(TransportRefused) as exc_info:

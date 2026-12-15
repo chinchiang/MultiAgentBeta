@@ -27,6 +27,7 @@
 - 原始碼快照的遮蔽再補三種漏洞，原本這些值會原文送給模型：YAML 多行區塊值（`password: |`、`>-`，只遮掉了 `|` 記號）、值內含跳脫引號的祕密（`"ab\"cd"` 遮到 `\"` 就停），以及 Kubernetes `kind: Secret` 的 `data:`／`stringData:`（鍵名不含祕密字樣，例如 `tls.key`、`.dockerconfigjson`，整段沒遮）。Secret 只遮值，鍵名與 metadata 保留；ConfigMap 不受影響。
 - 修補併發與安全缺陷並做安全硬化（run 版本檢查、單一控制者鎖等）。
 - Markdown 報告濾掉控制字元、bidi 與零寬字元，和 SARIF 一致。原本只換掉換行，模型寫的發現標題若夾帶 RLO 之類的 bidi 控制字元，報告檢視器會把文字倒序顯示（Trojan Source 式偽裝）。
+- 目標位址的黑名單補上 Azure WireServer `168.63.129.16` 與 Oracle 舊版 metadata `192.0.0.192`，並解碼 IPv4 相容格式（`::a.b.c.d`）與 Teredo 的 client 位址；RFC 8215 本地使用的 NAT64 `64:ff9b:1::/48` 依 `/48`、`/56`、`/64` 各解一次，任一種解出拒絕的位址就拒絕。原本這些寫法都能把請求送到 metadata 服務。
 
 ## [0.2.1] - 2026-11-29
 
@@ -68,6 +69,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - Source snapshot redaction closes three more gaps through which values reached the model verbatim: YAML block scalars (`password: |`, `>-`, where only the `|` was replaced), secret values holding an escaped quote (`"ab\"cd"` was cut at the `\"`), and a Kubernetes `kind: Secret`'s `data:` / `stringData:` (keys with no secret word, such as `tls.key` or `.dockerconfigjson`, were not touched at all). A Secret loses only its values; its keys and metadata stay, and a ConfigMap is not affected.
 - Concurrency and security defects fixed, with hardening (run version checks, the single-controller lock and others).
 - The Markdown report drops control, bidi and zero-width characters, as SARIF does. It replaced only line breaks, so a model's finding title carrying a bidi control such as RLO could show the reader reversed text (Trojan Source style).
+- The target address blocklist adds Azure's WireServer `168.63.129.16` and Oracle's legacy metadata `192.0.0.192`, and decodes the IPv4-compatible form (`::a.b.c.d`) and a Teredo client address; RFC 8215's local-use NAT64 `64:ff9b:1::/48` is read at `/48`, `/56` and `/64`, and refused when any reading reaches a refused address. Each of these spellings could send a request to a metadata service.
 
 ## [0.2.1] - 2026-11-29
 
