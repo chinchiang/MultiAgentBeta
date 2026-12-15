@@ -50,24 +50,59 @@ class TransportRefused(Exception):
         self.status_code = status_code
 
 
-# Cloud instance metadata services; the link-local check below covers the rest of 169.254.0.0/16.
-_METADATA_IPS = frozenset(ipaddress.ip_address(item) for item in ("169.254.169.254", "fd00:ec2::254", "100.100.100.200"))
+# Cloud instance metadata services; the link-local check below covers the rest of 169.254.0.0/16. Azure's WireServer
+# (168.63.129.16) and Oracle's legacy metadata (192.0.0.192) sit outside it and serve instance secrets as well.
+_METADATA_IPS = frozenset(ipaddress.ip_address(item) for item in ("169.254.169.254", "fd00:ec2::254", "100.100.100.200",
+                                                                  "168.63.129.16", "192.0.0.192"))
 
 # RFC 6052 /96 prefixes, which embed the IPv4 address in the last 32 bits; other prefix lengths are not decoded.
 _NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/96"))
 
 
 def unmapped_ip(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
-    """The IPv4 address an IPv6 form reaches: mapped, 6to4 or a NAT64 translation of it."""
+    """The IPv4 address an IPv6 form reaches: mapped, IPv4-compatible, 6to4, a Teredo client or a NAT64 translation."""
     if address.version != 6:
         return address
     if address.ipv4_mapped:
         return address.ipv4_mapped
+    # The deprecated IPv4-compatible form (::a.b.c.d); :: and ::1 keep their IPv6 meaning.
+    if int(address) >> 32 == 0 and int(address) > 1:
+        return ipaddress.IPv4Address(int(address))
     if address.sixtofour:
         return address.sixtofour
+    if address.teredo:
+        return address.teredo[1]
     if any(address in network for network in _NAT64):
         return ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
     return address
+
+
+# RFC 8215's local-use NAT64 block: deployed with a /48, /56, /64 or /96 RFC 6052 prefix, which the address alone does
+# not reveal. Only the /96 reading is unmapped_ip's; the others are read too, so that none can reach a refused address.
+_LOCAL_NAT64 = ipaddress.ip_network("64:ff9b:1::/48")
+
+
+def _bits(value: int, start: int, end: int) -> int:
+    """Bits start..end-1 of a 128-bit value, bit 0 the most significant."""
+    return (value >> (128 - end)) & ((1 << (end - start)) - 1)
+
+
+def _local_nat64_readings(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> list[ipaddress.IPv4Address]:
+    """The IPv4 address under each RFC 6052 prefix length shorter than /96; bits 64-71 must be zero in all of them."""
+    if address.version != 6 or address not in _LOCAL_NAT64 or _bits(int(address), 64, 72):
+        return []
+    value = int(address)
+    return [ipaddress.IPv4Address(_bits(value, 48, 64) << 16 | _bits(value, 72, 88)),
+            ipaddress.IPv4Address(_bits(value, 56, 64) << 24 | _bits(value, 72, 96)),
+            ipaddress.IPv4Address(_bits(value, 72, 104))]
+
+
+def _refused(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if (address in _METADATA_IPS or address.is_link_local or address.is_unspecified or address.is_multicast
+            or (address.version == 6 and address.is_site_local)):
+        return True
+    # 240.0.0.0/4 and the broadcast address. IPv6 "reserved" would also cover ::1, so it is not used.
+    return address.version == 4 and address.is_reserved
 
 
 def target_ip_refused(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
@@ -76,11 +111,8 @@ def target_ip_refused(address: ipaddress.IPv4Address | ipaddress.IPv6Address) ->
     Loopback and private addresses stay allowed, since local and internal staging targets use them.
     """
     address = unmapped_ip(address)
-    if (address in _METADATA_IPS or address.is_link_local or address.is_unspecified or address.is_multicast
-            or (address.version == 6 and address.is_site_local)):
-        return True
-    # 240.0.0.0/4 and the broadcast address. IPv6 "reserved" would also cover ::1, so it is not used.
-    return address.version == 4 and address.is_reserved
+    # A reading of 0.0.0.0 is only the zero bits after a shorter prefix's address, and names no target.
+    return _refused(address) or any(_refused(item) and not item.is_unspecified for item in _local_nat64_readings(address))
 
 
 def resolve_pinned_ip(host: str, port: int, allowed_ips: list[str]) -> str:
