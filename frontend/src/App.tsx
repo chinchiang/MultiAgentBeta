@@ -97,7 +97,7 @@ export default function App({
   const selectedId = selected?.id;
   const selectedStatus = selected?.status;
   useEffect(() => {
-    if (!selectedId || !["running", "cancelling"].includes(selectedStatus ?? "")) return;
+    if (!selectedId || !["created", "running", "cancelling"].includes(selectedStatus ?? "")) return;
     let active = true;
     let fetching = false;
     // Failed refreshes back off up to 30 s and report once, not every tick.

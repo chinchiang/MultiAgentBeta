@@ -17,7 +17,8 @@ async function main() {
   if (process.env.VIBEAUDIT_BROWSER_EXECUTABLE) options.executablePath = process.env.VIBEAUDIT_BROWSER_EXECUTABLE;
   const browser = await chromium.launch(options);
   try {
-    const page = await browser.newPage({viewport: {width: 1440, height: 1000}});
+    const context = await browser.newContext({viewport: {width: 1440, height: 1000}});
+    const page = await context.newPage();
     page.setDefaultTimeout(45000);
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -101,8 +102,32 @@ async function main() {
     await page.getByRole('button', {name: 'Switch to the Chinese interface', exact: true}).click();
     await page.getByRole('button', {name: '新建評估', exact: true}).first().waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'zh-Hant');
+    // Open a fresh launcher tab while the first tab is subscribed to a created run.
+    const seed = await page.request.post(`${base.origin}/api/runs`, {
+      ...authorized, data: {name: '跨分頁進度驗收', mode: 'demo'},
+    });
+    assert.equal(seed.status(), 201);
+    const run = await seed.json();
+    assert.equal(run.status, 'created');
+    const runUrl = `${base.origin}/api/runs/${run.id}`;
+    const stream = page.waitForResponse(r => r.url() === `${runUrl}/events`);
+    await page.reload({waitUntil: 'domcontentloaded'});
+    const subscription = await stream;
+    assert.equal(subscription.status(), 200);
+    assert.match(subscription.headers()['content-type'], /^text\/event-stream/);
+    const actor = await context.newPage();
+    actor.on('pageerror', e => errors.push(e.message));
+    await actor.goto(`${base.origin}/#token=${encodeURIComponent(token)}`);
+    const [started] = await Promise.all([
+      actor.waitForResponse(r => r.url() === `${runUrl}/start` && r.request().method() === 'POST'),
+      page.getByRole('button', {name: '停止執行', exact: true}).waitFor(),
+      actor.getByRole('button', {name: '啟動', exact: true}).click(),
+    ]);
+    assert.equal(started.status(), 200);
+    await page.locator('main').getByText('未完整完成', {exact: true}).first().waitFor();
+    assert.equal((await page.request.get(runUrl, authorized)).status(), 200);
     assert.deepEqual(errors, []);
-    const validation={status: 'passed', mode: 'synthetic', run_id: created.id, exports: 3, saved_project:true,trace_loaded:true,retest_created:true,retest_started:false,language_switch:true,page_errors: 0, horizontal_overflow: false};
+    const validation={status: 'passed', mode: 'synthetic', run_id: created.id, exports: 3, saved_project:true,trace_loaded:true,retest_created:true,retest_started:false,cross_tab_progress:true,language_switch:true,page_errors: 0, horizontal_overflow: false};
     require('fs').writeFileSync(path.join(docs,'browser-validation.json'),JSON.stringify(validation,null,2));
     console.log(JSON.stringify(validation));
   } finally {

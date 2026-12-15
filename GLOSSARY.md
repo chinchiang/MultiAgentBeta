@@ -61,6 +61,13 @@ _避免_：前置條件（`preconditions` 也收字串項目，不全是正向�
 程式裡：`fixture_protocol.fixture_lifecycle()`。
 _避免_：cleanup（案例的清理欄位，只是生命週期的一部分）
 
+## 控制台
+
+**進度串流（progress feed）**：
+一個 run 已持久化的事件，依 seq 交給跟隨者，並判斷 run 何時不會再有新事件：已結束、已刪除，或狀態為 running／cancelling 且讀取前後都沒有嘗試持有。created 會繼續等候。首次訂閱、收到提交或嘗試結束通知，以及等候心跳逾時時，都會讀取；SSE（`GET /api/runs/{id}/events`）只是傳送方式。
+程式裡：`progress.py` 的 `ProgressFeed`。
+_避免_：事件輪詢、SSE 迴圈
+
 ---
 
 # Vibe Audit glossary — 0.2.1
@@ -125,3 +132,10 @@ _Avoid_: precondition (`preconditions` also holds string entries, which are not 
 The requests the engine adds around a fixture case, such as resetting the fixture, resetting the session, instrumenting an effect collector, and a login and logout sequence. They are the request plan's steps whose source is the engine, sealed and approved with the case.
 In the code: `fixture_protocol.fixture_lifecycle()`.
 _Avoid_: cleanup (the case's cleanup field, only one part of the lifecycle)
+
+## Console
+
+**Progress feed**:
+A run's stored events handed to a follower in seq order, together with the moment the run will have no more: it settled, it was removed, or it is running or cancelling and no attempt holds it before or after the read. A created run stays subscribed. The feed reads on subscription, on commit or attempt-end notifications, and on heartbeat timeout; SSE (`GET /api/runs/{id}/events`) is only how it is delivered.
+In the code: `ProgressFeed` in `progress.py`.
+_Avoid_: event polling, SSE loop

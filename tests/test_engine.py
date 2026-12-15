@@ -4,6 +4,7 @@ import json
 import re
 import secrets
 import shutil
+import threading
 import time
 from pathlib import Path
 
@@ -789,11 +790,14 @@ def test_local_api_session_csrf_origin_host_and_source_boundary(tmp_path):
             assert (response.status_code,response.headers["content-type"])==(404,"application/json")
         assert client.get("/api/openapi.json",headers=headers).json()["info"]["title"]=="Vibe Audit"
         assert "redoc" not in client.get("/redoc").text.lower()
-        # A new startup-token exchange replaces this browser's session instead of adding to it.
-        renewed=open_session(client).json()["csrf_token"]
-        assert renewed!=csrf
-        assert client.get("/api/runs",headers=headers).status_code==403
-        assert client.get("/api/runs",headers={"X-CSRF-Token":renewed}).status_code==200
+        # A second launcher tab shares the cookie and has no CSRF token yet.
+        reopened=open_session(client)
+        assert reopened.json()["csrf_token"]==csrf
+        assert "set-cookie" not in reopened.headers
+        assert len(client.app.state.sessions)==1
+        assert client.get("/api/runs",headers=headers).status_code==200
+        wrong=client.get("/api/session",headers={**headers,"X-VibeAudit-Token":"wrong"})
+        assert wrong.status_code==401 and "csrf_token" not in wrong.json()
 
 
 def test_unconfirmed_worker_cleanup_closes_by_attestation_and_never_resumes(tmp_path):
@@ -2519,6 +2523,8 @@ def test_event_stream_ends_when_its_session_does(tmp_path,monkeypatch):
         ticks[0]+=1
         return 1000.0+ticks[0]*api.SESSION_IDLE_SECONDS/3
     monkeypatch.setattr(api,"clock",clock)
+    # Nothing is written, so only heartbeats wake the stream to check its session.
+    monkeypatch.setattr(api,"HEARTBEAT_SECONDS",.05)
     with TestClient(create_app(tmp_path,testing=True)) as client:
         authorize(client)
         engine=client.app.state.engine
@@ -2530,32 +2536,64 @@ def test_event_stream_ends_when_its_session_does(tmp_path,monkeypatch):
     assert "event: progress" not in response.text.split("event: expired")[1]
 
 
-def test_event_stream_keeps_the_closing_events_of_an_attempt_that_ends_during_a_poll(tmp_path,monkeypatch):
+def test_event_stream_keeps_the_closing_events_of_an_attempt_that_ends_while_it_is_open(tmp_path,monkeypatch):
     with TestClient(create_app(tmp_path,testing=True)) as client:
         authorize(client)
         engine=client.app.state.engine
         store=client.app.state.store
-        run=engine.create(RunInput(name="Ends mid-poll"))
+        run=engine.create(RunInput(name="Ends mid-stream"))
         run["status"]="running"
         store.save(run)
         attempt={"live":True}
         monkeypatch.setattr(engine,"executing",lambda run_id:attempt["live"])
-        summary=store.summary
-        def closing(run_id):
-            # The attempt saves its closing event and ends right after the poll read it as running.
-            answer=summary(run_id)
-            if attempt["live"]:
-                attempt["live"]=False
-                stored=store.get(run_id)
-                stored["status"]="incomplete"
-                stored["events"].append(dict(seq=len(stored["events"])+1,at="now",stage=stored["stage"],level="info",agent_id=None,
-                                             message="Workflow finished. Completion is not a guarantee of security."))
-                store.save(stored)
-            return answer
-        monkeypatch.setattr(store,"summary",closing)
+        def finish():
+            # The attempt saves its closing event from its own thread, then ends, while the stream waits.
+            time.sleep(.3)
+            stored=store.get(run["id"])
+            stored["status"]="incomplete"
+            stored["events"].append(dict(seq=len(stored["events"])+1,at="now",stage=stored["stage"],level="info",agent_id=None,
+                                         message="Workflow finished. Completion is not a guarantee of security."))
+            store.save(stored)
+            attempt["live"]=False
+        writer=threading.Thread(target=finish)
+        writer.start()
+        started=time.monotonic()
         response=client.get(f"/api/runs/{run['id']}/events")
+        writer.join()
     assert "Workflow finished" in response.text
     assert response.text.rstrip().endswith("event: done\ndata: {}")
+    # Woken by the save, not by a heartbeat.
+    assert time.monotonic()-started<5
+
+
+def test_event_stream_delivers_terminal_commit_after_cursor_before_done(tmp_path, monkeypatch):
+    with TestClient(create_app(tmp_path, testing=True)) as client:
+        authorize(client)
+        store = client.app.state.store
+        engine = client.app.state.engine
+        run = engine.create(RunInput(name="Terminal commit between reads"))
+        run["status"] = "running"
+        first = dict(seq=1, at="now", stage=run["stage"], level="info", agent_id=None, message="First")
+        run["events"] = [first]
+        store.save(run)
+        monkeypatch.setattr(engine, "executing", lambda run_id: True)
+        read_events = store.events_after
+
+        def finish_after_read(run_id, cursor):
+            events = read_events(run_id, cursor)
+            monkeypatch.setattr(store, "events_after", read_events)
+            run["status"] = "completed"
+            run["events"].append(dict(first, seq=2, message="Finished"))
+            store.save(run)
+            return events
+
+        monkeypatch.setattr(store, "events_after", finish_after_read)
+        response = client.get(f"/api/runs/{run['id']}/events", headers={"Last-Event-ID": "1"})
+
+    assert response.status_code == 200
+    assert [line for line in response.text.splitlines() if line.startswith(("id:", "event:"))] == [
+        "id: 2", "event: progress", "event: done",
+    ]
 
 
 def test_event_stream_of_a_run_no_attempt_holds_ends(tmp_path):
