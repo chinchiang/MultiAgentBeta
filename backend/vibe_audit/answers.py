@@ -216,6 +216,8 @@ class ModelAnswers:
                     spent += tokens
                     add_tokens(cost, exc.usage)
                     if exc.usage.get("tokens_known") is False:
+                        # The part it reports is used, so only the rest of its reservation stays held.
+                        pending = max(0, pending - tokens)
                         self.unmetered(cost)
                         keep = True
                         raise
@@ -272,8 +274,10 @@ class ModelAnswers:
                 # no metering will correct; upper_bound is counted only here, on the rare cancellation.
                 self.run["usage"]["tokens"] += upper_bound(instruction, payload, response_schema, profile["max_output_tokens"])
                 self.run["usage"]["tokens_estimated"] = True
-            if not keep:
-                self.run["reserved_tokens"] = max(0, self.run.get("reserved_tokens", 0) - held)
+            # Unknown usage keeps only the reservation of the call in flight: what the attempts before it were metered at
+            # joined the usage above and is held no longer.
+            release = held - pending if keep else held
+            self.run["reserved_tokens"] = max(0, self.run.get("reserved_tokens", 0) - release)
             await self.store.persist(self.run)
 
     def unmetered(self, cost):
