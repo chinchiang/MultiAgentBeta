@@ -64,18 +64,19 @@ SUPERVISOR_FRAME=64*1024*1024
 
 
 def supervisor_manifest(manifest):
-    """The supervisor's part of the run: scope, identities, budget and, by name only, the model credentials.
+    """The supervisor's part of the run: scope, identities, budget, the private CA its target presents and, by name
+    only, the model credentials.
 
     The names let adapters.shared_credentials refuse a test identity that is a model key at the last trusted
     hop before the target; the values never reach the supervisor's environment (see _client_env)."""
-    narrow={k:manifest[k] for k in ("run_id","mode","target_url","allowed_target_ips","allowed_requests","auth_profiles","budget","deployment_id","deployment_header") if k in manifest}
+    narrow={k:manifest[k] for k in ("run_id","mode","target_url","allowed_target_ips","allowed_requests","auth_profiles","target_ca_pem","budget","deployment_id","deployment_header") if k in manifest}
     narrow["models"]=[{"credential_env":p["credential_env"]} for p in manifest.get("models",[]) if isinstance(p,dict) and p.get("credential_env")]
     return narrow
 
 
 def phase_scope(manifest,phase):
     """A white-box task's supervisor sends nothing to a target, so it gets no target scope, identities or credentials."""
-    return manifest if phase=="blackbox" else {k:v for k,v in manifest.items() if k not in {"target_url","allowed_target_ips","allowed_requests","auth_profiles"}}
+    return manifest if phase=="blackbox" else {k:v for k,v in manifest.items() if k not in {"target_url","allowed_target_ips","allowed_requests","auth_profiles","target_ca_pem"}}
 
 
 def _client_env(manifest):
