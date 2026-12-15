@@ -253,6 +253,30 @@ async def test_scanner_findings_outside_the_snapshot_are_left_out_and_the_run_co
     assert "gitleaks: 1 finding(s) named a file or line outside the staged snapshot and were not imported" in stored["limitations"]
 
 
+async def test_a_scanner_whose_worker_cleanup_is_unconfirmed_stops_the_scans_and_leaves_the_run_unresumable(engine,monkeypatch):
+    run=only_left(await live_whitebox(engine,monkeypatch,static_tools=["semgrep","osv"]),"whitebox")
+    scans=[]
+    class Runtime:
+        async def run_scanner(self,tool,path,**kwargs):
+            scans.append(tool)
+            # What WorkerRuntime returns when the supervisor could not confirm the container was removed.
+            return {"status":"outcome_unknown","reason":"Worker cleanup was not confirmed","cleanup_confirmed":False,"findings":[],"gaps":[],"limitations":[]}
+    monkeypatch.setattr(engine,"runtime",lambda run:Runtime())
+    reviewers=[p["id"] for p in run["manifest"]["models"] if p["role"]=="reviewer"]
+    def answer(profile,messages,schema):
+        if profile["role"]=="commander":
+            return answer_with({"reviewer_order":reviewers,"focus":[],"rationale":"r"})
+        return answer_with({"findings":[],"gaps":[]})
+    engine.model_port=FakePort(answer=answer)
+    await engine._run(run)
+    stored=engine.store.get(run["id"])
+    # As in black-box: a worker that may still be running ends the scans and waits for the operator's reconcile.
+    assert scans==["semgrep"]
+    assert (stored["status"],stored["workers_pending_cleanup"])==("cancelling",True),(stored["status"],stored["error"])
+    with pytest.raises(PolicyError):
+        engine.start(run["id"],resume=True)
+
+
 async def test_scanner_locations_must_exist_in_the_staged_copy(engine,monkeypatch,tmp_path):
     from vibe_audit.staging import stage_source
     source=tmp_path/"repo"

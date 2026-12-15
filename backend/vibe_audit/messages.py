@@ -110,6 +110,7 @@ ZH = {
     "Reviewer finding schema invalid": "reviewer 的發現格式無效",
     "Fixture profile is outside the operator's declared run configuration": "fixture 設定檔不在操作者宣告的執行設定之內",
     "Worker cleanup is unconfirmed; all subsequent cases are stopped": "worker 清理未確認；後續所有案例都已停止",
+    "Worker cleanup is unconfirmed; all subsequent scanners are stopped": "worker 清理未確認；後續所有掃描器都已停止",
     "An operation outcome is unknown; reconcile/reset the environment before a new run": "某項操作的結果不明；請先確認或重設環境，再建立新的執行",
     "The target no longer reports the declared deployment identity; test the new deployment in a new run": "目標不再回報宣告的部署識別；請在新的執行中測試新的部署",
     "Controller restarted after a request was sent; reset the target and continue in a new run": "controller 在請求送出後重新啟動；請重設目標並在新的執行中繼續",

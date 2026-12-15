@@ -852,6 +852,11 @@ class Engine:
             if result.get("status") not in {"completed","pass","fail"}:
                 run["gaps"].append(tool+": "+result.get("reason","Scanner did not establish coverage"))
             await self.note(run,"Static tool completed: "+tool+" / "+result.get("status","unknown"))
+            if result.get("cleanup_confirmed") is False:
+                # As in black-box: the container may still be running, so no further scanner starts and the run
+                # waits for the operator's reconcile instead of being resumed.
+                run["workers_pending_cleanup"]=True
+                raise PolicyError("Worker cleanup is unconfirmed; all subsequent scanners are stopped")
 
     def staged_location(self,run,item):
         from .staging import staged_line_count
