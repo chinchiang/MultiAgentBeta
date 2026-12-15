@@ -24,6 +24,7 @@
 
 ### 安全性
 - 原始碼快照的遮蔽補上三種形式：三引號的多行祕密值、`credentials` 欄位的 `user:password`，以及 `curl -u`／`--user` 的密碼。
+- 原始碼快照的遮蔽再補三種漏洞，原本這些值會原文送給模型：YAML 多行區塊值（`password: |`、`>-`，只遮掉了 `|` 記號）、值內含跳脫引號的祕密（`"ab\"cd"` 遮到 `\"` 就停），以及 Kubernetes `kind: Secret` 的 `data:`／`stringData:`（鍵名不含祕密字樣，例如 `tls.key`、`.dockerconfigjson`，整段沒遮）。Secret 只遮值，鍵名與 metadata 保留；ConfigMap 不受影響。
 - 修補併發與安全缺陷並做安全硬化（run 版本檢查、單一控制者鎖等）。
 
 ## [0.2.1] - 2026-11-29
@@ -63,6 +64,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 
 ### Security
 - Source snapshot redaction covers three more forms: multi-line triple-quoted secret values, `user:password` under a `credentials` field, and the password of `curl -u` / `--user`.
+- Source snapshot redaction closes three more gaps through which values reached the model verbatim: YAML block scalars (`password: |`, `>-`, where only the `|` was replaced), secret values holding an escaped quote (`"ab\"cd"` was cut at the `\"`), and a Kubernetes `kind: Secret`'s `data:` / `stringData:` (keys with no secret word, such as `tls.key` or `.dockerconfigjson`, were not touched at all). A Secret loses only its values; its keys and metadata stay, and a ConfigMap is not affected.
 - Concurrency and security defects fixed, with hardening (run version checks, the single-controller lock and others).
 
 ## [0.2.1] - 2026-11-29

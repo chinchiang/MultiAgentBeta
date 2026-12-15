@@ -36,7 +36,13 @@ _SECRET_WORDS = (r"api[_-]?key|password|passwd|secret|access[_-]?token|auth[_-]?
 _KEY_SUFFIX = r"(?:[_-]?key(?:[_-]?base)?)?"
 # Every pattern stays linear in the snapshot size; hostile sources can be megabytes of one token.
 # A name starts at a word start, or the lazy name scan would restart at every letter of a long word.
-_SECRET_ASSIGNMENT = re.compile(rf'''(?im)(["']?(?:(?<![A-Za-z0-9_])[A-Za-z0-9_]*?(?:{_SECRET_WORDS}|token){_KEY_SUFFIX})["']?\s*[:=]\s*)(["'])([^\r\n]*?)(\2)''')
+# A backslash takes the character after it, so an escaped quote (JSON's \", Python's \') does not end the value.
+_SECRET_ASSIGNMENT = re.compile(rf'''(?im)(["']?(?:(?<![A-Za-z0-9_])[A-Za-z0-9_]*?(?:{_SECRET_WORDS}|token){_KEY_SUFFIX})["']?\s*[:=]\s*)(["'])((?:\\[^\r\n]|(?!\2)[^\\\r\n])*)(\2)''')
+# A YAML block scalar ("password: |", ">-", "|2+") holds its value on the lines after the key: every line indented
+# past the key goes, with the blank lines between them, so the next key and any blank line after the block stay.
+# Group 1 is the key's indentation, group 2 the key and its separator, group 3 the block.
+_BLOCK_SECRET = re.compile(rf"""(?im)^([^\S\r\n]*)(["']?[A-Za-z0-9_.-]*?(?:{_SECRET_WORDS}|token){_KEY_SUFFIX}["']?[^\S\r\n]*:[^\S\r\n]*)"""
+                           r"""[|>][0-9+-]{0,2}[^\S\r\n]*(?:#[^\r\n]*)?((?:\r?\n(?:[^\S\r\n]*\r?\n)*\1[^\S\r\n]+[^\r\n]*)*)""")
 # A triple-quoted value runs over lines: all of it goes, to the closing quotes or, unterminated, to the end.
 _TRIPLE_SECRET = re.compile(rf"""(?is)(["']?(?:(?<![A-Za-z0-9_])[A-Za-z0-9_]*?(?:{_SECRET_WORDS}|token){_KEY_SUFFIX})["']?[^\S\r\n]*[:=][^\S\r\n]*)"""
                             r"""(\"{3}|'{3})(.*?)(?:\2|\Z)""")
@@ -80,6 +86,43 @@ _AUTH_DIGEST = re.compile(r"""(?i)((?<![A-Za-z0-9_-])(?:proxy[_-]|x[_-]|http_)?a
 # Any scheme: postgres://, mongodb+srv://, redis://:password@ and so on. The bounded scheme
 # keeps runs like a.a.a.a from being rescanned after every dot.
 _URL_AUTH = re.compile(r"(?i)\b([a-z][a-z0-9+.-]{0,63}://)[^/\s:@]*:[^/\s@]+@")
+# A Kubernetes Secret keeps every value under data: (base64) or stringData: (plain), whatever the key is named
+# (tls.key, .dockerconfigjson, config.yaml). Only a YAML document whose top-level kind is Secret is touched, so a
+# ConfigMap's data stays readable. Group 1 is the section's name line, group 2 its indented block.
+_YAML_DOCUMENT_END = re.compile(r"(?m)^(?=---[^\S\r\n]*(?:#[^\r\n]*)?\r?$)")
+_SECRET_KIND = re.compile(r"""(?m)^kind:[^\S\r\n]*(["']?)Secret\1[^\S\r\n]*(?:#[^\r\n]*)?\r?$""")
+_SECRET_SECTION = re.compile(r"(?m)^((?:data|stringData):[^\S\r\n]*\r?\n)((?:(?:[^\S\r\n]*\r?\n)*[^\S\r\n]+\S[^\r\n]*(?:\r?\n|\Z))*)")
+_SECTION_ENTRY = re.compile(r"""^([^\S\r\n]+(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s:#"'][^:\r\n]*?)[^\S\r\n]*:)[^\S\r\n]*([^\r\n]*)(\r?\n?)$""")
+
+
+def _kubernetes_secret_values(text: str, kept) -> str:
+    """Every value of a Secret's data and stringData sections goes; the keys, and the rest of the manifest, stay."""
+    def section(match: re.Match) -> str:
+        lines = match[2].splitlines(keepends=True)
+        indent = min(len(line) - len(line.lstrip()) for line in lines if line.strip())
+        out, blanks = [], []
+        for line in lines:
+            if not line.strip():
+                blanks.append(line)
+                continue
+            depth = len(line) - len(line.lstrip())
+            if depth > indent:
+                # A line of the value above (a block or a folded scalar): it goes, with the blank lines inside it.
+                blanks = []
+                continue
+            out += blanks
+            blanks = []
+            entry = _SECTION_ENTRY.match(line)
+            if entry is None:
+                # Not a key: value line; what it holds is not known to be harmless.
+                out.append(line[:depth] + "[REDACTED]" + line[len(line.rstrip("\r\n")):])
+            else:
+                redacted = entry[1] + " [REDACTED]" + entry[3]
+                # With nothing after the colon the value sits on the lines below, which are dropped; a block marker
+                # ("|", ">-") is no declared literal, so kept() redacts it as it does any other value.
+                out.append(kept(entry[2], redacted, line) if entry[2].strip() else redacted)
+        return match[1] + "".join(out + blanks)
+    return "".join(_SECRET_SECTION.sub(section, doc) if _SECRET_KIND.search(doc) else doc for doc in _YAML_DOCUMENT_END.split(text))
 
 
 def redact_text(text: str, keep: frozenset[str] = frozenset()) -> str:
@@ -92,6 +135,8 @@ def redact_text(text: str, keep: frozenset[str] = frozenset()) -> str:
         return original if not value.strip() or value.strip().strip("'\";,") in keep else replacement
 
     text = _PRIVATE_KEY.sub("[REDACTED_PRIVATE_KEY]", text)
+    text = _kubernetes_secret_values(text, kept)
+    text = _BLOCK_SECRET.sub(lambda m: kept(m[3], m[1] + m[2] + "[REDACTED]", m[0]), text)
     text = _TRIPLE_SECRET.sub(lambda m: kept(m[3], m[1] + "[REDACTED]", m[0]), text)
     text = _SECRET_ASSIGNMENT.sub(lambda m: kept(m[3], m[1] + m[2] + "[REDACTED]" + m[4], m[0]), text)
     text = _UNQUOTED_SECRET.sub(lambda m: kept(m[4], m[1] + "[REDACTED]", m[0]), text)

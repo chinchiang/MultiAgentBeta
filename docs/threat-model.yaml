@@ -66,7 +66,7 @@ assets:
     sensitivity: secret
     store: "<data_dir>/scanner-inputs/<id>：父目錄 0700、檔案 0444（staging.py:42-51）；whitebox 結束、每次 attempt 結束與啟動時刪除"
   - id: a-snapshot
-    name: 給模型的去識別化快照（啟發式遮罩，snapshot.py:86、25）
+    name: 給模型的去識別化快照（啟發式遮罩，snapshot.py:127、25）
     sensitivity: confidential
     store: 送往 model profile 的端點；並以 evidence 保存（service.py:800）
   - id: a-target-creds
@@ -279,13 +279,13 @@ threats:
     category: STRIDE-I
     target: a-snapshot
     description: >-
-      快照遮罩是啟發式（snapshot.py:86、25），漏掉的寫法（例如無前綴的隨機 token、camelCase 的 dbPass、未知前綴的金鑰）會進入
+      快照遮罩是啟發式（snapshot.py:127、25），漏掉的寫法（例如無前綴的隨機 token、camelCase 的 dbPass、未知前綴的金鑰）會進入
       模型輸入；啟用 cloud_allowed 時送到雲端 provider，並以 evidence 保存。scanner 回報的檔案路徑（例如被 gitleaks 標記的 .env）也會送給模型。
     mitigation: >-
       預設 local_only（只接受 literal loopback IP，providers.py:100-124）；機密檔與 .ssh、.aws、.git 整個排除；PEM、已知 token
       前綴、Bearer、連線字串密碼遮罩；gitleaks 的 Secret／Match 欄位丟棄（sandbox.py:178-180）。名稱片段 pass／pwd／passphrase、
       signing／encryption／HMAC／master／webhook key、Azure AccountKey／SharedAccessKey，以及 Hugging Face、SendGrid、AWS STS、
-      Google OAuth、Shopify、DigitalOcean、PyPI token 與 Slack webhook 也會遮罩（snapshot.py:33-34、60、71）。
+      Google OAuth、Shopify、DigitalOcean、PyPI token 與 Slack webhook 也會遮罩（snapshot.py:33-34、66、77）。
       殘留：遮罩不保證完整，無前綴的高熵 token 無法可靠辨識。2026-10-06 由 @chinchiang 接受此殘留。
     status: accepted
     gate: G2

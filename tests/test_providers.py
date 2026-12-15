@@ -517,6 +517,8 @@ def test_redaction_covers_common_secret_formats(content):
                                      "credentials = std::env::var(name)", 'credentials = load(user="a")', "credentials:\n  user: a",
                                      "sort -u names:list", "curl -o out https://registry.test:8443/v2/", "curl -u deploy https://registry.test",
                                      'doc = """a:b\nc"""',
+                                     # A block scalar under a name that holds no secret word, even one that mentions passwords.
+                                     "description: |\n  password rules\n  apply here\nport: 1",
                                      "- password: must be 8 chars", "- token: rotated every 90 days", "  - secret: keep it out of logs"])
 def test_redaction_keeps_security_relevant_code_readable(content):
     # Reviewers must still see how credentials are handled, not only that they exist.
@@ -528,7 +530,10 @@ def test_redaction_keeps_security_relevant_code_readable(content):
                                   "SG.", "hf_", "ASIA", "ya29.", "hooks.slack.com/services/", ";AccountKey=",
                                   "- ", "- token=1", "token: 1", "\ntoken=", "authorization: basic ", "Authorization:", "- 'pass=", "- \"pass=a'",
                                   "authorization: digest ", "authorization: \"digest \\", "token: 1.1", "- token=a1",
-                                  'password = """', "token='''a", "curl ", "curl -u ", "curl -u a", " -u a:", "credentials:", "credentials: a", "credentials=a:"])
+                                  'password = """', "token='''a", "curl ", "curl -u ", "curl -u a", " -u a:", "credentials:", "credentials: a", "credentials=a:",
+                                  "password: |\n", "password: |\n  a\n", "  token: >-\n   \n", " ", "a: |\n  ",
+                                  '"password": "\\', 'token="\\"', "secret='\\\\",
+                                  "kind: Secret\ndata:\n  a: b\n", "kind: Secret\nstringData:\n  a: |\n    b\n\n", "---\n", "data:\n  \n", "kind: Secret\n"])
 def test_redaction_stays_linear_on_hostile_single_token_files(unit):
     # Each of these took minutes at the per-file limit with backtracking name scans.
     import time
@@ -600,6 +605,17 @@ def test_tokenizer_loader_rejects_unknown_network_assets():
     ('secret = """one\ntwo', "secret = [REDACTED]"),
     # Inside a literal no later form matches the key again, so this marker is the multi-line form's own.
     ('cfg = {"password": """one\ntwo"""}', 'cfg = {"password": [REDACTED]}'),
+    # An escaped quote does not end the value; an escaped backslash before the closing quote does not hide it.
+    ('{"password": "ab\\"cd-hidden"}', '{"password": "[REDACTED]"}'),
+    ('{"password": "a\\"b", "user": "app"}', '{"password": "[REDACTED]", "user": "app"}'),
+    ('{"password": "a\\\\", "user": "app"}', '{"password": "[REDACTED]", "user": "app"}'),
+    ("api_key = 'it\\'s-hidden'", "api_key = [REDACTED]"),
+    # A YAML block scalar: every line indented past the key, blank ones included, goes; the next key stays.
+    ("password: |\n  one\n\n  two\nport: 1", "password: [REDACTED]\nport: 1"),
+    ("  api_key: >-\n    one\n    two\n  port: 1", "  api_key: [REDACTED]\n  port: 1"),
+    ("db:\n  password: |2+\n     one\n  user: app", "db:\n  password: [REDACTED]\n  user: app"),
+    # A bare token name takes no unquoted value of this shape otherwise, so the block form alone redacts it.
+    ("token: |\n  one\nport: 1", "token: [REDACTED]\nport: 1"),
     # The user name of a pair stays; only the password goes.
     ('credentials: "deploy:hunter2"', 'credentials: "deploy:[REDACTED]"'),
     ("Credential = deploy:hunter2 # ci", "Credential = deploy:[REDACTED] # ci"),
@@ -611,6 +627,64 @@ def test_tokenizer_loader_rejects_unknown_network_assets():
 def test_redaction_replaces_each_secret_form_exactly(content, expected):
     # The marker is what reviewers and the report see; a prefix or the value's quotes must survive unchanged.
     assert redact_text(content) == expected
+
+
+K8S_SECRET = """apiVersion: v1
+kind: Secret
+metadata:
+  name: app-tls
+type: kubernetes.io/tls
+data:
+  tls.key: LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0t
+  .dockerconfigjson: eyJhdXRocyI6eyJyZWdpc3RyeSI6e319fQ==
+
+stringData:
+  config.yaml: |
+    url: https://db.internal
+    mode: strict
+  plain: hidden-value
+"""
+
+
+def test_a_kubernetes_secret_keeps_its_keys_and_loses_every_value():
+    # Base64 data and plain stringData alike: reviewers see which keys exist, not what they hold.
+    assert redact_text(K8S_SECRET) == """apiVersion: v1
+kind: Secret
+metadata:
+  name: app-tls
+type: kubernetes.io/tls
+data:
+  tls.key: [REDACTED]
+  .dockerconfigjson: [REDACTED]
+
+stringData:
+  config.yaml: [REDACTED]
+  plain: [REDACTED]
+"""
+
+
+def test_a_kubernetes_secret_section_keeps_its_layout_and_the_operators_declared_literals():
+    content = ("kind: Secret\r\ndata:\r\n  a: one\r\n\r\n  b: |\r\n    x\r\n\r\n    y\r\n  - item\r\n"
+               "  nested:\r\n    inner: z\r\n  fixture: fixture-literal-1\r\n")
+    # Blank lines between keys stay and those inside a block value go with it; a line that is no key: value pair
+    # and a key whose value sits below it lose what they hold; line endings stay as they were.
+    expected = "kind: Secret\r\ndata:\r\n  a: [REDACTED]\r\n\r\n  b: [REDACTED]\r\n  [REDACTED]\r\n  nested: [REDACTED]\r\n  fixture: {}\r\n"
+    assert redact_text(content) == expected.format("[REDACTED]")
+    # A value the operator declared a synthetic test literal stays readable, as everywhere else.
+    assert redact_text(content, frozenset({"fixture-literal-1"})) == expected.format("fixture-literal-1")
+
+
+def test_a_declared_literal_in_a_yaml_block_stays_readable():
+    # The block marker goes as any unquoted secret value does; the operator's literal below it stays.
+    assert redact_text("password: |\n  fixture-literal-1\nport: 1", frozenset({"fixture-literal-1"})) == "password: [REDACTED]\n  fixture-literal-1\nport: 1"
+
+
+def test_only_the_secret_document_of_a_multi_document_manifest_is_redacted():
+    config_map = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: app\ndata:\n  LOG_LEVEL: debug\n  region: eu-west-1\n"
+    # A ConfigMap's data is configuration for reviewers to read, in its own file or beside a Secret.
+    assert redact_text(config_map) == config_map
+    combined = config_map + "---\n" + "kind: Secret\ndata:\n  region: ZXUtd2VzdC0x\n"
+    assert redact_text(combined) == config_map + "---\n" + "kind: Secret\ndata:\n  region: [REDACTED]\n"
 
 
 @pytest.mark.parametrize("content", ['password = """hunter2"""', 'credentials: "deploy:hunter2"', "curl -u deploy:hunter2 https://h/"])
