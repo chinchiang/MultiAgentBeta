@@ -144,6 +144,47 @@ async def test_real_independent_process_and_broker_preserve_oracle(runtime,targe
     assert not list(runtime.root.glob("w-*"))
 
 
+async def test_the_supervisor_reaches_a_target_behind_the_private_ca_its_run_trusts(runtime,target,tmp_path):
+    import ssl
+    # A certificate for 127.0.0.1 that no system trusts: only the run's target_ca_pem can vouch for it.
+    cert,key=tmp_path/"cert.pem",tmp_path/"key.pem"
+    subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-keyout",str(key),"-out",str(cert),
+                    "-days","1","-subj","/CN=127.0.0.1","-addext","subjectAltName=IP:127.0.0.1"],check=True,capture_output=True)
+    origin,seen=target
+    server=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server.load_cert_chain(certfile=str(cert),keyfile=str(key))
+    listener=socket.create_server(("127.0.0.1",0))
+    port=listener.getsockname()[1]
+    def relay():
+        # Terminate TLS and hand each request to the plain target fixture, so it records what arrived.
+        while True:
+            try:
+                raw,_=listener.accept()
+            except OSError:
+                return
+            try:
+                with server.wrap_socket(raw,server_side=True) as tls, socket.create_connection(("127.0.0.1",int(origin.rsplit(":",1)[1]))) as plain:
+                    request=b""
+                    while b"\r\n\r\n" not in request:
+                        chunk=tls.recv(65536)
+                        if not chunk:
+                            break
+                        request+=chunk
+                    plain.sendall(request)
+                    while chunk:=plain.recv(65536):
+                        tls.sendall(chunk)
+            except (OSError,ssl.SSLError):
+                continue
+    thread=threading.Thread(target=relay,daemon=True);thread.start()
+    try:
+        scope={**manifest(f"https://127.0.0.1:{port}"),"target_ca_pem":cert.read_text()}
+        result=await runtime.run_case(scope,case(),cancel_event=asyncio.Event(),request_hook=allow)
+        # The CA reaches the supervisor that sends the requests: they arrive, rather than being refused as untrusted.
+        assert (result["status"],seen)==("pass",["/fixture","/private"]),(result.get("reason"),result.get("worker_reason"),result.get("observations"))
+    finally:
+        listener.close();thread.join(timeout=2)
+
+
 async def test_broker_rejects_unscoped_positive_control_without_target_io(runtime,target):
     origin,seen=target;scope=manifest(origin);scope["allowed_requests"]=[{"method":"GET","path":"/private"}]
     result=await runtime.run_case(scope,case(),cancel_event=asyncio.Event(),request_hook=allow)
@@ -737,9 +778,11 @@ async def test_white_box_task_gets_no_broker_target_scope_or_credentials(runtime
     monkeypatch.setenv("VIBEAUDIT_ALICE_TOKEN","alice-token")
     scope=manifest()
     scope["auth_profiles"]=[{"id":"alice","credential_env":"VIBEAUDIT_ALICE_TOKEN"}]
+    scope["target_ca_pem"]="-----BEGIN CERTIFICATE-----\nMIIBprivateca\n-----END CERTIFICATE-----\n"
     monkeypatch.setenv("VIBEAUDIT_TARGET_CREDENTIAL_ORIGINS","VIBEAUDIT_ALICE_TOKEN="+scope["target_url"])
     white=phase_scope(scope,"whitebox")
-    assert not {"target_url","allowed_target_ips","allowed_requests","auth_profiles"}&set(supervisor_manifest(white))
+    assert not {"target_url","allowed_target_ips","allowed_requests","auth_profiles","target_ca_pem"}&set(supervisor_manifest(white))
+    assert supervisor_manifest(phase_scope(scope,"blackbox"))["target_ca_pem"]==scope["target_ca_pem"]
     assert "VIBEAUDIT_ALICE_TOKEN" not in _client_env(white) and _client_env(phase_scope(scope,"blackbox"))["VIBEAUDIT_ALICE_TOKEN"]=="alice-token"
     # The binding names target origins; a supervisor without identities does not get it.
     assert "VIBEAUDIT_TARGET_CREDENTIAL_ORIGINS" not in _client_env(white)
