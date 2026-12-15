@@ -86,13 +86,17 @@ export function RunDetail({
   action,
   busy,
   onCreated,
+  onUpdated = onCreated,
 }: {
   run: Run;
   tab: string;
   setTab: (tab: string) => void;
   action: (kind: RunAction) => Promise<void>;
   busy: string;
+  /** A new run, such as a retest. */
   onCreated?: (run: Run) => void;
+  /** This run, after a change made from its findings. */
+  onUpdated?: (run: Run) => void;
 }) {
   const [focusEvidence, setFocusEvidence] = useState("");
   const stageIndex = STAGES().findIndex(([id]) => id === run.stage);
@@ -563,7 +567,7 @@ export function RunDetail({
               setFocusEvidence(id);
               setTab("evidence");
             }}
-            onUpdated={onCreated}
+            onUpdated={onUpdated}
           />
         )}
         {tab === "evidence" && (

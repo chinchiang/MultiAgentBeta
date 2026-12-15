@@ -21,6 +21,7 @@
 - PostgreSQL：交易進行中資料庫連線被切斷後，下一個交易誤把斷線的連線當成外層交易，沒有送 `BEGIN`，每條語句各自提交。收尾時 `finish_job` 的存檔一失敗，job 已記為 finished、run 卻沒有它的執行紀錄，續跑會再送一次該請求。現在以 store 自己的交易旗標判斷巢狀。
 - 白箱掃描器的 worker 清理未確認時（例如掃描中取消、supervisor 沒能確認容器已移除），run 原本以可續跑的 `cancelled` 收尾，後續掃描器也照跑。現在比照黑箱：設定 `workers_pending_cleanup`、停止後續掃描器，run 停在 `cancelling` 等操作者 reconcile，不能續跑。
 - run 的 `target_ca_pem` 原本沒有交給送出請求的 supervisor，以私有 CA 簽署憑證的 HTTPS 目標因此一律以 `tls_untrusted` 被擋下。現在黑箱的 supervisor 會收到它；白箱的 supervisor 不對目標送出請求，跟其他目標範圍欄位一樣拿不到。
+- 控制台切換評估時，前一個評估晚到的回應（載入、動作、證據裁決）只更新側欄，不會把畫面拉回去；匯出報告的錯誤等畫面狀態也不再殘留到下一個評估。
 
 ### 安全性
 - 原始碼快照的遮蔽補上三種形式：三引號的多行祕密值、`credentials` 欄位的 `user:password`，以及 `curl -u`／`--user` 的密碼。
@@ -63,6 +64,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - PostgreSQL: after a dropped connection ended a transaction, the next transaction took the dead connection for an outer one, sent no `BEGIN` and committed each statement on its own. When the save in a closeout's `finish_job` then failed, the job stayed finished while the run had no execution for it, and resume would send that request again. Nesting is now decided by the store's own transaction flag.
 - When a white-box scanner's worker cleanup was unconfirmed (a cancel mid-scan, say, or a supervisor that could not confirm the container was removed), the run closed as a resumable `cancelled` and the remaining scanners still ran. Now, as in black-box, `workers_pending_cleanup` is set, the remaining scanners are stopped and the run stays `cancelling` until the operator reconciles it; it cannot be resumed.
 - A run's `target_ca_pem` never reached the supervisor that sends its requests, so an HTTPS target whose certificate a private CA signed was always refused as `tls_untrusted`. The black-box supervisor now receives it; the white-box supervisor, which sends nothing to a target, gets it no more than the other target-scope fields.
+- When the console switches runs, a late reply about the previous run (a load, an action or an evidence decision) only updates the sidebar instead of pulling the view back, and view state such as a report export error no longer carries over to the next run.
 
 ### Security
 - Source snapshot redaction covers three more forms: multi-line triple-quoted secret values, `user:password` under a `credentials` field, and the password of `curl -u` / `--user`.

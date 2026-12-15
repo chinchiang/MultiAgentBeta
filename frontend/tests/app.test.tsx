@@ -1,5 +1,5 @@
 /** The app shell's action(kind) confirm/prompt flows: a model-case approval and a worker-cleanup attestation. */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import sample from '../../docs/sample-report.json';
@@ -149,5 +149,99 @@ describe('App when the service ends the session', () => {
     expect(screen.getByRole('alert').textContent).toContain(ended);
     // The session load fetched the run once; the expired event did not fetch it again with a dead session.
     expect(serve.mock.calls.filter(([path]) => path === `/runs/${run.id}`)).toHaveLength(1);
+  });
+});
+
+// Each run's record resolves when the test says so, so a reply can arrive after the operator has moved on.
+function serveRuns(runs: Run[]) {
+  const pending = new Map<string, (() => void)[]>();
+  const held = new Set<string>();
+  serve.mockImplementation(async (path: string) => {
+    if (path === '/session') return { csrf_token: 'tok', mode: 'demo', limitations: [] };
+    if (path === '/capabilities') return {};
+    if (path === '/runs') return { runs: runs.map(r => ({ id: r.id, name: r.name, status: r.status, mode: r.mode, created_at: r.created_at })) };
+    for (const run of runs) {
+      if (path === `/runs/${run.id}` || path.startsWith(`/runs/${run.id}/`)) {
+        if (held.has(path)) await new Promise<void>(go => pending.set(path, [...(pending.get(path) ?? []), go]));
+        return path.endsWith('/start') ? { ...run, status: 'running' } : run;
+      }
+    }
+    throw new Error(`unexpected ${path}`);
+  });
+  return {
+    hold: (path: string) => held.add(path),
+    release: (path: string) => { held.delete(path); for (const go of pending.get(path) ?? []) go(); pending.delete(path); },
+  };
+}
+const named = (id: string, name: string, status = 'completed') => ({ ...base, id, name, status }) as Run;
+
+describe('App when the operator switches runs before a reply arrives', () => {
+  it('stays on the run chosen last when an earlier choice is answered late', async () => {
+    const [c, a, b] = [named('run-c', 'Run C'), named('run-a', 'Run A'), named('run-b', 'Run B')];
+    const server = serveRuns([c, a, b]);
+    render(<App confirm={() => true} prompt={() => null} />);
+    await screen.findByRole('heading', { level: 1, name: 'Run C' });
+    server.hold('/runs/run-a');
+    fireEvent.click(screen.getByRole('button', { name: /Run A/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Run B/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Run B' });
+    server.release('/runs/run-a');
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Run B');
+  });
+
+  it('stays on the run switched to when an action on the previous run is answered, updating only the sidebar', async () => {
+    const [a, b] = [named('run-a', 'Run A', 'created'), named('run-b', 'Run B')];
+    const server = serveRuns([a, b]);
+    render(<App confirm={() => true} prompt={() => null} />);
+    await screen.findByRole('heading', { level: 1, name: 'Run A' });
+    server.hold('/runs/run-a/start');
+    fireEvent.click(screen.getByRole('button', { name: '啟動' }));
+    fireEvent.click(screen.getByRole('button', { name: /Run B/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Run B' });
+    server.release('/runs/run-a/start');
+    await waitFor(() => expect(screen.getByRole('button', { name: /Run A/ }).textContent).toContain('執行中'));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Run B');
+  });
+  it('stays on the run switched to when an evidence decision on the previous run is answered', async () => {
+    const [a, b] = [named('run-a', 'Run A'), named('run-b', 'Run B')];
+    const server = serveRuns([a, b]);
+    render(<App confirm={() => true} prompt={() => null} />);
+    await screen.findByRole('heading', { level: 1, name: 'Run A' });
+    fireEvent.click(screen.getByRole('tab', { name: /發現/ }));
+    const hypothesis = a.findings.find(f => f.state === 'hypothesis' && f.threat_ids.length === 0)!;
+    const card = screen.getAllByRole('article').find(article => article.textContent!.includes(hypothesis.id))!;
+    fireEvent.click(within(card).getByText('證據裁決'));
+    fireEvent.change(within(card).getByLabelText('裁決理由（會存入證據紀錄）'), { target: { value: '觀測足夠' } });
+    const t002 = within(card).getAllByRole('checkbox').find(box => (box.parentElement as HTMLElement).textContent!.includes('T-002'))!;
+    fireEvent.click(t002);
+    fireEvent.click(within(card).getAllByRole('checkbox').find(box => (box.parentElement as HTMLElement).textContent!.includes('C-003'))!);
+    const decision = `/runs/run-a/findings/${hypothesis.id}/decision`;
+    server.hold(decision);
+    fireEvent.click(within(card).getByRole('button', { name: '記錄證據裁決' }));
+    fireEvent.click(screen.getByRole('button', { name: /Run B/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Run B' });
+    server.release(decision);
+    await waitFor(() => expect(serve.mock.calls.some(([path]) => path === decision)).toBe(true));
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Run B');
+  });
+
+  it('does not carry a failed report export over to the run switched to', async () => {
+    const [a, b] = [named('run-a', 'Run A'), named('run-b', 'Run B')];
+    serveRuns([a, b]);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ detail: 'report unavailable' }), { status: 500 })));
+    try {
+      render(<App confirm={() => true} prompt={() => null} />);
+      await screen.findByRole('heading', { level: 1, name: 'Run A' });
+      fireEvent.click(screen.getByText('匯出報告'));
+      fireEvent.click(screen.getByRole('button', { name: /SARIF/ }));
+      await screen.findByText(/匯出失敗/);
+      fireEvent.click(screen.getByRole('button', { name: /Run B/ }));
+      await screen.findByRole('heading', { level: 1, name: 'Run B' });
+      expect(screen.queryByText(/匯出失敗/)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
