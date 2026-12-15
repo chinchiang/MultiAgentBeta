@@ -23,6 +23,7 @@
 - 白箱掃描器的 worker 清理未確認時（例如掃描中取消、supervisor 沒能確認容器已移除），run 原本以可續跑的 `cancelled` 收尾，後續掃描器也照跑。現在比照黑箱：設定 `workers_pending_cleanup`、停止後續掃描器，run 停在 `cancelling` 等操作者 reconcile，不能續跑。
 - run 的 `target_ca_pem` 原本沒有交給送出請求的 supervisor，以私有 CA 簽署憑證的 HTTPS 目標因此一律以 `tls_untrusted` 被擋下。現在黑箱的 supervisor 會收到它；白箱的 supervisor 不對目標送出請求，跟其他目標範圍欄位一樣拿不到。
 - 控制台切換評估時，前一個評估晚到的回應（載入、動作、證據裁決）只更新側欄，不會把畫面拉回去；匯出報告的錯誤等畫面狀態也不再殘留到下一個評估。
+- 模型回答在用量不明時重複計入：重試前已計量的那次呼叫，用量既計入 run，又留在保留額度裡；用量不明的呼叫回報的部分 tokens，也同時計入用量與保留額度。run 的「用量＋保留額度」因此偏高，同時進行的另一個回答計量後可能被誤判超出預算。現在已計量的只算一次，保留額度只留那次呼叫還沒計入的部分。
 
 ### 安全性
 - 原始碼快照的遮蔽補上三種形式：三引號的多行祕密值、`credentials` 欄位的 `user:password`，以及 `curl -u`／`--user` 的密碼。
@@ -67,6 +68,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - When a white-box scanner's worker cleanup was unconfirmed (a cancel mid-scan, say, or a supervisor that could not confirm the container was removed), the run closed as a resumable `cancelled` and the remaining scanners still ran. Now, as in black-box, `workers_pending_cleanup` is set, the remaining scanners are stopped and the run stays `cancelling` until the operator reconciles it; it cannot be resumed.
 - A run's `target_ca_pem` never reached the supervisor that sends its requests, so an HTTPS target whose certificate a private CA signed was always refused as `tls_untrusted`. The black-box supervisor now receives it; the white-box supervisor, which sends nothing to a target, gets it no more than the other target-scope fields.
 - When the console switches runs, a late reply about the previous run (a load, an action or an evidence decision) only updates the sidebar instead of pulling the view back, and view state such as a report export error no longer carries over to the next run.
+- A model answer double-counted on unknown usage: a call metered before the retry was both added to the run's usage and kept in the reservation, and any tokens a call of unknown usage reported were too. The run's usage plus reservations ran high, and another answer in flight could be taken for over budget once metered. What was metered now counts once, and the reservation keeps only the part of that call not yet counted.
 
 ### Security
 - Source snapshot redaction covers three more forms: multi-line triple-quoted secret values, `user:password` under a `credentials` field, and the password of `curl -u` / `--user`.

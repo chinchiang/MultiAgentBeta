@@ -358,6 +358,27 @@ async def test_unknown_usage_keeps_the_reservation_and_stops_every_later_answer_
     assert run["reserved_tokens"] == held
 
 
+async def test_the_part_a_call_of_unknown_usage_reports_is_used_and_no_longer_held(run, store):
+    from vibe_audit.answers import reservation
+    partial = ProviderError("Synthetic lost response", code="provider_request_failed", usage={"model_calls": 1, "tokens": 7, "tokens_known": False})
+    with pytest.raises(ProviderError):
+        await answers(run, store, FakePort([partial])).ask(run["manifest"]["models"][0], "Review", {}, contract=Ok)
+    # The reservation stands for all the call may have cost; the 7 it reported are part of that, counted as used.
+    assert run["usage"]["tokens"] == 7
+    assert run["reserved_tokens"] == reservation("Review", {}, Ok.model_json_schema(), run["manifest"]["models"][0]["max_output_tokens"]) - 7
+
+
+async def test_a_call_of_unknown_usage_that_reports_more_than_its_reservation_holds_nothing_more(run, store):
+    from vibe_audit.answers import reservation
+    amount = reservation("Review", {}, Ok.model_json_schema(), run["manifest"]["models"][0]["max_output_tokens"])
+    partial = ProviderError("Synthetic lost response", code="provider_request_failed", usage={"model_calls": 1, "tokens": amount + 100, "tokens_known": False})
+    with pytest.raises(ProviderError):
+        await answers(run, store, FakePort([partial])).ask(run["manifest"]["models"][0], "Review", {}, contract=Ok)
+    # Usage already passes the estimate, so nothing of the reservation is held, and nothing below zero either.
+    assert run["usage"]["tokens"] == amount + 100
+    assert run["reserved_tokens"] == 0
+
+
 async def in_flight_together(run, store, outcomes):
     """Two answers of one run sent at once, each settled by its outcome after both are in flight; returns what each held."""
     gates = [asyncio.Event(), asyncio.Event()]
@@ -663,7 +684,7 @@ async def test_a_cancel_between_the_attempts_charges_only_what_was_metered(run, 
     assert len(port.calls) == 1 and run["usage"]["tokens"] == 15 and run["reserved_tokens"] == 0
 
 
-async def test_a_retry_whose_usage_is_unknown_keeps_what_the_answer_holds(run, store):
+async def test_a_retry_whose_usage_is_unknown_keeps_only_its_own_reservation_and_uses_what_was_metered(run, store):
     unknown = ProviderError("Model request failed (ConnectError); billed usage may be unknown", code="provider_request_failed",
                             usage={"model_calls": 1, "tokens": 0, "tokens_known": False})
     seen = []
@@ -676,8 +697,10 @@ async def test_a_retry_whose_usage_is_unknown_keeps_what_the_answer_holds(run, s
         return outcome
     with pytest.raises(ProviderError):
         await answers(run, store, FakePort(answer=answer)).ask(run["manifest"]["models"][0], "Review", {}, contract=Ok)
-    # The first attempt's 15 tokens and the retry's reservation stay held, and the 15 are counted as usage too.
-    assert run["reserved_tokens"] == seen[1] == 15 + seen[0] and run["usage"]["tokens"] == 15 and run["usage_unknown"] is True
+    # While the retry was in flight the answer held the first attempt's 15 tokens and the retry's reservation. Once the
+    # retry's usage is unknown, the 15 are counted as usage only and the retry's reservation alone stays held.
+    assert seen[1] == 15 + seen[0]
+    assert run["reserved_tokens"] == seen[0] and run["usage"]["tokens"] == 15 and run["usage_unknown"] is True
 
 
 async def test_a_reservation_the_provider_metered_above_is_still_released_in_full(run, store):
