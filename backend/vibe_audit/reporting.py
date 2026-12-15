@@ -104,7 +104,9 @@ def report_markdown(run: dict, lang: str = "en") -> str:
     # Escape untrusted values before Markdown consumers can interpret them.
     def safe(value):
         # quote=False: an apostrophe as &#x27; would have its # escaped below and show as raw entity text.
-        value = html.escape(str(value), quote=False).replace("\r", " ").replace("\n", " ")
+        # Line breaks, other controls and bidi or zero-width marks become spaces, as in SARIF: a value cannot break
+        # out of its line, nor hide or reorder text for the reader.
+        value = _SARIF_HIDDEN.sub(" ", html.escape(str(value), quote=False))
         # GFM links a bare URL or www. name without any brackets, so those are defanged too.
         value = re.sub(r"(?i)\bwww\.", "www[.]", value.replace("://", "[:]//"))
         return "".join("\\" + c if c in "\\\x60*_{}[]()#!|" else c for c in value)

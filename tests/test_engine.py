@@ -111,6 +111,20 @@ async def test_sarif_text_cannot_carry_links_or_hidden_text(engine):
     assert len(results[-1]["message"]["text"])==1000
 
 
+async def test_markdown_report_text_cannot_carry_hidden_or_reordering_characters(engine):
+    # A bidi override in a model's title would show the reader reversed text (Trojan Source); the report drops it.
+    run=copy.deepcopy(await finished_demo(engine))
+    # RLO, LRI, a zero-width space, a vertical tab, NEL and a file separator; each becomes one space.
+    run["name"]="Run\u202ename"
+    run["findings"][0]["title"]="for\u202emore\u2066x\u200by\x0bz\x85w\x1cv"
+    run["gaps"]=["Gap\u2066one"]
+    markdown=report_markdown(run)
+    # Markdown's own line breaks are the only control characters left.
+    assert not re.search("[\x00-\x09\x0b-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]",markdown)
+    assert "for more x y z w v" in markdown
+    assert "Run name" in markdown and "Gap one" in markdown
+
+
 async def test_catalog_failure_names_the_file(engine,tmp_path,monkeypatch):
     root=tmp_path/"catalog-copy"
     shutil.copytree(default_catalog_root(),root)
