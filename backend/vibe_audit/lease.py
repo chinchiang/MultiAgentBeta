@@ -20,6 +20,13 @@ class LeaseError(RuntimeError):
     pass
 
 
+# The PostgreSQL lease connection's bounds, in seconds. A statement that fails on a lost connection is repeated once on
+# a new one, so the longest a renewal can take is a timed-out statement, a reconnect and the retried statement.
+CONNECT_TIMEOUT = 3
+STATEMENT_TIMEOUT = 2
+WORST_RENEWAL_SECONDS = STATEMENT_TIMEOUT + CONNECT_TIMEOUT + STATEMENT_TIMEOUT
+
+
 def canonical_hash(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()).hexdigest()
 
@@ -95,7 +102,7 @@ class LeaseStore:
 
     def _connect(self):
         import psycopg
-        conn = psycopg.connect(self.database_url, autocommit=True, connect_timeout=3, options="-c statement_timeout=2000 -c lock_timeout=1000")
+        conn = psycopg.connect(self.database_url, autocommit=True, connect_timeout=CONNECT_TIMEOUT, options=f"-c statement_timeout={STATEMENT_TIMEOUT * 1000} -c lock_timeout=1000")
         # A SQL_ASCII database or client encoding hands every text column back as undecoded bytes, so token checks would fail obscurely.
         # Compare the names the server reports: asking for the Python codec raises for an encoding Python lacks.
         if any(conn.info.parameter_status(name) != "UTF8" for name in ("server_encoding", "client_encoding")):

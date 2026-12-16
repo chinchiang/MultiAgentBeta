@@ -16,7 +16,7 @@ from test_fixtures import FIXTURES, RunningFixture, node_runtime
 def fixture_runtime(path):
     image = os.environ.get("VIBEAUDIT_FIXTURE_IMAGE")
     if image:
-        return WorkerRuntime(path, database_url=os.environ["VIBEAUDIT_TEST_POSTGRES"], image_pins={"worker":image}, ttl_seconds=10)
+        return WorkerRuntime(path, database_url=os.environ["VIBEAUDIT_TEST_POSTGRES"], image_pins={"worker":image}, ttl_seconds=20)
     return WorkerRuntime(path, backend="process_test", allow_process_test=True)
 
 

@@ -56,7 +56,7 @@ def main():
         if tool=="worker":
             provenance[tool]["base_image_label"]=worker_base(data)
     profile={"backend":"docker","work_root":args.work_root,"database_url_env":args.database_env,
-             "image_pins":images,"offline_db_dir":args.offline_db,"ttl_seconds":10}
+             "image_pins":images,"offline_db_dir":args.offline_db,"ttl_seconds":20}
     args.output.parent.mkdir(parents=True,exist_ok=True)
     args.output.write_text(json.dumps({"profiles":{"default":profile}},indent=2),encoding="utf-8")
     args.output.with_suffix(".images.json").write_text(json.dumps(provenance,indent=2),encoding="utf-8")
