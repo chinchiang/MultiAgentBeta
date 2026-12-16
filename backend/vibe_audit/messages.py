@@ -421,6 +421,7 @@ ZH.update({
     "The request deadline passed before the request was sent": "請求在送出前已超過期限",
     "The sealed step has no request body": "封存的步驟沒有請求本文",
     "Runtime profiles must use the Docker backend": "runtime profile 只能使用 Docker 後端",
+    "Worker lease TTL must outlive one renewal at the lease database's worst case": "worker lease 的 TTL 必須撐得過 lease 資料庫最慢的一次續約",
     "Docker Engine API 1.44 (Docker 25) or newer is required": "需要 Docker Engine API 1.44（Docker 25）以上",
     "Worker artifacts must map names to base64 text": "worker 的 artifacts 必須是名稱對應 base64 文字",
     "Operator declined the model-designed cases; no request was sent": "操作者退回模型設計的案例；沒有送出任何請求",

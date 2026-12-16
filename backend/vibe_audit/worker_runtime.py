@@ -20,7 +20,7 @@ import tempfile
 import uuid
 
 from .diagnostics import note_failure
-from .lease import LeaseStore,LeaseError,canonical_hash
+from .lease import WORST_RENEWAL_SECONDS,LeaseStore,LeaseError,canonical_hash
 from .settings import runtime_config
 from .staging import remove_private_tree
 
@@ -259,7 +259,7 @@ def docker_command(*,prefix,image,name,phase,inputs,broker,runtime=HERE,source_d
 
 
 class WorkerRuntime:
-    def __init__(self,work_root,*,database_url=None,lease_store=None,backend="docker",image_pins=None,ttl_seconds=5,allow_process_test=False,docker_binary=None,offline_db_dir=None):
+    def __init__(self,work_root,*,database_url=None,lease_store=None,backend="docker",image_pins=None,ttl_seconds=20,allow_process_test=False,docker_binary=None,offline_db_dir=None):
         if isinstance(work_root,dict):
             config=work_root
             work_root=config["work_root"];database_url=config.get("database_url",database_url)
@@ -268,6 +268,11 @@ class WorkerRuntime:
             offline_db_dir=config.get("offline_db_dir",offline_db_dir)
         if backend not in {"docker","process_test"} or (backend=="process_test" and not allow_process_test):
             raise WorkerBlocked("Process supervision requires an explicit test-only opt-in")
+        # Four renewals per TTL: one renewal failing at the PostgreSQL lease database's worst case leaves the lease
+        # unrenewed for half the TTL plus that time, so the TTL must be more than twice it. The test-only process
+        # backend keeps short TTLs to exercise expiry quickly.
+        if backend=="docker" and not float(ttl_seconds)>2*WORST_RENEWAL_SECONDS:
+            raise WorkerBlocked("Worker lease TTL must outlive one renewal at the lease database's worst case")
         self.root=Path(work_root).resolve();self.root.mkdir(parents=True,exist_ok=True)
         self.leases=lease_store or LeaseStore(self.root/"worker-leases.sqlite3",database_url=database_url)
         self.backend=backend;self.images=image_pins or {};self.ttl=float(ttl_seconds)
@@ -516,7 +521,8 @@ class WorkerRuntime:
                         try: await send({"kind":"cancel"})
                         except Exception: pass
                         return
-                    # Four ticks per TTL: the lease outlives two failed renewals and the third ends the worker.
+                    # Four ticks per TTL: the lease outlives one renewal failing at the lease database's worst case, or two
+                    # that fail at once; the third consecutive failure ends the worker.
                     try: await asyncio.wait_for(stop.wait(),max(.05,self.ttl/4))
                     except TimeoutError: pass
             async def drain_stderr():

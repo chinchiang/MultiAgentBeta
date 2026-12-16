@@ -761,7 +761,7 @@ def test_docker_namespace_identity_mounts_are_fixed(tmp_path):
 @pytest.mark.skipif(not (os.getenv("VIBEAUDIT_TEST_DATABASE_URL") and os.getenv("VIBEAUDIT_TEST_WORKER_IMAGE")),reason="Real Linux Docker image/PostgreSQL not provisioned")
 async def test_real_docker_nonroot_network_none_without_source(tmp_path):
     store=LeaseStore(database_url=os.environ["VIBEAUDIT_TEST_DATABASE_URL"])
-    rt=WorkerRuntime(tmp_path,lease_store=store,image_pins={"worker":os.environ["VIBEAUDIT_TEST_WORKER_IMAGE"]},ttl_seconds=5)
+    rt=WorkerRuntime(tmp_path,lease_store=store,image_pins={"worker":os.environ["VIBEAUDIT_TEST_WORKER_IMAGE"]},ttl_seconds=20)
     try:
         result=await rt.execute_tool({"operation":"selftest","timeout_seconds":30},manifest=manifest(),cancel_event=asyncio.Event(),request_hook=allow)
         assert result["status"]=="completed",result
@@ -1223,3 +1223,19 @@ def test_worker_runtime_and_supervisor_redaction_cover_bound_models_and_skip_res
     finally:
         sup.lease.close()
         server.shutdown();server.server_close();thread.join(timeout=2)
+
+
+@pytest.mark.parametrize("ttl",[5,10,14])
+def test_a_docker_lease_ttl_that_one_worst_case_renewal_would_outlast_is_refused(tmp_path,ttl):
+    # A PostgreSQL renewal can take 7 s at worst: a 2 s statement timeout, a 3 s reconnect and the 2 s retry. With four
+    # renewals per TTL, one such failure leaves the lease unrenewed for ttl/2 + 7 s, which must stay under the TTL.
+    with pytest.raises(WorkerBlocked,match="^Worker lease TTL must outlive one renewal at the lease database's worst case$"):
+        WorkerRuntime(tmp_path,ttl_seconds=ttl)
+    with pytest.raises(WorkerBlocked,match="^Worker lease TTL must outlive one renewal at the lease database's worst case$"):
+        WorkerRuntime({"work_root":str(tmp_path),"backend":"docker","ttl_seconds":ttl})
+
+
+def test_the_default_docker_lease_ttl_and_one_above_the_bound_are_accepted(tmp_path):
+    for runtime in (WorkerRuntime(tmp_path/"default"),WorkerRuntime(tmp_path/"bound",ttl_seconds=15)):
+        assert runtime.ttl>14
+        runtime.leases.close()
