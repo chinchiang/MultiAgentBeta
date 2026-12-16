@@ -993,27 +993,27 @@ class Engine:
         pending=[seats[agent_id] for agent_id in order if agent_id not in done]
         try:
             results=dict(zip([seat.agent["id"] for seat in pending],await asyncio.gather(*(review(seat) for seat in pending),return_exceptions=True)))
+            from .providers import ProviderError
+            run["reviews"]=[]
+            refusals=[]
+            for agent_id in order:
+                p=seats[agent_id].agent
+                result=done[agent_id] if agent_id in done else results[agent_id]
+                if isinstance(result,BaseException):
+                    note_failure(f"run {run['id']} review {p['id']}",result)
+                    # Policy and provider messages are fixed local text; anything else keeps only its type name.
+                    reason=(str(result) if isinstance(result,PolicyError) else f"Model call failed ({result.code}): {result}" if isinstance(result,ProviderError)
+                            else type(result).__name__)
+                    if isinstance(result,PolicyError): refusals.append(result)
+                    run["reviews"].append(dict(agent_id=p["id"],provider=p["provider"],model_id=p["model_id"],family=p["family"],status="incomplete",findings=[],gaps=[f"{p['id']}: {reason}"],input_hash=run["source_digest"],simulated=False))
+                else:
+                    run["reviews"].append(result)
+            await self.store.persist(run)
         except BaseException:
             # The scanner reads the staged copy that the run's cleanup is about to delete.
             scanner_task.cancel()
             await asyncio.gather(scanner_task,return_exceptions=True)
             raise
-        from .providers import ProviderError
-        run["reviews"]=[]
-        refusals=[]
-        for agent_id in order:
-            p=seats[agent_id].agent
-            result=done[agent_id] if agent_id in done else results[agent_id]
-            if isinstance(result,BaseException):
-                note_failure(f"run {run['id']} review {p['id']}",result)
-                # Policy and provider messages are fixed local text; anything else keeps only its type name.
-                reason=(str(result) if isinstance(result,PolicyError) else f"Model call failed ({result.code}): {result}" if isinstance(result,ProviderError)
-                        else type(result).__name__)
-                if isinstance(result,PolicyError): refusals.append(result)
-                run["reviews"].append(dict(agent_id=p["id"],provider=p["provider"],model_id=p["model_id"],family=p["family"],status="incomplete",findings=[],gaps=[f"{p['id']}: {reason}"],input_hash=run["source_digest"],simulated=False))
-            else:
-                run["reviews"].append(result)
-        await self.store.persist(run)
         await scanner_task
         if refusals:
             # A budget or policy stop is the reason the review is incomplete; say that, not only that it is.
