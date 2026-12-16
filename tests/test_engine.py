@@ -292,6 +292,28 @@ async def test_a_scanner_whose_worker_cleanup_is_unconfirmed_stops_the_scans_and
         engine.start(run["id"],resume=True)
 
 
+async def test_a_whitebox_that_fails_saving_its_reviews_stops_its_scan_before_it_ends(engine,monkeypatch):
+    run=await finished_demo(engine)
+    run.update(status="running",stage="whitebox",reviews=[])
+    arm_attempt(engine,run)
+    started,stopped=asyncio.Event(),asyncio.Event()
+    async def scan_still_running(run):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            stopped.set()
+            raise
+    monkeypatch.setattr(engine,"_scan_source",scan_still_running)
+    async def store_down(run):
+        raise RuntimeError("store unavailable")
+    monkeypatch.setattr(engine.store,"persist",store_down)
+    with pytest.raises(RuntimeError,match="store unavailable"):
+        await engine._whitebox(run)
+    # The run's cleanup deletes the staged copy next: a scan left running would read it as it goes.
+    assert started.is_set() and stopped.is_set()
+
+
 async def test_scanner_locations_must_exist_in_the_staged_copy(engine,monkeypatch,tmp_path):
     from vibe_audit.staging import stage_source
     source=tmp_path/"repo"
