@@ -628,7 +628,9 @@ class WorkerRuntime:
             argv=["semgrep","scan","--config","/inputs/rules.yml","--metrics","off","--disable-version-check","--disable-nosem","--no-git-ignore","--no-autofix","--json","--jobs","1","--timeout","5","/src"]
             files={"rules.yml":(root/"fixtures/semgrep-rules.yml").read_bytes()}
         elif scanner_id=="gitleaks":
-            argv=["gitleaks","dir","/src","--config","/inputs/gitleaks.toml","--gitleaks-ignore-path","/dev/null","--redact","--report-format","json","--report-path","/dev/stdout","--no-banner"]
+            # The repository under test is untrusted: neither its .gitleaksignore nor a "gitleaks:allow" comment on the
+            # line that holds a secret may hide it from the scan.
+            argv=["gitleaks","dir","/src","--config","/inputs/gitleaks.toml","--gitleaks-ignore-path","/dev/null","--ignore-gitleaks-allow","--redact","--report-format","json","--report-path","/dev/stdout","--no-banner"]
             files={"gitleaks.toml":(root/"fixtures/gitleaks.toml").read_bytes()}
         elif scanner_id=="osv":
             argv=["osv-scanner","scan","source","--offline","--recursive","--config","/inputs/osv-scanner.toml","--format","json","/src"]

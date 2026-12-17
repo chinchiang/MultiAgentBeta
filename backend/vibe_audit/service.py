@@ -823,6 +823,12 @@ class Engine:
                 # The report stage keeps each gap once, so a resumed preflight adds nothing twice.
                 more=f" (+{len(unread)-30} more)" if len(unread)>30 else ""
                 run["gaps"].append("Scanner and model intake skipped links named as source files: "+", ".join(unread[:30])+more)
+            built=staging.get("skipped_source",[])
+            if built:
+                # A build-output directory skipped by name that holds source: the model snapshot is read from the staged copy,
+                # so neither scanners nor models read it, a gap.
+                more=f" (+{len(built)-30} more)" if len(built)>30 else ""
+                run["gaps"].append("Scanner and model intake skipped build-output directories holding source files: "+", ".join(built[:30])+more)
         # The catalog the policy validates against for the life of this process, so every later gate agrees with it.
         run["catalog_manifest"]=self.policy.catalog_manifest()
         run["source_digest"]=source["digest"]

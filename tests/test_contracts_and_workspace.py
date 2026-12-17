@@ -115,6 +115,21 @@ def test_scanner_staging_copy_stays_traversable_under_a_strict_umask(tmp_path):
     assert discard_staging(record,tmp_path/"private")
 
 
+def test_scanner_staging_keeps_build_output_holding_source_apart_from_what_it_skips_by_design(tmp_path):
+    # Scanners never read a directory skipped by name; one a build writes into that holds source is a gap, not a limit.
+    source=tmp_path/"source"
+    for relative,content in [("app.py","value = input()\n"),("src/build/hidden.py","eval(input())\n"),
+                             ("dist/bundle.js","eval(x)\n"),("build/logo.png","PNG"),("node_modules/lib/index.js","x\n")]:
+        (source/relative).parent.mkdir(parents=True,exist_ok=True)
+        (source/relative).write_text(content)
+    record=stage_source(str(source),tmp_path/"private")
+    assert [entry["path"] for entry in record["files"]]==["app.py"]
+    assert sorted(record["skipped_source"])==["dist/","src/build/"]
+    assert "build/" in record["omitted"] and "node_modules/" in record["omitted"]
+    assert not set(record["skipped_source"])&set(record["omitted"])
+    assert discard_staging(record,tmp_path/"private")
+
+
 def test_scanner_staging_root_is_private_and_copy_is_discarded(tmp_path):
     source=tmp_path/"source"
     (source/"pkg").mkdir(parents=True)
@@ -162,8 +177,10 @@ def test_failed_staging_leaves_no_partial_copy_and_records_skipped_directories(t
         (source/"linked").symlink_to(source/"build",target_is_directory=True)
     private=tmp_path/"private"
     record=stage_source(str(source),private)
-    # No scanner or model sees these directories, so the record names each of them.
-    assert {"build/","dist/","node_modules/",".git/"}<=set(record["omitted"])
+    # No scanner or model sees these directories, so the record names each of them: the build output that holds source
+    # apart, as a gap, from what is skipped by design.
+    assert {"node_modules/",".git/"}<=set(record["omitted"])
+    assert sorted(record["skipped_source"])==["build/","dist/"]
     assert os.name!="posix" or "linked/" in record["omitted"]
     assert [f["path"] for f in record["files"]]==["app.py"]
     discard_staging(record,private)

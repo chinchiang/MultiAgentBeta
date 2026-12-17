@@ -10,7 +10,7 @@ import shutil
 import stat
 import uuid
 
-from .snapshot import _safe_ancestors, _linklike, _source_name
+from .snapshot import BUILD_OUTPUT_DIRS, _safe_ancestors, _linklike, _source_name, holds_source
 
 _SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".npm-cache", ".pytest_cache", "dist", "build"}
 
@@ -76,6 +76,8 @@ def _copy_source(source: Path, target: Path, expected_snapshot: dict | None, max
     omitted = []
     # Links named as source: never copied, so source nobody reviews, kept apart from what is left out by design.
     unread_links: list[str] = []
+    # Build-output directories skipped by name that hold source: scanners never read it either, so it is kept apart too.
+    skipped_source: list[str] = []
     def unreadable(error):
         # os.walk skips a directory it cannot list; the record must still name it.
         omitted.append(Path(error.filename).relative_to(source).as_posix() + "/")
@@ -84,7 +86,9 @@ def _copy_source(source: Path, target: Path, expected_snapshot: dict | None, max
         for name in sorted(dirs):
             # Neither scanners nor models see a skipped directory, so the record has to say so.
             if name in _SKIP or _linklike(Path(base) / name):
-                omitted.append((Path(base) / name).relative_to(source).as_posix() + "/")
+                skipped = (Path(base) / name).relative_to(source).as_posix() + "/"
+                building = name in _SKIP and name.lower() in BUILD_OUTPUT_DIRS and not _linklike(Path(base) / name)
+                (skipped_source if building and holds_source(Path(base) / name) else omitted).append(skipped)
             else:
                 kept.append(name)
         dirs[:] = kept
@@ -132,7 +136,8 @@ def _copy_source(source: Path, target: Path, expected_snapshot: dict | None, max
             if by_path.get(item["path"]) != item["sha256"]:
                 raise ValueError("Source changed between model intake and scanner snapshot")
     checksum = hashlib.sha256(json.dumps(entries, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    return {"path": str(target), "digest": checksum, "files": entries, "omitted": omitted, "unread_links": unread_links, "bytes": total}
+    return {"path": str(target), "digest": checksum, "files": entries, "omitted": omitted, "unread_links": unread_links,
+            "skipped_source": skipped_source, "bytes": total}
 
 
 def remove_private_tree(path: str | Path) -> bool:

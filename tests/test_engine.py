@@ -1539,6 +1539,32 @@ async def test_what_staging_leaves_out_by_design_is_a_limitation_and_the_run_com
     assert any(".semgrepignore" in item for item in stored["limitations"]),stored["limitations"]
 
 
+async def test_source_in_a_build_output_directory_keeps_the_run_incomplete(postgres_engine,monkeypatch,tmp_path):
+    # Skipped by name, src/build/ is read by neither scanners nor models: a repository could hide anything there.
+    source=tmp_path/"repository"
+    (source/"src"/"build").mkdir(parents=True)
+    (source/"app.py").write_text("print('orders')\n")
+    (source/"src"/"build"/"hidden.py").write_text("print('unreviewed')\n")
+    run=await live_preflight(postgres_engine,monkeypatch,source)
+    await postgres_engine._run(run)
+    stored=postgres_engine.store.get(run["id"])
+    assert stored["status"]=="incomplete",(stored["status"],stored["error"])
+    # The model snapshot is read from the staged copy, which never held the directory: one gap names both.
+    assert stored["gaps"]==["Scanner and model intake skipped build-output directories holding source files: src/build/"],stored["gaps"]
+
+
+async def test_a_build_output_directory_of_assets_only_is_a_limitation_and_the_run_completes(postgres_engine,monkeypatch,tmp_path):
+    source=tmp_path/"repository"
+    (source/"dist").mkdir(parents=True)
+    (source/"app.py").write_text("print('orders')\n")
+    (source/"dist"/"logo.png").write_bytes(b"\x89PNG")
+    run=await live_preflight(postgres_engine,monkeypatch,source)
+    await postgres_engine._run(run)
+    stored=postgres_engine.store.get(run["id"])
+    assert (stored["status"],stored["gaps"])==("completed",[]),(stored["error"],stored["gaps"])
+    assert any("dist/" in item for item in stored["limitations"]),stored["limitations"]
+
+
 async def test_a_link_named_as_source_that_staging_skips_keeps_the_run_incomplete(postgres_engine,monkeypatch,tmp_path):
     source=tmp_path/"repository"
     source.mkdir()

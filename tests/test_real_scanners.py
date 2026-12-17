@@ -27,6 +27,9 @@ async def test_real_offline_scanner_finds_seeded_issue_without_egress(tmp_path,t
     # gitleaks' GitHub token detector, which wants ghp_ followed by 36 high-entropy alphanumerics.
     canary="ghp_"+"".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(36))
     (source/".env").write_text(f"GITHUB_TOKEN={canary}\n")
+    # The repository cannot exempt a secret: a gitleaks:allow comment on its line hides nothing.
+    allowed="ghp_"+"".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(36))
+    (source/"settings.py").write_text(f'TOKEN = "{allowed}"  # gitleaks:allow\n')
     (source/"requirements.txt").write_text("urllib3==1.26.4\n")
     staged=stage_source(str(source),tmp_path/"private")
     resource_manifest(config,[tool])
@@ -42,5 +45,8 @@ async def test_real_offline_scanner_finds_seeded_issue_without_egress(tmp_path,t
         assert result.get("findings"),json.dumps(result,default=str)
         assert result.get("broker_observations",[])==[]
         assert canary not in json.dumps(result,default=str)
+        if tool=="gitleaks":
+            assert "settings.py" in {finding["file"] for finding in result["findings"]},json.dumps(result,default=str)
+            assert allowed not in json.dumps(result,default=str)
     finally:
         runtime.leases.close()
