@@ -205,3 +205,118 @@ def _parse(scanner_id, output, exit_code, osv_ids=frozenset()):
     if exit_code == 1 and not findings:
         raise ValueError("nonzero exit with no parsed findings")
     return findings, gaps
+
+
+# What a scanner reports is the container's choice of rule, file and line: run on the raw staging copy, code it was
+# tricked into running could pick those to spell out a staged secret file, one finding at a time. A finding is imported
+# only where its rule could have matched, and only so many per file; each limit narrows what such a choice can carry.
+# A secret can sit in any file, so gitleaks findings are bound by the per-file limit alone.
+FINDINGS_PER_FILE = 10
+# A lockfile of an old project can name dozens of vulnerable releases; its OSV findings are bound by the packages it
+# names as well.
+OSV_FINDINGS_PER_FILE = 50
+# The files semgrep reads for each language a harness rule names.
+_LANGUAGE_SUFFIXES = {"python": (".py", ".pyi"), "javascript": (".js", ".jsx", ".mjs", ".cjs"),
+                      "typescript": (".ts", ".tsx", ".mts", ".cts")}
+# A script without a suffix is read by its #! line, as semgrep does.
+_LANGUAGE_SHEBANGS = {"python": ("python",), "javascript": ("node",), "typescript": ("node", "deno", "ts-node")}
+# The lockfiles and manifests of the two ecosystems the provisioned offline database covers (PyPI and npm).
+_OSV_MANIFESTS = re.compile(r"(?i)(?:[^/]*requirements[^/]*\.txt|pipfile\.lock|poetry\.lock|pdm\.lock|uv\.lock|pylock(?:\.[^/]+)?\.toml"
+                            r"|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lock)")
+
+
+def semgrep_rule_languages():
+    """Rule ID -> the languages the harness's own rule file declares for it."""
+    text = (_FIXTURES / "semgrep-rules.yml").read_text(encoding="utf-8")
+    languages, current = {}, None
+    for line in text.splitlines():
+        match = re.match(r"\s*-\s+id:\s*(\S+)\s*$", line)
+        if match:
+            current = match[1]
+            continue
+        match = re.match(r"\s+languages:\s*\[([^\]]*)\]\s*$", line)
+        if match and current:
+            languages[current] = tuple(item.strip() for item in match[1].split(",") if item.strip())
+    return languages
+
+
+def osv_record_packages(offline_db_dir, ids):
+    """Vulnerability ID -> the package names its record in the provisioned offline database affects, normalized as
+    package_named compares them. An ID with no readable record affects nothing."""
+    import zipfile
+    found = {}
+    wanted = set(ids)
+    for archive in [Path(offline_db_dir)/"osv-scanner"/name/"all.zip" for name in ("PyPI", "npm")] if offline_db_dir else []:
+        if not wanted or not archive.is_file():
+            continue
+        with zipfile.ZipFile(archive) as bundle:
+            members = set(bundle.namelist())
+            for identifier in sorted(wanted):
+                member = identifier + ".json"
+                if member not in members:
+                    continue
+                try:
+                    record = json.loads(bundle.read(member))
+                    names = {_package_name(entry["package"]["name"]) for entry in record.get("affected", []) if isinstance(entry, dict)}
+                except (ValueError, KeyError, TypeError):
+                    names = set()
+                found[identifier] = found.get(identifier, set()) | names
+                wanted.discard(identifier)
+    return {identifier: found.get(identifier, set()) for identifier in ids}
+
+
+def _package_name(name):
+    return re.sub(r"[-_.]+", "-", str(name)).lower()
+
+
+def package_named(text, packages):
+    """Whether a lockfile names one of the packages: as a whole name, compared as PEP 503 normalizes PyPI names."""
+    words = set(re.findall(r"(?:@[a-z0-9-]+/)?[a-z0-9][a-z0-9-]*", re.sub(r"[-_.]+", "-", text.lower())))
+    return bool(words & set(packages))
+
+
+def _rule_applies(scanner_id, finding, text_of, languages, packages):
+    path = PurePosixPath(finding["file"])
+    if scanner_id == "semgrep":
+        declared = languages.get(finding["rule_id"], ())
+        if path.suffix.lower() in {suffix for language in declared for suffix in _LANGUAGE_SUFFIXES.get(language, ())}:
+            return True
+        if path.suffix:
+            return False
+        first = (text_of(finding["file"]) or "").split("\n", 1)[0]
+        return first.startswith("#!") and any(word in first for language in declared for word in _LANGUAGE_SHEBANGS.get(language, ()))
+    if scanner_id == "osv":
+        text = text_of(finding["file"]) if _OSV_MANIFESTS.fullmatch(path.name) else None
+        return text is not None and package_named(text, packages.get(finding["rule_id"], ()))
+    return True
+
+
+def admit_findings(scanner_id, findings, *, text_of, offline_db_dir=None):
+    """The findings the harness imports, what it leaves out (limitations) and what its per-file limit cut (gaps).
+
+    text_of(path) is the staged file's text, or None. A finding from a rule outside the harness's own list, or one
+    naming a file its rule could not have matched, is left out: it decides nothing. A file's findings past the per-file
+    limit are cut, in the scanner's sorted order, and the cut is a gap: some of them may be real."""
+    languages = semgrep_rule_languages() if scanner_id == "semgrep" else {}
+    packages = osv_record_packages(offline_db_dir, {f["rule_id"] for f in findings if f.get("rule_id") != UNRECOGNIZED}) if scanner_id == "osv" else {}
+    unrecognized = [f for f in findings if f.get("rule_id") == UNRECOGNIZED]
+    recognized = [f for f in findings if f.get("rule_id") != UNRECOGNIZED]
+    applies = [f for f in recognized if not f.get("file") or _rule_applies(scanner_id, f, text_of, languages, packages)]
+    limit = OSV_FINDINGS_PER_FILE if scanner_id == "osv" else FINDINGS_PER_FILE
+    kept, per_file, cut = [], {}, {}
+    for finding in applies:
+        count = per_file[finding.get("file")] = per_file.get(finding.get("file"), 0) + 1
+        if count <= limit:
+            kept.append(finding)
+        else:
+            cut[finding.get("file")] = cut.get(finding.get("file"), 0) + 1
+    limitations, gaps = [], []
+    if unrecognized:
+        limitations.append(f"{len(unrecognized)} finding(s) from a rule outside the harness's own rule set were not imported")
+    if len(applies) < len(recognized):
+        limitations.append(f"{len(recognized) - len(applies)} finding(s) named a file their rule does not apply to and were not imported")
+    if cut:
+        files = sorted(cut, key=str)
+        gaps.append(f"{sum(cut.values())} finding(s) past the per-file import limit of {limit} were not imported: "
+                    + ", ".join(str(name) for name in files[:10]) + (f" (+{len(files) - 10} more)" if len(files) > 10 else ""))
+    return kept, limitations, gaps

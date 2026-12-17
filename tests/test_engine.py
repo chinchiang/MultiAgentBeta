@@ -314,6 +314,36 @@ async def test_a_whitebox_that_fails_saving_its_reviews_stops_its_scan_before_it
     assert started.is_set() and stopped.is_set()
 
 
+async def test_scanner_findings_are_imported_only_where_their_rule_applies_and_only_so_many_per_file(engine,monkeypatch,tmp_path):
+    from vibe_audit.sandbox import FINDINGS_PER_FILE
+    from vibe_audit.staging import stage_source
+    source=tmp_path/"repo"
+    source.mkdir()
+    (source/"app.py").write_text("\n".join(f"eval(x{index})" for index in range(15))+"\n")
+    (source/".env").write_text("DB_PASSWORD=synthetic\n")
+    run=await finished_demo(engine)
+    run.update(mode="live",status="running",stage="whitebox",tool_results=[],gaps=[],limitations=[])
+    run["manifest"].update(static_tools=["semgrep"])
+    run.update(staging=stage_source(str(source),engine.store.root/"scanner-inputs"),tool_manifest={"tools":1},runtime_config_hash="h")
+    engine.runtime_configs["h"]={}
+    monkeypatch.setattr("vibe_audit.resource_manifest.resource_manifest",lambda config,tools:{"tools":1})
+    # Fifteen eval findings in app.py and one the Python rule could never have matched in .env: inside the staged copy,
+    # every place exists, so only the rule's files and the per-file limit tell the container's choice from a finding.
+    reported=[{"file":"app.py","line":line} for line in range(1,16)]+[{"file":".env","line":1}]
+    class Runtime:
+        async def run_scanner(self,tool,path,**kwargs):
+            return {"status":"completed","findings":[{**item,"rule_id":"vibe-python-dynamic-eval","title":"t"} for item in reported],"gaps":[],"limitations":[]}
+    monkeypatch.setattr(engine,"runtime",lambda run:Runtime())
+    engine.cancel_flags[run["id"]]=asyncio.Event()
+    await engine._scan_source(run)
+    result=run["tool_results"][0]
+    assert [(f["file"],f["line"]) for f in result["findings"]]==[("app.py",line) for line in range(1,FINDINGS_PER_FILE+1)]
+    assert "semgrep: 1 finding(s) named a file their rule does not apply to and were not imported" in run["limitations"]
+    assert run["gaps"]==[f"semgrep: 5 finding(s) past the per-file import limit of {FINDINGS_PER_FILE} were not imported: app.py"]
+    evidence=engine.store.evidence(next(a for a in run["artifacts"] if a["id"]==result["evidence_id"]),run["id"])["content"]
+    assert len(evidence["findings"])==FINDINGS_PER_FILE
+
+
 async def test_scanner_locations_must_exist_in_the_staged_copy(engine,monkeypatch,tmp_path):
     from vibe_audit.staging import stage_source
     source=tmp_path/"repo"
