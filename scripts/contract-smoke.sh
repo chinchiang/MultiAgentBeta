@@ -1,12 +1,15 @@
 #!/bin/sh
 # Starts a real backend on loopback and runs the console's SSR/API contract smoke against it
 # (frontend/scripts/contract-smoke.mjs). Used by scripts/verify-linux.sh and the backend CI job.
-#   VIBEAUDIT_PYTHON       the interpreter with the project installed (default: .venv/bin/python)
+#   VIBEAUDIT_PYTHON       the interpreter with the project installed (default: .venv/bin/python, or .venv/Scripts/python.exe on Windows)
 #   VIBEAUDIT_SMOKE_PORT   the loopback port the backend listens on (default: 8002)
 set -eu
 project_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$project_root"
-python_executable="${VIBEAUDIT_PYTHON:-$project_root/.venv/bin/python}"
+# A Windows Python lays .venv out as Scripts/python.exe, not bin/python.
+venv_python="$project_root/.venv/bin/python"
+[ -x "$project_root/.venv/Scripts/python.exe" ] && venv_python="$project_root/.venv/Scripts/python.exe"
+python_executable="${VIBEAUDIT_PYTHON:-$venv_python}"
 export PYTHONPATH="$project_root/backend"
 command -v node >/dev/null 2>&1 || { printf '%s\n' 'node is required for the SSR/API contract smoke' >&2; exit 1; }
 [ -d frontend/node_modules ] || { printf '%s\n' 'frontend/node_modules missing: run npm ci in frontend first' >&2; exit 1; }
