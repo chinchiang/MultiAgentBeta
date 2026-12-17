@@ -5,6 +5,7 @@
 ## [未發佈]
 
 ### 新增
+- 發行流程產生 CycloneDX 1.6 SBOM：`scripts/package-release.py` 打包時把 `sbom.cdx.json` 放進 zip，也寫在 zip 旁邊；`--sbom PATH` 只產生 SBOM。內容是 `requirements.lock.txt` 的每個依賴（附 PyPI 每個發佈檔的 sha256）與 `frontend/dist` 實際用到的 npm 套件（附 sha512 與授權），只由鎖定檔產生，同一個 commit 產出的位元組相同；設定 `SOURCE_DATE_EPOCH` 時寫入時間戳。
 - 刪除單一 run：`POST /runs/{id}/delete` 與控制台工具列的「刪除」，連同工作、事件、追溯、證據檔與已結束的租約紀錄一併移除；進行中或仍被複測指向的 run 會拒絕。
 - 選用的保存期限 `VIBEAUDIT_RUN_RETENTION_DAYS`：設定天數後，控制台啟動時清除更舊的已完成 run。預設不自動清除任何 run。
 - CI 加上 pip-audit、涵蓋率報告與前端 Prettier 格式檢查；ruff 加入 S、UP、SIM 規則。
@@ -39,6 +40,7 @@
 ### 安全性
 - 白箱掃描的 gitleaks 加上 `--ignore-gitleaks-allow`：受測儲存庫原本可以在密鑰那一行加上 `gitleaks:allow` 註解，讓 gitleaks 跳過它（`.gitleaksignore` 早已封住）。
 - 依名稱略過的建置輸出目錄（`build`、`dist`、`.next`）裡若有 snapshot 會讀的檔案，改記為缺口而不是限制：受測儲存庫原本可以把程式放進 `src/build/` 之類的目錄，掃描器與模型都看不到，run 仍會是 completed。只有資源檔的建置輸出，以及 `.git`、`node_modules`、`venv` 與快取目錄，維持記為限制。搜尋有上限（2000 個項目），走不完或讀不了也記為缺口。
+- 工具映像的 `apt-get` 改讀固定的 Debian snapshot：`Dockerfile.tools.locked` 原本從 deb.debian.org 裝當下最新的 `libodbc2`，每次重建可能裝到不同版本。現在讀基底映像建置當天（2026-09-19）的 snapshot.debian.org，並把 `libodbc2` 與 `libltdl7` 釘在確切版本；簽章仍由 Debian archive keyring 驗證。
 - 清理未確認而留在主機上的 worker 工作目錄裡，supervisor 寫的 `supervisor-result.json` 可能含有目標回顯的模型金鑰：supervisor 會遮蔽目標憑證與擷取的 session，但從不持有模型金鑰。現在 supervisor 結束後，控制器依 run 的全部憑證重新遮蔽這份紀錄。控制器在 supervisor 寫完之前就失聯時，這份紀錄仍可能含有模型金鑰。
 - 升級有安全公告的 npm 依賴：控制台建置用的 `semver` 6.3.1 → 6.3.2（GHSA-rfgr-cjwv-66j6）；工具映像的 `minimatch` 11.0.9 → 11.0.13（GHSA-3924-r96c-gp9w）、`cross-spawn` 7.0.6 → 7.1.1（GHSA-ghv9-86vm-4v8m、GHSA-m6qr-m48x-3xhh、GHSA-w3gc-668g-rf8f）與 `ws` 8.21.3 → 8.23.0（GHSA-37g9-w4hg-h9qr）。`@opencode-ai/sdk` 把 cross-spawn 鎖在 7.0.6、`engine.io-client` 要求 ws `~8.21.0`，所以這兩個在 `deploy/worker/locks/package.json` 以 `overrides` 指定修正版。工具映像要依 `Dockerfile.tools.locked` 重建，並重新記錄映像 ID。
 - 原始碼快照的遮蔽補上三種形式：三引號的多行祕密值、`credentials` 欄位的 `user:password`，以及 `curl -u`／`--user` 的密碼。
@@ -68,6 +70,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 ## [Unreleased]
 
 ### Added
+- The release gets a CycloneDX 1.6 SBOM: `scripts/package-release.py` puts `sbom.cdx.json` into the zip and writes it beside the zip, and `--sbom PATH` writes the SBOM only. It lists every pin of `requirements.lock.txt` (with the sha256 of each file PyPI publishes for it) and the npm packages `frontend/dist` is built from (with their sha512 and license). It is read from the lock files alone, so one commit gives the same bytes; `SOURCE_DATE_EPOCH`, when set, becomes its timestamp.
 - Deleting one run: `POST /runs/{id}/delete` and Delete on the console toolbar remove it with its jobs, events, trace, evidence files and ended lease records; a run in flight, or one that retests still point to, is refused.
 - An optional retention window, `VIBEAUDIT_RUN_RETENTION_DAYS`: with a number of days set, the console prunes older completed runs at startup. By default no run is pruned automatically.
 - CI gained pip-audit, a coverage report and a Prettier format check for the console; ruff gained the S, UP and SIM rules.
@@ -102,6 +105,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 ### Security
 - The white-box gitleaks scan runs with `--ignore-gitleaks-allow`: the repository under test could put a `gitleaks:allow` comment on a secret's line to have gitleaks skip it (`.gitleaksignore` was already shut out).
 - A build-output directory skipped by name (`build`, `dist`, `.next`) that holds a file the snapshot would read is now a gap rather than a limitation: the repository under test could put code in `src/build/` or the like, and neither scanners nor models saw it while the run still completed. Build output holding assets only, and `.git`, `node_modules`, `venv` and the caches, stay limitations. The search is bounded (2000 entries); one it cannot finish or read is a gap too.
+- The tool image's `apt-get` reads a fixed Debian snapshot: `Dockerfile.tools.locked` installed whatever `libodbc2` deb.debian.org had at build time, so a rebuild could get another version. It now reads snapshot.debian.org as of the base image's build day (2026-09-19) and pins `libodbc2` and `libltdl7` at exact versions; the Debian archive keyring still verifies the signatures.
 - A worker work tree left on the host while its cleanup is unconfirmed holds the supervisor's `supervisor-result.json`, which could carry a model key a target echoed: the supervisor redacts target credentials and captured sessions but never holds the model keys. Once the supervisor has exited, the controller now redacts that record with every credential of the run. If the controller is lost before the supervisor finishes writing, the record can still hold a model key.
 - npm dependencies with advisories are upgraded: the console build's `semver` 6.3.1 → 6.3.2 (GHSA-rfgr-cjwv-66j6); in the tool image `minimatch` 11.0.9 → 11.0.13 (GHSA-3924-r96c-gp9w), `cross-spawn` 7.0.6 → 7.1.1 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f) and `ws` 8.21.3 → 8.23.0 (GHSA-37g9-w4hg-h9qr). `@opencode-ai/sdk` pins cross-spawn at 7.0.6 and `engine.io-client` asks for ws `~8.21.0`, so `deploy/worker/locks/package.json` names the fixed releases of those two in `overrides`. The tool image has to be rebuilt from `Dockerfile.tools.locked` and its image ID recorded again.
 - Source snapshot redaction covers three more forms: multi-line triple-quoted secret values, `user:password` under a `credentials` field, and the password of `curl -u` / `--user`.
