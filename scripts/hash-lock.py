@@ -2,7 +2,12 @@
 
   python scripts/hash-lock.py           fail if the recorded hashes differ from PyPI's
   python scripts/hash-lock.py --write   rewrite requirements.lock.txt from its name==version pins
-  python scripts/hash-lock.py --lock requirements.mutation.lock.txt [--write]   the same for another lock file
+  python scripts/hash-lock.py --lock requirements.dev.lock.txt [--write]   the same for another lock file
+
+requirements.lock.txt is what the product installs: the closure of pyproject's dependencies and nothing else.
+requirements.dev.lock.txt holds what only the test and lint tools (pyproject's test extra) add to it, and is installed
+with it; tests/test_packaging.py keeps the two apart. requirements.mutation.lock.txt and requirements.audit.lock.txt
+are the mutation and pip-audit tools', each in an environment of its own.
 
 A pin may carry an environment marker (name==version ; python_version == "3.13"), which is kept.
 

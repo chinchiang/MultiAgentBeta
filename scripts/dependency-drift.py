@@ -3,18 +3,23 @@
   python scripts/dependency-drift.py            Markdown report of the pins that lag or have an advisory
   python scripts/dependency-drift.py --all      every pin, lagging or not
   python scripts/dependency-drift.py --json     the same data as JSON
+  python scripts/dependency-drift.py --advisories   only the pins OSV lists an advisory for; no registry lookups
 
-Reads requirements.lock.txt, requirements.mutation.lock.txt, frontend/package-lock.json and the worker tool image's
-deploy/worker/locks (python-requirements.txt, python-build-requirements.txt and package-lock.json); asks PyPI and the npm
-registry for the latest release of each pin and OSV (api.osv.dev) for advisories against the pinned version.
-Nothing is upgraded: the pins change only through scripts/hash-lock.py and npm, after a review. Exits non-zero when
-any pinned version has an advisory, so the weekly workflow turns red for that and only that.
+Reads every lock file of the repository: requirements.lock.txt (what the product installs), requirements.dev.lock.txt
+(the test and lint tools), requirements.mutation.lock.txt, requirements.audit.lock.txt (pip-audit), frontend/package-lock.json
+and the worker tool image's deploy/worker/locks (python-requirements.txt, python-build-requirements.txt and
+package-lock.json); asks PyPI and the npm registry for the latest release of each pin and OSV (api.osv.dev) for advisories
+against the pinned version. Nothing is upgraded: the pins change only through scripts/hash-lock.py and npm, after a
+review. Exits non-zero when any pinned version has an advisory, so the weekly workflow turns red for that and only that.
+--advisories is the check ci.yml runs on every pull request: one OSV batch query, so an advisory published since the
+last weekly report fails the next pull request rather than waiting for the week to end.
 """
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, UTC
 import json
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -23,10 +28,12 @@ from packaging.version import InvalidVersion, Version
 
 ROOT = Path(__file__).resolve().parents[1]
 PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([A-Za-z0-9._+!-]+)")
-LOCKS = ["requirements.lock.txt", "requirements.mutation.lock.txt", "deploy/worker/locks/python-requirements.txt",
-         "deploy/worker/locks/python-build-requirements.txt"]
+LOCKS = ["requirements.lock.txt", "requirements.dev.lock.txt", "requirements.mutation.lock.txt", "requirements.audit.lock.txt",
+         "deploy/worker/locks/python-requirements.txt", "deploy/worker/locks/python-build-requirements.txt"]
 PACKAGE_LOCKS = [ROOT / "frontend" / "package-lock.json", ROOT / "deploy" / "worker" / "locks" / "package-lock.json"]
 TIMEOUT = 30
+# A pull request's check should not fail on one dropped connection or a registry's passing 5xx.
+ATTEMPTS = 3
 # Advisories reviewed and accepted, listed in the report but not failing the job: (advisory, package) -> reason.
 # Each needs a reason a reader can check and should be removed as soon as a fixed release exists.
 # Empty since promptfoo 0.126.0 no longer depends on node-forge (through jks-js), whose GHSA-86w9-cpqp-85rv had no fix.
@@ -35,8 +42,19 @@ ACCEPTED = {}
 
 def fetch(url, data=None):
     request = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json", "User-Agent": "vibe-audit dependency-drift"})
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-        return json.load(response)
+    for attempt in range(ATTEMPTS):
+        try:
+            with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            # A 404 is an answer (latest() reads it); only a server error is worth asking again.
+            if error.code < 500 or attempt == ATTEMPTS - 1:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == ATTEMPTS - 1:
+                raise
+        time.sleep(2 ** attempt)
+    raise AssertionError("unreachable")
 
 
 def pins():
@@ -140,8 +158,20 @@ def markdown(rows, show_all):
     return "\n".join(lines) + "\n"
 
 
+def advisory_report():
+    """The rows of the pins OSV lists an advisory for, without asking the registries for their latest releases."""
+    entries = pins()
+    vulnerable = advisories(entries)
+    identifiers = sorted({v for ids in vulnerable.values() for v in ids})
+    with ThreadPoolExecutor(8) as pool:
+        details = dict(zip(identifiers, pool.map(advisory_summary, identifiers)))
+    return [{"ecosystem": ecosystem, "name": name, "pinned": version, "latest": version, "latest_released": "", "behind": False,
+             "where": where, "advisories": [details[v] for v in vulnerable[(ecosystem, name, version)]]}
+            for ecosystem, name, version, where in entries]
+
+
 def main(argv):
-    rows = report()
+    rows = advisory_report() if "--advisories" in argv else report()
     if "--json" in argv:
         print(json.dumps(rows, indent=2))
     else:
