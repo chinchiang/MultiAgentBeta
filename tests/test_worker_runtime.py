@@ -381,6 +381,25 @@ async def test_the_supervisor_result_left_on_disk_holds_no_credential(runtime,mo
     assert not [secret for secret in (alice,bob,model) if secret in written]
 
 
+@pytest.mark.parametrize("scanner,silencers",[
+    ("semgrep",["--disable-nosem"]),
+    ("gitleaks",["--gitleaks-ignore-path","/dev/null","--ignore-gitleaks-allow"]),
+])
+async def test_the_repository_under_test_cannot_silence_a_scanner(runtime,monkeypatch,tmp_path,scanner,silencers):
+    # A "nosemgrep" or "gitleaks:allow" comment, or an ignore file, is the untrusted repository speaking: each scanner
+    # runs with the harness's own config and none of the repository's suppressions.
+    sent=[]
+    async def capture(spec,**kwargs):
+        sent.append(spec)
+        return {"status":"blocked","reason":"captured","cleanup_confirmed":True}
+    monkeypatch.setattr(runtime,"execute_tool",capture)
+    await runtime.run_scanner(scanner,str(tmp_path),manifest=manifest(),cancel_event=asyncio.Event())
+    [spec]=sent
+    argv=spec["argv"]
+    assert all(flag in argv for flag in silencers),argv
+    assert "/inputs/" in argv[argv.index("--config")+1],argv
+
+
 def recorded(path,status,body,identity=None):
     return {"case_id":"case-1","method":"GET","path":path,"identity":identity,"status_code":status,"body":body,"complete":True}
 

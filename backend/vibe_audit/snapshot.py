@@ -21,6 +21,12 @@ MAX_ENTRIES = 5000
 MAX_DEPTH = 12
 MAX_GAPS = 256
 _SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "env", "dist", "build", ".next", ".cache", "__pycache__", ".idea", ".vscode", ".ssh", ".aws", ".azure", ".config", ".docker", ".kube", ".gnupg", ".terraform"}
+# The directories skipped by name that a build writes into. A repository can put source in one as easily as anywhere
+# else, so one that holds a file the snapshot would read is source nobody reviewed, a gap; the others (version control,
+# dependencies, caches) are left out by design.
+BUILD_OUTPUT_DIRS = frozenset({"build", "dist", ".next"})
+# How many entries a skipped build directory is searched through for source before the search gives up.
+SOURCE_SEARCH_ENTRIES = 2000
 # Every snapshot's first capability limit, after the operator's notice when literals were left unredacted.
 BOUNDED = "Snapshot is bounded; route extraction and secret redaction are heuristic, not exhaustive. Repository code was not executed."
 # How the operator's notice of literals left unredacted opens: the report shows it in its header as well.
@@ -193,6 +199,32 @@ def _source_name(path: Path) -> bool:
     return path.suffix.lower() in _TEXT_SUFFIXES or path.name.lower() in {"dockerfile", "makefile"}
 
 
+def holds_source(directory: Path) -> bool:
+    """Whether a directory skipped by name may hold a file the snapshot would read: one is found, or the search could not
+    finish (an unreadable directory, or more than SOURCE_SEARCH_ENTRIES entries), so its absence is not shown. Links are
+    not followed; a link named as source counts as source, as it does in the snapshot itself."""
+    stack, seen = [directory], 0
+    while stack:
+        try:
+            with os.scandir(stack.pop()) as iterator:
+                entries = list(itertools.islice(iterator, SOURCE_SEARCH_ENTRIES - seen + 1))  # pragma: no mutate (one entry past the limit only detects truncation)
+        except OSError:
+            return True
+        seen += len(entries)
+        if seen > SOURCE_SEARCH_ENTRIES:
+            return True
+        for entry in entries:
+            candidate = Path(entry.path)
+            if _linklike(candidate):
+                if _source_name(candidate):
+                    return True
+            elif entry.is_dir(follow_symlinks=False):  # pragma: no mutate (a symlink was refused just above)
+                stack.append(candidate)
+            elif _source_name(candidate) and not _secret_path(candidate):
+                return True
+    return False
+
+
 def _secret_path(path: Path) -> bool:
     name = path.name.lower()
     return (name.startswith(".env") or name in _SECRET_NAMES
@@ -237,8 +269,8 @@ def snapshot_source(path: str, keep: frozenset[str] = frozenset()) -> dict:
     stack = [(root, 0)]
 
     # Source the snapshot could not read is a gap: the review did not cover it, and that includes a file named as source
-    # that is a link or is not UTF-8 text. What it leaves out by design (other links, excluded and secret paths,
-    # redacted literals) is left out, a limitation.
+    # that is a link or is not UTF-8 text, and a build-output directory skipped by name that holds source. What it leaves
+    # out by design (other links, excluded and secret paths, redacted literals) is left out, a limitation.
     noted: list[str] = []
 
     def gap(message: str) -> None:
@@ -284,7 +316,9 @@ def snapshot_source(path: str, keep: frozenset[str] = frozenset()) -> dict:
                         left_out(f"Skipped symlink/reparse path: {relative}")
                     continue
                 if entry.is_dir(follow_symlinks=False):  # pragma: no mutate (a symlink was refused just above)
-                    if entry.name.lower() in _SKIP_DIRS or _secret_path(candidate):
+                    if entry.name.lower() in BUILD_OUTPUT_DIRS and not _secret_path(candidate) and holds_source(candidate):
+                        gap(f"Build-output directory holding source files skipped: {relative}")
+                    elif entry.name.lower() in _SKIP_DIRS or _secret_path(candidate):
                         left_out(f"Excluded directory: {relative}")
                     elif depth >= MAX_DEPTH:
                         gap(f"Depth limit: {relative}")

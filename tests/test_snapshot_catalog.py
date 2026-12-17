@@ -157,6 +157,65 @@ def test_depth_limit_and_excluded_directories(tmp_path, monkeypatch):
     gaps_read_in_chinese(result)
 
 
+def test_a_build_output_directory_holding_source_is_a_gap_and_any_other_skipped_one_a_limitation(tmp_path):
+    # A repository can hide code in src/build/ as well as anywhere: skipped by name, it would be reviewed by no one.
+    write(tmp_path, "app.py")
+    write(tmp_path, "src/build/hidden.py", "NEVER_READ")
+    write(tmp_path, "dist/deep/nested/bundle.js", "NEVER_READ")
+    write(tmp_path, ".next/server/page.ts", "NEVER_READ")
+    write(tmp_path, "build/logo.png", b"\x89PNG")          # assets only: nothing the snapshot would read
+    write(tmp_path, "node_modules/lib/index.js", "NEVER_READ")
+    write(tmp_path, ".git/hooks/pre-commit.sh", "NEVER_READ")
+    result = snapshot_source(str(tmp_path))
+    assert [f["path"] for f in result["files"]] == ["app.py"]
+    assert "NEVER_READ" not in str(result["files"])
+    assert sorted(gap for gap in result["gaps"] if gap.startswith("Build-output")) == [
+        "Build-output directory holding source files skipped: .next",
+        "Build-output directory holding source files skipped: dist",
+        "Build-output directory holding source files skipped: src/build"]
+    assert {"Excluded directory: build", "Excluded directory: node_modules", "Excluded directory: .git"} <= set(excluded(result))
+    gaps_read_in_chinese(result)
+
+
+def test_whether_a_skipped_directory_may_hold_source_is_answered_conservatively(tmp_path, monkeypatch):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert snapshot.holds_source(empty) is False
+    write(tmp_path, "assets/a.png", b"\x89PNG")
+    write(tmp_path, "assets/sub/b.woff2", b"wOF2")
+    assert snapshot.holds_source(tmp_path / "assets") is False
+    write(tmp_path, "assets/sub/deeper/Makefile", "all:\n")
+    assert snapshot.holds_source(tmp_path / "assets") is True
+    # A file only secret-designated paths name is left out by design there too.
+    write(tmp_path, "keys/id_rsa", "NEVER_READ")
+    assert snapshot.holds_source(tmp_path / "keys") is False
+    # More entries than the search reads, or a directory it cannot list: no one has shown it holds no source.
+    many = tmp_path / "many"
+    for index in range(4):
+        write(many, f"img{index}.png", b"\x89PNG")
+    monkeypatch.setattr(snapshot, "SOURCE_SEARCH_ENTRIES", 3)
+    assert snapshot.holds_source(many) is True
+    monkeypatch.setattr(snapshot, "SOURCE_SEARCH_ENTRIES", 4)
+    assert snapshot.holds_source(many) is False
+    # The bound is on the whole search, not one directory: three levels of two entries each pass a bound of 4 in total.
+    spread = tmp_path / "spread"
+    write(spread, "a.png", b"\x89PNG")
+    write(spread, "one/b.png", b"\x89PNG")
+    write(spread, "one/two/c.png", b"\x89PNG")
+    write(spread, "one/two/d.png", b"\x89PNG")
+    assert snapshot.holds_source(spread) is True
+    assert snapshot.holds_source(tmp_path / "missing") is True
+    if hasattr(os, "symlink"):
+        linked = tmp_path / "linked"
+        linked.mkdir()
+        try:
+            os.symlink(tmp_path / "assets/sub/deeper/Makefile", linked / "app.py")
+        except OSError:
+            pytest.skip("symlinks are not available here")
+        # A link named as source counts as source; the link itself is not followed.
+        assert snapshot.holds_source(linked) is True
+
+
 def test_text_files_are_chosen_by_suffix_or_build_file_name(tmp_path):
     write(tmp_path, "Dockerfile", "FROM scratch\n")
     write(tmp_path, "MAKEFILE", "all:\n")
