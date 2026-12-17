@@ -508,8 +508,22 @@ def test_bodiless_head_and_204_ignore_declared_content_length_while_304_is_refus
         "peer_ip": "127.0.0.1",
         "content_type": "application/json",
     }
+    # A HEAD's Content-Length is what a GET would carry: past the response limit, negative or malformed, it still
+    # declares no body to read.
+    for length in (b"10485760", b"-1", b"12abc"):
+        large = serve(b"HTTP/1.1 200 OK\r\nContent-Length: " + length + b"\r\nConnection: close\r\n\r\n")
+        res = send_pinned_request("http", "127.0.0.1", large.port, "127.0.0.1", "HEAD", "/", max_response_bytes=1024)
+        assert (res["status_code"], res["body"], res["bytes"]) == (200, "", 0), length
+    # The same declaration on a GET is still refused before anything is read.
+    large_get = serve(b"HTTP/1.1 200 OK\r\nContent-Length: 10485760\r\nConnection: close\r\n\r\n")
+    with pytest.raises(TransportRefused) as exc_info:
+        send_pinned_request("http", "127.0.0.1", large_get.port, "127.0.0.1", "GET", "/", max_response_bytes=1024)
+    assert (exc_info.value.rule, exc_info.value.delivered) == ("declared_too_large", True)
     s204 = serve(b"HTTP/1.1 204 No Content\r\nContent-Length: 42\r\nConnection: close\r\n\r\n")
     res = send_pinned_request("http", "127.0.0.1", s204.port, "127.0.0.1", "GET", "/")
+    assert (res["status_code"], res["body"], res["bytes"]) == (204, "", 0)
+    s204_large = serve(b"HTTP/1.1 204 No Content\r\nContent-Length: 10485760\r\nConnection: close\r\n\r\n")
+    res = send_pinned_request("http", "127.0.0.1", s204_large.port, "127.0.0.1", "GET", "/", max_response_bytes=1024)
     assert (res["status_code"], res["body"], res["bytes"]) == (204, "", 0)
 
     s304 = serve(b"HTTP/1.1 304 Not Modified\r\nContent-Length: 42\r\nConnection: close\r\n\r\n")

@@ -279,6 +279,21 @@ async def test_unsafe_request_answered_by_redirect_stays_outcome_unknown(runtime
     assert seen==[("POST","/orders")]
 
 
+async def test_a_get_the_case_declares_side_effects_of_stays_outcome_unknown_in_a_sequence(runtime,awkward_target):
+    # A sequence step carries no side_effects of its own; the plan's read_only, which counts the case's claim, decides.
+    origin,seen=awkward_target
+    steps=[{"id":"purge","method":"GET","path":"/redirect","expected_status":200}]
+    purge_case=sealed_case(method="GET",path="/redirect",preconditions=[],side_effects=True)
+    result=await runtime.execute_tool({"operation":"request_sequence","cases":[purge_case],"requests":steps,"timeout_seconds":30},manifest=scoped(origin,("GET","/redirect")),cancel_event=asyncio.Event(),request_hook=allow)
+    assert result["status"]=="outcome_unknown",result
+    assert seen==[("GET","/redirect")]
+    # The same GET without the claim is a read: the redirect is a known answer that ends only the sequence.
+    seen.clear()
+    read_case=sealed_case(method="GET",path="/redirect",preconditions=[])
+    result=await runtime.execute_tool({"operation":"request_sequence","cases":[read_case],"requests":steps,"timeout_seconds":30},manifest=scoped(origin,("GET","/redirect")),cancel_event=asyncio.Event(),request_hook=allow)
+    assert result["status"]!="outcome_unknown" and result["cleanup_confirmed"] is True,result
+
+
 async def test_unmet_sequence_prerequisite_ends_the_sequence_with_a_known_answer(runtime,target):
     origin,seen=target
     steps=[{"id":"control","method":"GET","path":"/private","expected_status":200},
@@ -330,6 +345,40 @@ async def test_broker_and_controller_redact_every_configured_credential(runtime,
     row=next(r for r in result["broker_observations"] if r["path"]=="/private")
     brokered=reflected.decode().replace(bob,"[REDACTED_CREDENTIAL]")
     assert row["body_sha256"]==hashlib.sha256(brokered.encode()).hexdigest()
+
+
+async def test_the_supervisor_result_left_on_disk_holds_no_credential(runtime,monkeypatch):
+    # A work tree whose cleanup was never confirmed stays on disk for the operator, and the supervisor's record of the
+    # task with it; that copy is redacted as the run's own is, including a session the supervisor captured.
+    import vibe_audit.worker_runtime as module
+    alice,bob,model="alice-"+"a"*20,"bob-"+"b"*20,"model-"+"m"*20
+    for key,value in [("VIBEAUDIT_TEST_ALICE",alice),("VIBEAUDIT_TEST_BOB",bob),("VIBEAUDIT_TEST_MODEL",model)]:
+        monkeypatch.setenv(key,value)
+    reflected=json.dumps({"alice":alice,"bob":bob,"model":model}).encode()
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self,*args):pass
+        def do_GET(self):
+            body=b"TEST-CANARY" if self.path=="/fixture" else reflected
+            self.send_response(200 if self.path=="/fixture" else 403)
+            self.send_header("Content-Length",str(len(body)));self.end_headers();self.wfile.write(body)
+    server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
+    thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+    kept=[]
+    monkeypatch.setattr(module,"remove_private_tree",lambda path:kept.append(Path(path)) or False)
+    try:
+        scope=manifest(f"http://127.0.0.1:{server.server_port}")
+        monkeypatch.setenv("VIBEAUDIT_TARGET_CREDENTIAL_ORIGINS",",".join(f"{k}={scope['target_url']}" for k in ("VIBEAUDIT_TEST_ALICE","VIBEAUDIT_TEST_BOB")))
+        scope["auth_profiles"]=[{"id":"alice","credential_env":"VIBEAUDIT_TEST_ALICE"},{"id":"bob","credential_env":"VIBEAUDIT_TEST_BOB"}]
+        scope["models"]=[{"id":"reviewer-a","credential_env":"VIBEAUDIT_TEST_MODEL"}]
+        value=case();value.pop("hash");value["identity"]="alice";value["hash"]=canonical_hash(value)
+        result=await runtime.run_case(scope,value,cancel_event=asyncio.Event(),request_hook=allow)
+    finally:
+        server.shutdown();server.server_close();thread.join(timeout=2)
+    assert result["status"]=="pass",result
+    [work_dir]=kept
+    written=(work_dir/"supervisor-result.json").read_text(encoding="utf-8")
+    assert "/private" in written
+    assert not [secret for secret in (alice,bob,model) if secret in written]
 
 
 def recorded(path,status,body,identity=None):

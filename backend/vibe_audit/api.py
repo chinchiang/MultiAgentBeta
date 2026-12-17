@@ -47,6 +47,8 @@ MAX_SESSIONS=8
 # An open progress stream with nothing new still wakes this often: to send a heartbeat, notice its session ended, and
 # read once in case a write told no one.
 HEARTBEAT_SECONDS=15
+# The largest event sequence number a run can hold: events.seq is an INTEGER column, 32 bits on PostgreSQL.
+MAX_EVENT_CURSOR=2**31-1
 # Each wrong startup token in the last window slows the next wrong answer; the right token is never held back,
 # so another local process cannot lock the operator out. Guessing resistance comes from the token's entropy.
 TOKEN_FAILURE_WINDOW,TOKEN_FAILURE_DELAY,TOKEN_FAILURE_DELAY_MAX=60,0.25,5.0
@@ -370,7 +372,9 @@ def _run_routes(api,console):
         # An unknown run is a 404 before the stream starts; the summary is the cheapest read that says so.
         await asyncio.to_thread(console.store.summary,run_id)
         try:
-            cursor=max(0,int(request.headers.get("last-event-id","0")))
+            # An event's seq is an INTEGER column, 32 bits on PostgreSQL; a larger cursor would overflow SQLite's bound
+            # parameter mid-stream, so it reads as having seen every event there can be.
+            cursor=min(max(0,int(request.headers.get("last-event-id","0"))),MAX_EVENT_CURSOR)
         except ValueError:
             cursor=0
         async def stream():

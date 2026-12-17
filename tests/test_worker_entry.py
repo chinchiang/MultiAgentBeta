@@ -417,8 +417,9 @@ def test_a_request_queued_behind_a_slow_one_gives_up_instead_of_going_out_late(l
 
 
 def wire_broker(supervisor, monkeypatch, *, allow=True, method="GET", step=None, outcome=None):
-    """The request reaches the decision with a fixed shape; the controller answers at once; forward does `outcome`."""
-    step = step if step is not None else {}
+    """The request reaches the decision with a fixed shape; the controller answers at once; forward does `outcome`.
+    The step says whether it reads as allowed_request's plan does: a GET is a read unless the step says otherwise."""
+    step = {"read_only": method in {"GET", "HEAD", "OPTIONS"}, **(step or {})}
     monkeypatch.setattr(supervisor, "allowed_request", lambda request: ("case-1", step, method, "/api/x", {}, b"", []))
 
     def emit(frame):

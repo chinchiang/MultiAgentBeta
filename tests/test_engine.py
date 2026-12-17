@@ -2618,6 +2618,24 @@ def test_event_stream_delivers_terminal_commit_after_cursor_before_done(tmp_path
     ]
 
 
+def test_event_stream_cursor_past_any_event_number_ends_cleanly_instead_of_overflowing(tmp_path):
+    # SQLite binds 64-bit integers only: a larger Last-Event-ID used to fail inside the stream, after it had started.
+    with TestClient(create_app(tmp_path,testing=True),raise_server_exceptions=False) as client:
+        authorize(client)
+        engine=client.app.state.engine
+        run=engine.create(RunInput(name="Huge cursor"))
+        run["status"]="completed"
+        run["events"]=[dict(seq=1,at="now",stage=run["stage"],level="info",agent_id=None,message="First")]
+        engine.store.save(run)
+        lines=lambda response: [line for line in response.text.splitlines() if line.startswith(("id:","event:"))]
+        for cursor in ("99999999999999999999",str(2**31)):
+            response=client.get(f"/api/runs/{run['id']}/events",headers={"Last-Event-ID":cursor})
+            assert response.status_code==200 and lines(response)==["event: done"],cursor
+        # A negative cursor still reads from the start.
+        response=client.get(f"/api/runs/{run['id']}/events",headers={"Last-Event-ID":"-5"})
+        assert lines(response)[:2]==["id: 1","event: progress"]
+
+
 def test_event_stream_of_a_run_no_attempt_holds_ends(tmp_path):
     # The store says running, yet nothing in this controller runs it: its last save was lost, and no event will come.
     with TestClient(create_app(tmp_path,testing=True)) as client:
@@ -3005,6 +3023,19 @@ def test_a_fallback_is_configured_explicitly_and_keeps_reviewer_families_apart()
             with pytest.raises(ValueError,match=message): live_with(models)
     with pytest.raises(ValueError,match="names the Agents it stands in for"):
         live_with([{**m,"fallback_for":["reviewer-b"]} if m["id"]=="reviewer-a" else m for m in fallback_models()])
+
+
+async def test_a_runs_model_answers_wait_no_longer_than_its_time_budget_has_left(engine):
+    run=await finished_demo(engine)
+    run["manifest"]["budget"]["max_seconds"]=100
+    run["active_seconds"]=70
+    run.pop("attempt_started_at",None)
+    # Only an armed attempt has a lock; this run's answers are built as that attempt's would be.
+    engine.locks[run["id"]]=asyncio.Lock()
+    assert engine.answers(run).time_left()==pytest.approx(30)
+    # The time already spent counts as policy.elapsed_seconds counts it, so an overspent budget leaves nothing.
+    run["active_seconds"]=130
+    assert engine.answers(run).time_left()==pytest.approx(-30)
 
 
 async def model_with_fallback(engine,failure):

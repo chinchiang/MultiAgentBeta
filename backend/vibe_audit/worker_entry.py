@@ -379,6 +379,10 @@ class Supervisor:
             raise ValueError("Request or identity is not in the sealed case") from None
         if planned["phase"] not in CASE_PHASES and self.spec.get("operation")!="request_sequence":
             raise ValueError("Request or identity is not in the sealed case")
+        # Whether the request reads is the plan's answer, which counts a case's side_effects: a sequence step is
+        # built from the plan and carries no side_effects of its own, so asking the step would call a GET that
+        # changes state a read.
+        step={**step,"read_only":planned["read_only"] is True}
         headers=request.get("headers") or {}
         raw=base64.b64decode(request.get("body_b64",""),validate=True)
         if len(raw)>64*1024 or (method in {"GET","HEAD"} and raw): raise ValueError("Request body exceeds scope")
@@ -492,7 +496,7 @@ class Supervisor:
         # Only a read-only step that reached the target has a known outcome when its answer cannot be
         # relayed; any other failure after reservation may have changed the target.
         from request_rules import SAFE_METHODS
-        unsafe=method not in SAFE_METHODS or step.get("side_effects") is True
+        unsafe=method not in SAFE_METHODS or step.get("read_only") is not True
         try:
             result=self.forward(method,path,headers,body,deadline)
         except Exception as exc:

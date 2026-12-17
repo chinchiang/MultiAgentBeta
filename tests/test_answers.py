@@ -516,6 +516,26 @@ async def test_the_send_timeout_is_the_profiles_within_one_second_and_thirty_min
     assert port.calls[0]["timeout"] == sent
 
 
+@pytest.mark.parametrize("profile_seconds,left,sent", [(900, 45.5, 45.5), (90, 600, 90), (900, 0.2, 1)],
+                         ids=["time-left-is-shorter", "profile-is-shorter", "floor"])
+async def test_a_call_waits_no_longer_than_the_runs_time_budget_has_left(run, store, profile_seconds, left, sent):
+    profile = {**run["manifest"]["models"][0], "timeout_seconds": profile_seconds}
+    port = FakePort([reply()])
+    asked = ModelAnswers(run, store=store, port=port, lock=asyncio.Lock(), check_active=lambda: None, time_left=lambda: left)
+    await asked.ask(profile, "Review", {}, contract=Ok)
+    assert port.calls[0]["timeout"] == sent
+
+
+async def test_a_retry_waits_no_longer_than_the_time_left_when_it_is_sent(run, store):
+    # The time left is read for each call, so a retry after a slow first answer gets less.
+    profile = {**run["manifest"]["models"][0], "timeout_seconds": 900}
+    left = iter([120, 40])
+    port = FakePort([reply("not json"), reply()])
+    asked = ModelAnswers(run, store=store, port=port, lock=asyncio.Lock(), check_active=lambda: None, time_left=lambda: next(left))
+    await asked.ask(profile, "Review", {}, contract=Ok)
+    assert [call["timeout"] for call in port.calls] == [120, 40]
+
+
 async def test_a_payload_that_is_not_strict_json_is_refused_unsent(run, store):
     port = FakePort([reply()])
     with pytest.raises(ValueError):
