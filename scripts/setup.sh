@@ -7,6 +7,9 @@ cd "$project_root"
 base_python="${VIBEAUDIT_PYTHON:-python3}"
 "$base_python" -c 'import sys; assert sys.version_info >= (3, 12), "Python 3.12 or newer is required"'
 "$base_python" -m venv .venv
-.venv/bin/python -m pip install --require-hashes -r requirements.lock.txt
+# A Windows Python lays .venv out as Scripts/python.exe, not bin/python.
+venv_python=.venv/bin/python
+[ -x .venv/Scripts/python.exe ] && venv_python=.venv/Scripts/python.exe
+"$venv_python" -m pip install --require-hashes -r requirements.lock.txt
 (cd frontend && npm ci && npm run build)
 printf '%s\n' 'Setup complete. Run scripts/start-local.sh and open the printed http://127.0.0.1:8000/#token=... URL'

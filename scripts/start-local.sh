@@ -2,7 +2,10 @@
 set -eu
 project_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$project_root"
-python_executable="${VIBEAUDIT_PYTHON:-$project_root/.venv/bin/python}"
+# A Windows Python lays .venv out as Scripts/python.exe, not bin/python.
+venv_python="$project_root/.venv/bin/python"
+[ -x "$project_root/.venv/Scripts/python.exe" ] && venv_python="$project_root/.venv/Scripts/python.exe"
+python_executable="${VIBEAUDIT_PYTHON:-$venv_python}"
 if [ ! -x "$python_executable" ]; then
   printf '%s\n' 'Create .venv or set VIBEAUDIT_PYTHON to the prepared environment.' >&2
   exit 1
