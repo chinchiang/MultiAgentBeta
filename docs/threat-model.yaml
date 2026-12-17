@@ -520,7 +520,8 @@ threats:
     target: c-provisioning
     description: 掃描器與工具映像、Python／npm 相依在 provisioning 時被竄改。
     mitigation: >-
-      根目錄 requirements.lock.txt 以 --require-hashes 安裝；runtime 只接受 sha256 image ID；工具映像 FROM 釘 digest；
+      根目錄 requirements.lock.txt 以 --require-hashes 安裝，只含產品執行期的閉包（測試與 lint 工具在 requirements.dev.lock.txt，不裝到操作者的環境；tests/test_supply_chain.py）；
+      每次 push 與 pull request 以 OSV 檢查全部鎖定檔（含 frontend 與 deploy/worker/locks；ci.yml advisories、scripts/dependency-drift.py --advisories）；runtime 只接受 sha256 image ID；工具映像 FROM 釘 digest；
       工具映像 npm ci --ignore-scripts；OSV 離線 archive 有雜湊；掃描時不拉映像、不安裝套件。2026-11-27 起工具映像的
       Python 閉包（deploy/worker/locks/python-requirements.txt）也以 --require-hashes 安裝、只收 wheel；唯一只發佈 sdist 的
       ecoji 關閉建置隔離，由先依雜湊裝好的 setuptools（python-build-requirements.txt）建置，見 Dockerfile.tools.locked；

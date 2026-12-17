@@ -11,11 +11,12 @@ Vibe Audit 0.2.1：以證據把關的多模型資安測試工作台。Python 後
 一律在 repo 根目錄執行；catalogs、fixtures 與建置好的介面不在 Python 套件內。
 
 ```sh
-python -m pip install --require-hashes -r requirements.lock.txt   # 固定版本並檢查雜湊
+python -m pip install --require-hashes -r requirements.lock.txt -r requirements.dev.lock.txt   # 固定版本並檢查雜湊；第二份是測試與 lint 工具
 PYTHONPATH=backend python -m pytest tests -q -rs                  # -rs：逐項看 skip 原因
 python scripts/package-release.py --manifest-only                 # 任何被追蹤的檔案變更後執行
 python scripts/package-release.py --check                         # CI 會跑
 python scripts/redact-receipts.py --check                         # docs/ 裡的收據不得含主機或帳號名稱
+python scripts/dependency-drift.py --advisories                   # 全部鎖定檔對 OSV 查安全公告（需要網路；CI 每個 PR 都跑）
 python scripts/reanchor-doc-refs.py                               # 改動程式後，把 docs/ 裡被移走的行號參照對回去（CI 對 pull request 跑 --check）
 python -m ruff check backend tests scripts                        # lint（規則在 pyproject.toml）
 sh scripts/contract-smoke.sh                                      # 對真實 loopback 後端跑控制台的 SSR／API 契約 smoke（CI 會跑）
@@ -31,7 +32,7 @@ python -m pip install --require-hashes -r requirements.mutation.lock.txt && pyth
 
 - `source-manifest.sha256` 記錄每個被追蹤檔案的雜湊，一律用 `package-release.py --manifest-only` 重產。自動產生的 PR（例如 dependabot 開的）不會重產它，所以必定在 CI 的 `frontend` job 失敗：rebase 到 `origin/main` 後重產再提交。每個 PR 都會改到 manifest 的同一段，每合併一個，其他開著的 PR 就要再 rebase、重產一次。
 - `.gitattributes` 設定 `* -text`：每個檔案保留原本的換行。有的檔案是 CRLF（例如 `scripts/package-release.py`、`backend/vibe_audit/service.py`），有的是 LF（例如本檔、`backend/vibe_audit/worker_runtime.py`），shell script 一律 LF。改之前用 Python 數 `\r\n` 判斷換行（Git Bash 的 `grep -c $'\r$'` 數不準），改完用 `git diff --stat` 確認只動到該動的行。
-- 相依鎖定檔：`requirements.lock.txt` 與 `requirements.mutation.lock.txt` 用 `scripts/hash-lock.py --write` 重產（第二份加 `--lock requirements.mutation.lock.txt`），不加 `--write` 是和 PyPI 比對。`requirements.audit.lock.txt` 是 pip-audit 與它的相依，裝進獨立 venv；CI 用它掃 `requirements.lock.txt`，有任何公告就失敗。修法是升級套件；暫時無法修的，才在 `.github/workflows/ci.yml` 以編號忽略並寫明原因。
+- 相依鎖定檔：`requirements.lock.txt` 是產品執行期需要的全部，剛好是 `pyproject.toml` `dependencies` 的閉包；`requirements.dev.lock.txt` 只放測試與 lint 工具（`test` extra）多出來的套件，跑測試時和前者一起裝；`tests/test_supply_chain.py` 檢查兩份的分界。三份 Python 鎖定檔（含 `requirements.mutation.lock.txt`）都用 `scripts/hash-lock.py --write` 重產（後兩份加 `--lock <檔名>`），不加 `--write` 是和 PyPI 比對；新增或升級套件後要確認它落在對的那一份。`requirements.audit.lock.txt` 是 pip-audit 與它的相依，裝進獨立 venv；CI 用它掃前兩份，有任何公告就失敗。`ci.yml` 的 advisories job 另以 `scripts/dependency-drift.py --advisories` 對全部鎖定檔（含 `frontend/package-lock.json` 與 `deploy/worker/locks`）查 OSV。修法是升級套件；暫時無法修的，pip-audit 的在 `.github/workflows/ci.yml` 以編號忽略、OSV 的在 `scripts/dependency-drift.py` 的 `ACCEPTED` 以編號與套件名稱登記，都要寫明原因。
 
 ### 文件
 

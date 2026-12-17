@@ -13,5 +13,9 @@
   "dependencies": {
     "playwright": "1.63.0",
     "promptfoo": "0.126.0"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.1",
+    "ws": "8.23.0"
   }
 }

@@ -12,15 +12,15 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 
 # Python: pinned, hash-checked dependencies in the gitignored .venv (scripts/start-local.sh uses the same path),
-# reinstalled only when requirements.lock.txt changes.
+# reinstalled only when requirements.lock.txt or requirements.dev.lock.txt changes. Both: this environment runs the tests.
 if [ ! -x .venv/bin/python ]; then
   base_python="${VIBEAUDIT_PYTHON:-$(command -v python3.12 || command -v python3)}"
   "$base_python" -m venv .venv
 fi
 lock_stamp=.venv/.requirements.lock.sha256
-lock_hash=$(sha256sum requirements.lock.txt | cut -d' ' -f1)
+lock_hash=$(cat requirements.lock.txt requirements.dev.lock.txt | sha256sum | cut -d' ' -f1)
 if [ "$(cat "$lock_stamp" 2>/dev/null || true)" != "$lock_hash" ]; then
-  .venv/bin/python -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock.txt
+  .venv/bin/python -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock.txt -r requirements.dev.lock.txt
   printf '%s' "$lock_hash" > "$lock_stamp"
 fi
 [ "${1:-}" = "venv" ] && exit 0

@@ -21,7 +21,7 @@ cd ..
 
 同樣的步驟也可以用 `sh scripts/setup.sh` 一次完成（`VIBEAUDIT_PYTHON` 可指定建立 venv 用的直譯器，需 3.12 以上）。已交付 frontend/dist 可直接提供本地 UI。Linux 啟動器也允許用 VIBEAUDIT_PYTHON 指定既有受測 venv。
 
-requirements.lock.txt 為每個鎖定版本列出 PyPI 上所有發布檔的 sha256，pip 以 hash 檢查模式安裝：下載的檔案不符，或有相依套件沒有鎖定，安裝都會中止，不會自動改抓其他版本。調整版本後執行 `python scripts/hash-lock.py --write` 重新產生 hash。
+requirements.lock.txt 為每個鎖定版本列出 PyPI 上所有發布檔的 sha256，pip 以 hash 檢查模式安裝：下載的檔案不符，或有相依套件沒有鎖定，安裝都會中止，不會自動改抓其他版本。調整版本後執行 `python scripts/hash-lock.py --write` 重新產生 hash。這份只含產品執行期需要的套件；要跑測試的開發者另外裝 `requirements.dev.lock.txt`（pytest、mypy、ruff 等，同樣以 hash 檢查），兩份放在同一個 `pip install` 裡。
 
 ## 2. 資料庫與工作目錄
 
@@ -121,7 +121,7 @@ cd ..
 
 `sh scripts/setup.sh` runs the same steps in one go (`VIBEAUDIT_PYTHON` names the interpreter the venv is created with; 3.12 or newer). The shipped frontend/dist directly serves the local UI. The Linux launcher also allows VIBEAUDIT_PYTHON to point at an existing venv under test.
 
-requirements.lock.txt lists, for each locked version, the sha256 of every release file on PyPI, and pip installs in hash-checking mode: if a downloaded file does not match, or any dependency is not locked, the install aborts — it never silently switches to another version. After adjusting versions, run `python scripts/hash-lock.py --write` to regenerate the hashes.
+requirements.lock.txt lists, for each locked version, the sha256 of every release file on PyPI, and pip installs in hash-checking mode: if a downloaded file does not match, or any dependency is not locked, the install aborts — it never silently switches to another version. After adjusting versions, run `python scripts/hash-lock.py --write` to regenerate the hashes. This lock holds only what the product runs; a developer who runs the tests also installs `requirements.dev.lock.txt` (pytest, mypy, ruff and the like, hash-checked the same way), with both in one `pip install`.
 
 ## 2. Database and working directories
 

@@ -19,12 +19,15 @@ def test_every_direct_pin_equals_the_lock_file():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     def normal(name):
         return re.sub(r"[-_.]+", "-", name).lower()
-    lock = {normal(name): version for name, version in
-            re.findall(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^ ;\\\r\n]+)", (ROOT / "requirements.lock.txt").read_text(encoding="ascii"), re.M)}
-    specs = project["dependencies"] + project["optional-dependencies"]["test"]
-    pins = [re.fullmatch(r"([A-Za-z0-9._-]+)(?:\[[^\]]*\])?==(\S+)", spec) for spec in specs]
-    assert all(pins), [spec for spec, pin in zip(specs, pins) if not pin]
-    assert {normal(pin[1]): pin[2] for pin in pins if lock.get(normal(pin[1])) != pin[2]} == {}
+    def locked(name):
+        return {normal(name): version for name, version in
+                re.findall(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^ ;\\\r\n]+)", (ROOT / name).read_text(encoding="ascii"), re.M)}
+    # The product's pins are in the lock it installs; the test and lint tools' in the one installed next to it.
+    for specs, lock in ((project["dependencies"], locked("requirements.lock.txt")),
+                        (project["optional-dependencies"]["test"], locked("requirements.dev.lock.txt"))):
+        pins = [re.fullmatch(r"([A-Za-z0-9._-]+)(?:\[[^\]]*\])?==(\S+)", spec) for spec in specs]
+        assert all(pins), [spec for spec, pin in zip(specs, pins) if not pin]
+        assert {normal(pin[1]): pin[2] for pin in pins if lock.get(normal(pin[1])) != pin[2]} == {}
 
 
 def test_every_direct_third_party_import_is_a_declared_dependency():

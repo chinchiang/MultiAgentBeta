@@ -10,6 +10,8 @@
 - CI 加上 pip-audit、涵蓋率報告與前端 Prettier 格式檢查；ruff 加入 S、UP、SIM 規則。
 
 ### 變更
+- `requirements.lock.txt` 拆成兩份：它只留產品執行期需要的套件（`pyproject.toml` `dependencies` 的閉包，87 個），pytest、mypy、ruff、hypothesis、coverage 等 15 個測試與 lint 工具移到新的 `requirements.dev.lock.txt`。`setup.sh`／`setup.ps1` 只裝前者，所以操作者的環境不再裝開發工具；跑測試的 CI job、`dev-env.sh` 與 SessionStart hook 兩份一起裝。`tests/test_supply_chain.py` 檢查兩份的分界與各 workflow 裝的是哪一份。
+- CI 新增 advisories job：每次 push 與 pull request 都以 `scripts/dependency-drift.py --advisories` 對全部鎖定檔查 OSV，包含 `frontend/package-lock.json` 與工具映像的 `deploy/worker/locks`；原本這兩處只有每週的 dependency-drift 報告會查。`--advisories` 只查 OSV、不查最新版本；連線失敗或 5xx 時最多重試 3 次。pip-audit 也一併掃 `requirements.dev.lock.txt`。
 - pull request 的突變測試閘門（`mutation-pr.yml`）預設開啟，repository variable `VIBEAUDIT_MUTATION=false` 才關閉；每週完整執行維持選用。
 - 相依更新改由每週的 dependency-drift 報告與 `scripts/hash-lock.py` 處理，移除 Dependabot 版本更新設定（它的 pull request 無法重產 `source-manifest.sha256` 與雜湊鎖定檔）。
 - 進度串流（`GET /api/runs/{id}/events`）不再每 0.5 秒為每個開著的串流查資料庫：store 在交易 commit 後、engine 在嘗試結束後喚醒它（`progress.ProgressFeed`），串流讀出游標後的事件，再送出結束通知。兩次讀取至少相隔 0.5 秒，閒置時以 15 秒心跳補讀。SSE 協定不變。
@@ -36,6 +38,7 @@
 
 ### 安全性
 - 清理未確認而留在主機上的 worker 工作目錄裡，supervisor 寫的 `supervisor-result.json` 可能含有目標回顯的模型金鑰：supervisor 會遮蔽目標憑證與擷取的 session，但從不持有模型金鑰。現在 supervisor 結束後，控制器依 run 的全部憑證重新遮蔽這份紀錄。控制器在 supervisor 寫完之前就失聯時，這份紀錄仍可能含有模型金鑰。
+- 升級有安全公告的 npm 依賴：控制台建置用的 `semver` 6.3.1 → 6.3.2（GHSA-rfgr-cjwv-66j6）；工具映像的 `minimatch` 11.0.9 → 11.0.13（GHSA-3924-r96c-gp9w）、`cross-spawn` 7.0.6 → 7.1.1（GHSA-ghv9-86vm-4v8m、GHSA-m6qr-m48x-3xhh、GHSA-w3gc-668g-rf8f）與 `ws` 8.21.3 → 8.23.0（GHSA-37g9-w4hg-h9qr）。`@opencode-ai/sdk` 把 cross-spawn 鎖在 7.0.6、`engine.io-client` 要求 ws `~8.21.0`，所以這兩個在 `deploy/worker/locks/package.json` 以 `overrides` 指定修正版。工具映像要依 `Dockerfile.tools.locked` 重建，並重新記錄映像 ID。
 - 原始碼快照的遮蔽補上三種形式：三引號的多行祕密值、`credentials` 欄位的 `user:password`，以及 `curl -u`／`--user` 的密碼。
 - 原始碼快照的遮蔽再補三種漏洞，原本這些值會原文送給模型：YAML 多行區塊值（`password: |`、`>-`，只遮掉了 `|` 記號）、值內含跳脫引號的祕密（`"ab\"cd"` 遮到 `\"` 就停），以及 Kubernetes `kind: Secret` 的 `data:`／`stringData:`（鍵名不含祕密字樣，例如 `tls.key`、`.dockerconfigjson`，整段沒遮）。Secret 只遮值，鍵名與 metadata 保留；ConfigMap 不受影響。
 - 修補併發與安全缺陷並做安全硬化（run 版本檢查、單一控制者鎖等）。
@@ -68,6 +71,8 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - CI gained pip-audit, a coverage report and a Prettier format check for the console; ruff gained the S, UP and SIM rules.
 
 ### Changed
+- `requirements.lock.txt` is split in two: it keeps only what the product runs (the closure of `pyproject.toml`'s `dependencies`, 87 pins), and the 15 test and lint tools (pytest, mypy, ruff, hypothesis, coverage and the like) move to the new `requirements.dev.lock.txt`. `setup.sh`/`setup.ps1` install the first only, so an operator's environment no longer gets the development tools; the CI jobs that run tests, `dev-env.sh` and the SessionStart hook install both. `tests/test_supply_chain.py` keeps the two apart and checks which one each workflow installs.
+- A new advisories job in CI checks every lock file against OSV on every push and pull request with `scripts/dependency-drift.py --advisories`, `frontend/package-lock.json` and the tool image's `deploy/worker/locks` included; those two were checked only by the weekly dependency-drift report. `--advisories` asks OSV only, without the latest releases, and asks again up to 3 times after a dropped connection or a 5xx. pip-audit now scans `requirements.dev.lock.txt` too.
 - The pull-request mutation gate (`mutation-pr.yml`) is on by default and turns off only with the repository variable `VIBEAUDIT_MUTATION=false`; the weekly full run stays opt-in.
 - Dependency updates go through the weekly dependency-drift report and `scripts/hash-lock.py`; the Dependabot version-update configuration is removed (its pull requests cannot regenerate `source-manifest.sha256` or the hash-checked lock files).
 - The progress stream (`GET /api/runs/{id}/events`) no longer queries the database every 0.5 seconds for each open stream: the store wakes it once a transaction commits and the engine once an attempt ends (`progress.ProgressFeed`), and the stream delivers events after the cursor before signalling completion. Reads are at least 0.5 seconds apart, with a 15-second idle heartbeat for catch-up. The SSE protocol is unchanged.
@@ -94,6 +99,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 
 ### Security
 - A worker work tree left on the host while its cleanup is unconfirmed holds the supervisor's `supervisor-result.json`, which could carry a model key a target echoed: the supervisor redacts target credentials and captured sessions but never holds the model keys. Once the supervisor has exited, the controller now redacts that record with every credential of the run. If the controller is lost before the supervisor finishes writing, the record can still hold a model key.
+- npm dependencies with advisories are upgraded: the console build's `semver` 6.3.1 → 6.3.2 (GHSA-rfgr-cjwv-66j6); in the tool image `minimatch` 11.0.9 → 11.0.13 (GHSA-3924-r96c-gp9w), `cross-spawn` 7.0.6 → 7.1.1 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f) and `ws` 8.21.3 → 8.23.0 (GHSA-37g9-w4hg-h9qr). `@opencode-ai/sdk` pins cross-spawn at 7.0.6 and `engine.io-client` asks for ws `~8.21.0`, so `deploy/worker/locks/package.json` names the fixed releases of those two in `overrides`. The tool image has to be rebuilt from `Dockerfile.tools.locked` and its image ID recorded again.
 - Source snapshot redaction covers three more forms: multi-line triple-quoted secret values, `user:password` under a `credentials` field, and the password of `curl -u` / `--user`.
 - Source snapshot redaction closes three more gaps through which values reached the model verbatim: YAML block scalars (`password: |`, `>-`, where only the `|` was replaced), secret values holding an escaped quote (`"ab\"cd"` was cut at the `\"`), and a Kubernetes `kind: Secret`'s `data:` / `stringData:` (keys with no secret word, such as `tls.key` or `.dockerconfigjson`, were not touched at all). A Secret loses only its values; its keys and metadata stay, and a ConfigMap is not affected.
 - Concurrency and security defects fixed, with hardening (run version checks, the single-controller lock and others).

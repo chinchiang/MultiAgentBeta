@@ -5,7 +5,7 @@ set -euo pipefail
 root="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
 cd "$root"
 
-# Python: the hash-checked .venv, reinstalled only when requirements.lock.txt changes (the rest of the machine's
+# Python: the hash-checked .venv, reinstalled only when requirements.lock.txt or requirements.dev.lock.txt changes (the rest of the machine's
 # environment, PostgreSQL and the scanner runtime, is scripts/dev-env.sh run in full).
 sh scripts/dev-env.sh venv
 
