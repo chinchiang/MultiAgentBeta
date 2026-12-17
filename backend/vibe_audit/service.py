@@ -879,6 +879,15 @@ class Engine:
                 # Not imported, such a finding decides nothing: a limitation, unlike a gap the scanner reports itself.
                 result.setdefault("limitations",[]).append(f"{len(result['findings'])-len(kept)} finding(s) named a file or line outside the staged snapshot and were not imported")
                 result["findings"]=kept
+            # Each finding's rule must apply to its file, and a file imports only so many: what the container chose
+            # among the places that do exist could otherwise still spell out a staged secret file.
+            from .sandbox import admit_findings
+            from .staging import staged_text
+            admitted,left,cut=await asyncio.to_thread(admit_findings,tool,result.get("findings",[]),text_of=lambda path:staged_text(run["staging"],path),
+                                                        offline_db_dir=getattr(runtime,"offline_db_dir",None))
+            result["findings"]=admitted
+            result.setdefault("limitations",[]).extend(left)
+            result.setdefault("gaps",[]).extend(cut)
             artifact=await asyncio.to_thread(self.store.put_evidence,run["id"],tool,{**result,"tool_manifest":run["tool_manifest"]})
             run["artifacts"].append(artifact)
             run.setdefault("tool_results",[]).append({**result,"evidence_id":artifact["id"]})

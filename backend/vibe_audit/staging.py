@@ -163,8 +163,8 @@ def discard_staging(record: dict, private_root: str | Path) -> bool:
     return remove_private_tree(root)
 
 
-def staged_line_count(record: dict, path: str) -> int | None:
-    """Line count of one file of a verified staging copy; None when the record does not list it or it changed."""
+def _staged_bytes(record: dict, path: str) -> bytes | None:
+    """One file of a verified staging copy as it was staged; None when the record does not list it or it changed."""
     entry = next((item for item in record["files"] if item["path"] == path), None)
     if entry is None:
         return None
@@ -175,8 +175,22 @@ def staged_line_count(record: dict, path: str) -> int | None:
         return None
     if hashlib.sha256(content).hexdigest() != entry["sha256"]:
         return None
+    return content
+
+
+def staged_line_count(record: dict, path: str) -> int | None:
+    """Line count of one file of a verified staging copy; None when the record does not list it or it changed."""
+    content = _staged_bytes(record, path)
+    if content is None:
+        return None
     # A last line without a newline is still a line; one past a trailing newline is allowed too, as editors number it.
     return content.count(b"\n") + 1
+
+
+def staged_text(record: dict, path: str) -> str | None:
+    """One staged file's text, undecodable bytes replaced; None when the record does not list it or it changed."""
+    content = _staged_bytes(record, path)
+    return None if content is None else content.decode("utf-8", "replace")
 
 
 def verify_staging(record: dict) -> bool:

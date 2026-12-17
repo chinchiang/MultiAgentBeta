@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from vibe_audit import sandbox
+from vibe_audit.messages import zh
 
 
 def test_safe_path_rejects_roots_links_and_missing_paths(tmp_path):
@@ -240,3 +241,53 @@ def test_osv_without_any_package_source_is_a_gap_not_a_scanner_failure():
     assert findings == [] and gaps and "not checked" in gaps[0]
     with pytest.raises(ValueError):
         sandbox._parse("gitleaks", b"", 128)
+
+
+def _found(scanner, rule, path, line=1):
+    return {"scanner_id": scanner, "rule_id": rule, "file": path, "line": line, "title": "t", "state": "corroborated_static"}
+
+
+def test_a_semgrep_finding_is_imported_only_for_a_file_its_rule_reads():
+    texts = {"app.py": "eval(x)\n", "tool": "#!/usr/bin/env python3\neval(x)\n", "notes": "eval(x)\n", "web.tsx": "a.innerHTML = b\n"}
+    findings = [_found("semgrep", "vibe-python-dynamic-eval", path) for path in ("app.py", "tool", "notes", ".env", "web.js")]
+    findings.append(_found("semgrep", "vibe-web-raw-html", "web.tsx"))
+    kept, left, cut = sandbox.admit_findings("semgrep", findings, text_of=texts.get)
+    # A Python rule reads .py files and scripts whose #! names python; a JS/TS rule reads .tsx; nothing reads .env.
+    assert [f["file"] for f in kept] == ["app.py", "tool", "web.tsx"]
+    assert left == ["3 finding(s) named a file their rule does not apply to and were not imported"] and cut == []
+
+
+def test_an_osv_finding_is_imported_only_for_a_lockfile_naming_a_package_its_record_affects(tmp_path):
+    import zipfile
+    for ecosystem, records in {"PyPI": {"PYSEC-1": "requests", "PYSEC-2": "django"}, "npm": {"GHSA-npm1": "@scope/left-pad"}}.items():
+        archive = tmp_path / "osv-scanner" / ecosystem / "all.zip"
+        archive.parent.mkdir(parents=True)
+        with zipfile.ZipFile(archive, "w") as bundle:
+            for identifier, package in records.items():
+                bundle.writestr(identifier + ".json", json.dumps({"id": identifier, "affected": [{"package": {"name": package}}]}))
+    texts = {"requirements.txt": "requests==2.0.0\nrequests-toolbelt==1.0\n", "api/requirements-dev.txt": "Django>=3\n",
+             "package-lock.json": '{"packages": {"node_modules/@scope/left-pad": {}}}', "app.py": "import requests\n"}
+    findings = [_found("osv", "PYSEC-1", "requirements.txt", None), _found("osv", "PYSEC-2", "api/requirements-dev.txt", None),
+                _found("osv", "GHSA-npm1", "package-lock.json", None),
+                # Not a lockfile, a lockfile without the package, and an ID the database has no record of.
+                _found("osv", "PYSEC-1", "app.py", None), _found("osv", "PYSEC-2", "requirements.txt", None),
+                _found("osv", "PYSEC-404", "requirements.txt", None)]
+    kept, left, cut = sandbox.admit_findings("osv", findings, text_of=texts.get, offline_db_dir=str(tmp_path))
+    assert [(f["rule_id"], f["file"]) for f in kept] == [("PYSEC-1", "requirements.txt"), ("PYSEC-2", "api/requirements-dev.txt"),
+                                                        ("GHSA-npm1", "package-lock.json")]
+    assert left == ["3 finding(s) named a file their rule does not apply to and were not imported"] and cut == []
+    # A name is matched whole, as PEP 503 normalizes it: requests-toolbelt does not name requests.
+    assert sandbox.package_named("requests-toolbelt==1.0\n", {"requests"}) is False
+    assert sandbox.package_named("Flask_Login==0.6\n", {"flask-login"}) is True
+
+
+def test_a_file_imports_only_so_many_findings_and_the_cut_is_a_gap():
+    findings = [_found("gitleaks", "generic-api-key", ".env", line) for line in range(1, 13)]
+    findings += [_found("gitleaks", "generic-api-key", "config/settings.py", 1), _found("gitleaks", sandbox.UNRECOGNIZED, "app.py", 2)]
+    kept, left, cut = sandbox.admit_findings("gitleaks", findings, text_of=lambda path: "")
+    # A secret can sit in any file, so gitleaks is bound by the per-file limit alone; the first ten of a file are kept.
+    assert [(f["file"], f["line"]) for f in kept] == [(".env", line) for line in range(1, 11)] + [("config/settings.py", 1)]
+    assert cut == [f"2 finding(s) past the per-file import limit of {sandbox.FINDINGS_PER_FILE} were not imported: .env"]
+    # A finding from a rule the harness does not list carries only its file and line: it is not imported at all.
+    assert left == ["1 finding(s) from a rule outside the harness's own rule set were not imported"]
+    assert all(zh("gitleaks: " + message) for message in left + cut)
