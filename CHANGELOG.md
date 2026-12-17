@@ -18,6 +18,7 @@
 - 未使用的相依 `langgraph-checkpoint-postgres` 與 `psycopg` 的 pool 附加套件。
 
 ### 修正
+- 審查員的備援原本只比對操作者填的家族標籤：與另一位審查員同一個模型（provider、model_id、endpoint 相同）、只換了家族名稱的備援會通過驗證，那位審查員拒答時兩份審查出自同一個模型，家族多樣性閘門仍放行。一個備援也能同時代替多位審查員，這種設定一定過不了閘門，卻要等三份審查都付費後才失敗。現在建立 run 時就拒絕：審查員的備援不得與其他審查員、或其他審查員的備援使用相同的模型設定或家族，一個備援只能代替一位審查員。
 - worker 進入點在例外分支確實撤銷租約。
 - PostgreSQL：交易進行中資料庫連線被切斷後，下一個交易誤把斷線的連線當成外層交易，沒有送 `BEGIN`，每條語句各自提交。收尾時 `finish_job` 的存檔一失敗，job 已記為 finished、run 卻沒有它的執行紀錄，續跑會再送一次該請求。現在以 store 自己的交易旗標判斷巢狀。
 - 白箱掃描器的 worker 清理未確認時（例如掃描中取消、supervisor 沒能確認容器已移除），run 原本以可續跑的 `cancelled` 收尾，後續掃描器也照跑。現在比照黑箱：設定 `workers_pending_cleanup`、停止後續掃描器，run 停在 `cancelling` 等操作者 reconcile，不能續跑。
@@ -68,6 +69,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - The unused dependencies `langgraph-checkpoint-postgres` and the `psycopg` pool extra.
 
 ### Fixed
+- A reviewer's fallback was compared only by the family label the operator writes: a fallback running another reviewer's model (same provider, model_id and endpoint) under a new family name passed validation, so when that reviewer refused, two reviews came from one model and the family diversity gate still let them through. One fallback could also stand in for several reviewers, a setup that can never pass the gate yet failed only after all three reviews had been paid for. Both are now refused when the run is created: a reviewer's fallback may not share a model configuration or family with another reviewer or another reviewer's fallback, and a fallback stands in for at most one reviewer.
 - The worker entry point revokes its lease on the exception path.
 - PostgreSQL: after a dropped connection ended a transaction, the next transaction took the dead connection for an outer one, sent no `BEGIN` and committed each statement on its own. When the save in a closeout's `finish_job` then failed, the job stayed finished while the run had no execution for it, and resume would send that request again. Nesting is now decided by the store's own transaction flag.
 - When a white-box scanner's worker cleanup was unconfirmed (a cancel mid-scan, say, or a supervisor that could not confirm the container was removed), the run closed as a resumable `cancelled` and the remaining scanners still ran. Now, as in black-box, `workers_pending_cleanup` is set, the remaining scanners are stopped and the run stays `cancelling` until the operator reconciles it; it cannot be resumed.

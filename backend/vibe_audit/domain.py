@@ -241,14 +241,32 @@ class RunInput(StrictModel):
             raise ValueError("A fallback stands in only for configured Agents that are not fallbacks themselves")
         if len(covered) != len(set(covered)):
             raise ValueError("Each Agent can have only one fallback")
+        reviewer_fallbacks = []
         for fallback in (p for p in self.models if p.role == "fallback"):
+            configuration = (fallback.provider, fallback.model_id, fallback.endpoint)
+            # Two reviewers that refuse would both be answered by this one model, so the three reviews would not be
+            # three models' work, and the family gate would fail only after every review had been paid for.
+            if sum(primaries[agent_id].role == "reviewer" for agent_id in fallback.fallback_for) > 1:
+                raise ValueError("A fallback can stand in for only one reviewer")
             for agent_id in fallback.fallback_for:
                 primary = primaries[agent_id]
-                if (fallback.provider, fallback.model_id, fallback.endpoint) == (primary.provider, primary.model_id, primary.endpoint):
+                if configuration == (primary.provider, primary.model_id, primary.endpoint):
                     raise ValueError("A fallback must be a different model configuration from the Agent it stands in for")
+                if primary.role != "reviewer":
+                    continue
+                others = [p for p in primaries.values() if p.role == "reviewer" and p.id != agent_id]
                 # The whitebox gate needs three families; a fallback that repeats another reviewer's could never pass it.
-                if primary.role == "reviewer" and fallback.family.casefold() in {p.family.casefold() for p in primaries.values() if p.role == "reviewer" and p.id != agent_id}:
+                if fallback.family.casefold() in {p.family.casefold() for p in others}:
                     raise ValueError("A reviewer's fallback must be a model family none of the other reviewers use")
+                # The family is the operator's label, so the same model under another name would pass the gate while
+                # two of the reviews came from it.
+                if configuration in {(p.provider, p.model_id, p.endpoint) for p in others}:
+                    raise ValueError("A reviewer's fallback must be a model configuration none of the other reviewers use")
+                reviewer_fallbacks.append(fallback)
+        # Two reviewers' fallbacks can both answer in one run, so they are held apart from each other the same way.
+        if (len({(p.provider, p.model_id, p.endpoint) for p in reviewer_fallbacks}) != len(reviewer_fallbacks)
+                or len({p.family.casefold() for p in reviewer_fallbacks}) != len(reviewer_fallbacks)):
+            raise ValueError("Reviewers' fallbacks must be distinct model configurations and families")
         if self.mode == "live":
             if "budget" not in self.model_fields_set:
                 raise ValueError("Live runs require an explicit request, time and model-usage budget")
