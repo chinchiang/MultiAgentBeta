@@ -33,6 +33,9 @@
 - 修補併發與安全缺陷並做安全硬化（run 版本檢查、單一控制者鎖等）。
 - Markdown 報告濾掉控制字元、bidi 與零寬字元，和 SARIF 一致。原本只換掉換行，模型寫的發現標題若夾帶 RLO 之類的 bidi 控制字元，報告檢視器會把文字倒序顯示（Trojan Source 式偽裝）。
 - 目標位址的黑名單補上 Azure WireServer `168.63.129.16` 與 Oracle 舊版 metadata `192.0.0.192`，並解碼 IPv4 相容格式（`::a.b.c.d`）與 Teredo 的 client 位址；RFC 8215 本地使用的 NAT64 `64:ff9b:1::/48` 依 `/48`、`/56`、`/64` 各解一次，任一種解出拒絕的位址就拒絕。原本這些寫法都能把請求送到 metadata 服務。
+- 目標位址的黑名單補上 GCP 的 IPv6 metadata `fd20:ce::254`，操作者案例也不能再帶 `Metadata-Flavor` header。這個位址落在 ULA（`fd00::/8`）內，原本會被當成一般的私有 staging 位址放行；在 GCP 上，不帶測試身分的案例可以把 service account token 抓回證據。
+- 原始碼快照的遮蔽再補三種常見寫法，原本這些值會原文送給模型：JS/TS 反引號字串（`` password = `…` ``）、以字串傳入機密名稱後緊接的參數值（`os.environ.setdefault("DB_PASSWORD", "…")`、`headers.set("X-Api-Key", "…")`），以及機密名稱後的字面備援值（`process.env.DB_PASSWORD || "…"`、`??`、`or`）。PHP 的 `define('…', '…')` 改由同一條規則處理，值內含跳脫引號時也整段遮掉。
+- 白箱掃描器的 staging 副本目錄改為不論 umask 都是 0755。原本 `mkdir` 的 mode 會被 umask 遮掉，控制器以 `UMask=0077` 之類的設定執行時，容器內的掃描器使用者進不了任何目錄，掃描可能看起來是乾淨的。存放副本的上層目錄仍是 0700。
 
 ## [0.2.1] - 2026-11-29
 
@@ -80,6 +83,9 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - Concurrency and security defects fixed, with hardening (run version checks, the single-controller lock and others).
 - The Markdown report drops control, bidi and zero-width characters, as SARIF does. It replaced only line breaks, so a model's finding title carrying a bidi control such as RLO could show the reader reversed text (Trojan Source style).
 - The target address blocklist adds Azure's WireServer `168.63.129.16` and Oracle's legacy metadata `192.0.0.192`, and decodes the IPv4-compatible form (`::a.b.c.d`) and a Teredo client address; RFC 8215's local-use NAT64 `64:ff9b:1::/48` is read at `/48`, `/56` and `/64`, and refused when any reading reaches a refused address. Each of these spellings could send a request to a metadata service.
+- The target address blocklist adds GCP's IPv6 metadata address `fd20:ce::254`, and an operator case can no longer carry a `Metadata-Flavor` header. The address sits inside the ULA range (`fd00::/8`), so it passed as an ordinary private staging address; on GCP a case without a test identity could fetch the service account token into the evidence.
+- Source snapshot redaction closes three more common forms through which values reached the model verbatim: JS/TS template literals (`` password = `…` ``), the value passed right after a secret-like name given as a string (`os.environ.setdefault("DB_PASSWORD", "…")`, `headers.set("X-Api-Key", "…")`), and a literal fallback after a secret-like name (`process.env.DB_PASSWORD || "…"`, `??`, `or`). PHP's `define('…', '…')` is now handled by the same rule, which also redacts a value holding an escaped quote in full.
+- The directories of the whitebox scanners' staged copy are 0755 whatever the umask. `mkdir`'s mode passed through the umask, so with a controller run under `UMask=0077` or similar the scanner user inside the container could enter no directory and the scan could look clean. The parent that holds the copies stays 0700.
 
 ## [0.2.1] - 2026-11-29
 

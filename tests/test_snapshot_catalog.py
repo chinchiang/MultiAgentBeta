@@ -365,6 +365,33 @@ def test_redaction_marker_is_exact():
 
 
 
+def test_template_literals_call_arguments_and_literal_fallbacks_are_redacted():
+    # Each form held a secret the model saw verbatim: a JS/TS template literal, a secret-like name passed as a string
+    # with its value next, and a literal fallback after a secret-like name.
+    cases = {
+        "const dbPassword = `Hunter2Secret9`;": "const dbPassword = `[REDACTED]`;",
+        "config = { password: `a\\`b` }": "config = { password: `[REDACTED]` }",
+        'os.environ.setdefault("DB_PASSWORD", "Hunter2Secret9")': 'os.environ.setdefault("DB_PASSWORD", "[REDACTED]")',
+        "headers.set('X-Api-Key', 'abc123')": "headers.set('X-Api-Key', '[REDACTED]')",
+        "os.getenv(`API_TOKEN`,`fallback1`)": "os.getenv(`API_TOKEN`,`[REDACTED]`)",
+        'const k = process.env.DB_PASSWORD || "Hunter2"': 'const k = process.env.DB_PASSWORD || "[REDACTED]"',
+        "k = env.API_TOKEN ?? 'zz'": "k = env.API_TOKEN ?? '[REDACTED]'",
+        'x = os.getenv("SECRET_KEY") or "dev-secret"': 'x = os.getenv("SECRET_KEY") or "[REDACTED]"',
+        # PHP's define() is the same form; an escaped quote no longer ends the value early.
+        "define('DB_PASSWORD', 'ab\\'cd');": "define('DB_PASSWORD', '[REDACTED]');",
+    }
+    for text, redacted in cases.items():
+        assert redact_text(text) == redacted, text
+    # Code that only resembles them stays readable for the reviewers.
+    for text in ('x = passwordHash || "none"', 'compass || "north"', 'call("name", "value")', "a = b || 'c'",
+                 'label = `Password`', 'f("password")', '"password", value'):
+        assert redact_text(text) == text, text
+    # A declared test literal stays readable in the new forms as in the others.
+    keep = frozenset({"fixture-web-a"})
+    for text in ('setdefault("DB_PASSWORD", "fixture-web-a")', 'env.DB_PASSWORD || "fixture-web-a"', "password = `fixture-web-a`"):
+        assert redact_text(text, keep) == text, text
+
+
 def test_declared_test_literals_stay_readable_and_nothing_else_does():
     keep = frozenset({"fixture-web-a", "sk-test-ABCDEFGHIJKLMNOP"})
     text = ("token: 'fixture-web-a'\npassword = 'hunter2'\nDB_SECRET=fixture-web-a;\nexport API_TOKEN=fixture-web-a\n"

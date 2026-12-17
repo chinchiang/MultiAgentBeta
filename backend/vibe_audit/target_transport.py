@@ -51,9 +51,10 @@ class TransportRefused(Exception):
 
 
 # Cloud instance metadata services; the link-local check below covers the rest of 169.254.0.0/16. Azure's WireServer
-# (168.63.129.16) and Oracle's legacy metadata (192.0.0.192) sit outside it and serve instance secrets as well.
-_METADATA_IPS = frozenset(ipaddress.ip_address(item) for item in ("169.254.169.254", "fd00:ec2::254", "100.100.100.200",
-                                                                  "168.63.129.16", "192.0.0.192"))
+# (168.63.129.16) and Oracle's legacy metadata (192.0.0.192) sit outside it and serve instance secrets as well, and so do
+# the IPv6 endpoints of AWS (fd00:ec2::254) and GCP (fd20:ce::254), which are unique local addresses like any staging host's.
+_METADATA_IPS = frozenset(ipaddress.ip_address(item) for item in ("169.254.169.254", "fd00:ec2::254", "fd20:ce::254",
+                                                                  "100.100.100.200", "168.63.129.16", "192.0.0.192"))
 
 # RFC 6052 /96 prefixes, which embed the IPv4 address in the last 32 bits; other prefix lengths are not decoded.
 _NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/96"))
