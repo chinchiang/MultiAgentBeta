@@ -148,7 +148,7 @@ docs/history 保留 Schemathesis header 修正前的兩份失敗收據，分別�
 
 ## 實際驗證的路徑
 
-- 以合成模型契約驅動完整白箱、威脅、需求、案例、真 Docker HTTP 與 PostgreSQL checkpoint/job ledger 流程；另一變體同時執行真 Semgrep、Gitleaks、OSV。合成模型輸出不冒充供應商推理結果。
+- 以合成模型契約驅動完整白箱、威脅、需求、案例、真 Docker HTTP，以及 PostgreSQL 上依 run 紀錄與 job ledger 續跑的流程；另一變體同時執行真 Semgrep、Gitleaks、OSV。合成模型輸出不冒充供應商推理結果。
 - PostgreSQL 原子提交與回復、並行 lease claim、journal 恢復與不重複執行。控制處理程序 hard-crash／衍生子處理程序的故障注入使用真 POSIX 處理程序及 process_test 後端；Docker 的實際身分、網路、掛載及正常清理另有整合測試。沒有把處理程序後端故障測試冒充所有 Docker daemon 故障情境；SQLite demo 測試也不代替 PostgreSQL。
 - 真容器以非 root 身分及 network=none 執行，黑箱沒有原始碼或 Docker socket；獨立 supervisor 中介目標連線。停止先撤銷通訊，再終止 worker。
 - ZAP 2.17.0、Schemathesis 4.28.0、Playwright 1.63.0、promptfoo 0.123.1、PyRIT 1.1.0 使用固定案例與正反例。工具檢查結果不能取代副作用 oracle。
@@ -365,7 +365,7 @@ docs/history keeps the two failed receipts from before the Schemathesis header f
 
 ## Paths Actually Verified
 
-- Synthetic model contracts drove the full white-box, threat, requirement, case, real Docker HTTP and PostgreSQL checkpoint/job ledger flows; another variant also ran real Semgrep, Gitleaks and OSV. Synthetic model output does not impersonate vendor inference results.
+- Synthetic model contracts drove the full white-box, threat, requirement, case, real Docker HTTP flows, and the flow that resumes on PostgreSQL from the run records and the job ledger; another variant also ran real Semgrep, Gitleaks and OSV. Synthetic model output does not impersonate vendor inference results.
 - PostgreSQL atomic commit rollback, concurrent lease claims, journal recovery and non-duplicate execution. Fault injection for control-process hard crashes and spawned child processes used real POSIX processes and the process_test backend; Docker's actual identity, network, mounts and normal cleanup have separate integration tests. The process-backend fault tests are not passed off as covering all Docker daemon failure scenarios; the SQLite demo tests also do not substitute for PostgreSQL.
 - Real containers ran as non-root with network=none; the black box had no source code or Docker socket; an independent supervisor mediated target connections. Stopping first revokes communication, then terminates the worker.
 - ZAP 2.17.0, Schemathesis 4.28.0, Playwright 1.63.0, promptfoo 0.123.1 and PyRIT 1.1.0 used fixed cases with positive and negative examples. Tool check results cannot replace side-effect oracles.

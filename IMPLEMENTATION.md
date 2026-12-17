@@ -4,11 +4,12 @@
 
 ## API
 
-所有路由皆以 /api 開頭；在已有 session 的情況下，未知的 /api 路徑會回傳 JSON 404。GET /session 會以啟動權杖（X-VibeAudit-Token；以 `#token=…` 形式印在啟動 URL 中，或以 VIBEAUDIT_SESSION_TOKEN 固定）換取 8 小時的 HttpOnly SameSite=Strict session cookie 與 CSRF token。其餘所有 /api 請求（含讀取）都必須同時具備該 cookie 與 X-CSRF-Token：cookie 會送達主機上的每個連接埠，因此僅憑 cookie 無法開啟任何東西，新分頁以有效啟動權杖加入同一個有效 session；重新整理則使用已儲存的 CSRF token。兩者都保留原本的絕對到期時間。Host/Origin 檢查涵蓋工作區路由。錯誤格式：{detail: ..., detail_zh?: ...}；`detail` 是固定的英文訊息，`detail_zh` 是 `messages.py` 對照表中的正體中文說法（沒有對照時省略）。run 的 `error` 也同樣附帶 `error_zh`，控制台依介面語言顯示。
+所有路由皆以 /api 開頭；在已有 session 的情況下，未知的 /api 路徑會回傳 JSON 404。GET /session 會以啟動權杖（X-VibeAudit-Token；以 `#token=…` 形式印在啟動 URL 中，或以 VIBEAUDIT_SESSION_TOKEN 固定）換取 8 小時的 HttpOnly SameSite=Strict session cookie 與 CSRF token。其餘所有 /api 請求（含讀取）都必須同時具備該 cookie 與 X-CSRF-Token：cookie 會送達主機上的每個連接埠，因此僅憑 cookie 無法開啟任何東西，新分頁以有效啟動權杖加入同一個有效 session；重新整理則使用已儲存的 CSRF token。兩者都保留原本的絕對到期時間。session 閒置超過 1 小時也會失效；同時最多 8 個 session，建立第 9 個時，最久沒有活動的那個會被結束。Host/Origin 檢查涵蓋工作區路由。錯誤格式：{detail: ..., detail_zh?: ...}；`detail` 是固定的英文訊息，`detail_zh` 是 `messages.py` 對照表中的正體中文說法（沒有對照時省略）。run 的 `error` 也同樣附帶 `error_zh`，控制台依介面語言顯示。
 
 | Method | Route | Purpose |
 |---|---|---|
 | GET | /session, /capabilities | Session/CSRF 與實際設定的 runtime 可用性；/capabilities?profile=… 回報該 runtime profile（預設：default） |
+| POST | /session/logout | 結束這個 session 並清除 cookie；本文 {"all": true} 則結束全部 session，自動產生的啟動權杖也會換新並重新印出（以 VIBEAUDIT_SESSION_TOKEN 固定的權杖不變）。回傳 {ended: this 或 all, startup_token_rotated} |
 | GET | /messages | 引擎固定訊息的正體中文對照表（`messages.py` 的 `exact`、`status` 與 `patterns`）；控制台以它顯示執行紀錄、缺口、判定說明與示範內容，模型、掃描器、目標與操作者的文字維持原文 |
 | GET / PUT | /projects, /projects/{id} | 列出／儲存專案設定 |
 | GET / PUT | /models, /models/{id} | 列出／儲存 profile；僅限憑證參照 |
@@ -78,11 +79,12 @@ Authoritative validation: backend/vibe_audit/domain.py, contracts.py, policy.py 
 
 ## API
 
-All routes start with /api; with a session, an unknown /api path is a JSON 404. GET /session exchanges the startup token (X-VibeAudit-Token; printed as `#token=…` in the launch URL, or fixed with VIBEAUDIT_SESSION_TOKEN) for an 8-hour HttpOnly SameSite=Strict session cookie and the CSRF token. Every other /api request, reads included, needs both the cookie and X-CSRF-Token: cookies reach every port on the host, so the cookie alone opens nothing, and a new tab can join the live session by presenting the valid startup token. A reload uses its stored CSRF token. Both keep the original absolute expiry. Host/Origin checks include workspace routes. Errors: {detail: ..., detail_zh?: ...}; `detail` is the stable English message and `detail_zh` its Traditional Chinese wording from the table in `messages.py` (omitted when there is none). A run's `error` likewise carries `error_zh`; the console shows the one for its language.
+All routes start with /api; with a session, an unknown /api path is a JSON 404. GET /session exchanges the startup token (X-VibeAudit-Token; printed as `#token=…` in the launch URL, or fixed with VIBEAUDIT_SESSION_TOKEN) for an 8-hour HttpOnly SameSite=Strict session cookie and the CSRF token. Every other /api request, reads included, needs both the cookie and X-CSRF-Token: cookies reach every port on the host, so the cookie alone opens nothing, and a new tab can join the live session by presenting the valid startup token. A reload uses its stored CSRF token. Both keep the original absolute expiry. A session also ends after 1 hour idle; at most 8 sessions exist at once, and opening a ninth ends the one idle longest. Host/Origin checks include workspace routes. Errors: {detail: ..., detail_zh?: ...}; `detail` is the stable English message and `detail_zh` its Traditional Chinese wording from the table in `messages.py` (omitted when there is none). A run's `error` likewise carries `error_zh`; the console shows the one for its language.
 
 | Method | Route | Purpose |
 |---|---|---|
 | GET | /session, /capabilities | Session/CSRF and actual configured runtime availability; /capabilities?profile=… reports that runtime profile (default: default) |
+| POST | /session/logout | Ends this session and clears the cookie; with the body {"all": true} it ends every session, and a generated startup token is replaced and printed again (one fixed with VIBEAUDIT_SESSION_TOKEN stays). Returns {ended: this or all, startup_token_rotated} |
 | GET | /messages | Traditional Chinese table for the engine's fixed messages (`exact`, `status` and `patterns` from `messages.py`); the console uses it for the activity log, gaps, verdicts and demo content, and leaves model, scanner, target and operator text as written |
 | GET / PUT | /projects, /projects/{id} | List/save project settings |
 | GET / PUT | /models, /models/{id} | List/save profiles; credential references only |
