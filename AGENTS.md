@@ -57,7 +57,7 @@ python -m pip install --require-hashes -r requirements.mutation.lock.txt && pyth
 
 | 變數 | 啟用的測試 |
 |---|---|
-| `VIBEAUDIT_TEST_DATABASE_URL`、`VIBEAUDIT_TEST_POSTGRES` | PostgreSQL 儲存、lease 與 checkpoint 測試 |
+| `VIBEAUDIT_TEST_DATABASE_URL`、`VIBEAUDIT_TEST_POSTGRES` | PostgreSQL 儲存、lease、續跑（resume）與 controller 鎖測試 |
 | `VIBEAUDIT_TEST_NODE` | TypeScript Web fixture（需要 Node 24） |
 | `VIBEAUDIT_TEST_WORKER_IMAGE`、`VIBEAUDIT_INTEGRATION_IMAGE`、`VIBEAUDIT_FIXTURE_IMAGE`、`VIBEAUDIT_TEST_RUNTIME_CONFIG` | Docker worker、掃描器、工具與 fixture 整合（見 docs/DOCKER_INTEGRATION_TESTING.md） |
 | `VIBEAUDIT_JUNIT_XML` | `scripts/verify-linux.sh` 寫出 JUnit 收據 |

@@ -269,7 +269,7 @@ threats:
       case.identity 會讓 supervisor 附上對應 auth profile 的憑證（adapters.py:249-271）；若模型可任選已設定的身分，注入或誤判
       就能讓案例以高權限身分送出。
     mitigation: >-
-      測試身分新增 model_selectable，預設 false（domain.py:87-89）；case_gate 拒絕模型設計的案例（含 positive control、retest
+      測試身分新增 model_selectable，預設 false（domain.py:91-93）；case_gate 拒絕模型設計的案例（含 positive control、retest
       複製的模型案例）使用未標記的身分（request_rules.py:307-310）；test_designer 只收到可選的身分清單（service.py:1200）。模型設計的案例
       只能是 GET（state-changing 一律 blocked）；supervisor 逐請求比對 sealed case 的身分。操作者自填的案例不受此限。
       殘留：操作者若把高權限帳號標成 model_selectable，限制即失效（工作台在勾選處提示不要這樣做）。
@@ -510,7 +510,7 @@ threats:
       發現標題可能源自模型或掃描器輸出；SARIF 檢視器會把純文字裡的 [文字](目標) 呈現為連結，控制字元與 bidi 標記可隱藏或重排
       文字，下游若以 Markdown／HTML 呈現還可能被注入內容。
     mitigation: >-
-      SARIF 的 message.text、logicalLocation 名稱與 suppression 理由都經 sarif_text（reporting.py:196-206）：依 SARIF 2.1.0 §3.11.6
+      SARIF 的 message.text、logicalLocation 名稱與 suppression 理由都經 sarif_text（reporting.py:211-221）：依 SARIF 2.1.0 §3.11.6
       以反斜線跳脫方括號、移除控制字元與 bidi／零寬字元、上限 1000 字。Markdown 匯出有跳脫、同樣移除控制字元與 bidi／零寬字元，裸 URL 與 www. 也會解除連結（reporting.py:105-112）；React 工作台
       以 <pre> 呈現 JSON，沒有 dangerouslySetInnerHTML。殘留：不合規的檢視器若把純文字當 HTML 渲染，< > 仍原樣保留。
     status: mitigated
