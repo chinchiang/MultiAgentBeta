@@ -2985,11 +2985,21 @@ def test_a_fallback_is_configured_explicitly_and_keeps_reviewer_families_apart()
     assert len(live_with(fallback_models()+[second]).models)==6
     # Standing in for a reviewer of its own family is fine; only the other reviewers' families are taken.
     live_with(fallback_models(family="FA",fallback_for=["reviewer-a"]))
+    # The same model as another reviewer's, at another endpoint, is another configuration.
+    live_with(fallback_models(model_id="m-b",family="new"))
     refused={"names the Agents it stands in for":[fallback_models(fallback_for=[])],
              "only for configured Agents":[fallback_models(fallback_for=["nobody"]),fallback_models()+[{**second,"fallback_for":["local"]}]],
              "only one fallback":[fallback_models()+[{**second,"fallback_for":["reviewer-a"]}]],
              "different model configuration":[fallback_models(model_id="m-a",endpoint="http://127.0.0.1:9/v1")],
-             "none of the other reviewers use":[fallback_models(family="FB"),fallback_models(family="fc",fallback_for=["reviewer-b"])]}
+             "model family none of the other reviewers use":[fallback_models(family="FB"),fallback_models(family="fc",fallback_for=["reviewer-b"])],
+             # One fallback answering for two reviewers that refuse would write two of the three reviews.
+             "only one reviewer":[fallback_models(fallback_for=["reviewer-a","reviewer-b"]),fallback_models(fallback_for=["commander","reviewer-b","reviewer-c"])],
+             # The family is a label: another reviewer's model under a new name is still that model.
+             "model configuration none of the other reviewers use":[fallback_models(model_id="m-b",endpoint="http://127.0.0.1:9/v1",family="new"),
+                                                                    fallback_models(model_id="m-c",endpoint="http://127.0.0.1:9/v1",family="new",fallback_for=["reviewer-b"])],  # reviewer-c's
+             # Two reviewers' fallbacks can both answer in one run.
+             "distinct model configurations and families":[fallback_models()+[{**second,"model_id":"m-local","endpoint":"http://127.0.0.1:5422/v1"}],
+                                                           fallback_models()+[{**second,"family":"LOCAL"}]]}
     for message,variants in refused.items():
         for models in variants:
             with pytest.raises(ValueError,match=message): live_with(models)
