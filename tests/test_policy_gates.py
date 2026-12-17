@@ -152,6 +152,8 @@ def test_threat_gate_names_each_refusal(run):
 def test_case_gate_names_each_refusal(run):
     policy = Policy()
     policy.case_gate(run)
+    # C-001 and C-002 test T-001 and C-003 tests T-002: every case adds to what is covered, so no threat is a gap.
+    assert not [g for g in run["gaps"] if g.startswith("Automated threats without")]
     assert run["gate_receipts"]["cases"] == digest([c["hash"] for c in run["cases"]])
     assert policy.receipts[run["id"]][:3] == (run["manifest_hash"], run["threat_model"]["hash"], run["gate_receipts"]["cases"])
 
