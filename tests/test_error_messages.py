@@ -22,6 +22,9 @@ RAISERS = {"PolicyError", "HTTPException", "problem", "AdapterBlocked", "Respons
 REPORTERS = {"event": 1, "note": 1, "record_event": 0, "gap": 0, "left_out": 0, "limit": 1, "_result": 1}
 # The run's lists of gaps and capability limits: what is appended to either is shown to the operator.
 SHOWN_LISTS = {"gaps", "limitations"}
+# A ValueError is often internal, but one that a run configuration's validator raises reaches the operator: the API
+# answers a refused run or profile with it.
+VALIDATOR_MODULES = {"domain.py"}
 # The separate benchmark tool and the table itself report nothing to the console.
 SKIPPED_MODULES = {"benchmark.py", "benchmark_matching.py", "messages.py"}
 def sample(node, top=True):
@@ -37,11 +40,11 @@ def sample(node, top=True):
     return None if top else "1"
 
 
-def message_args(node):
+def message_args(node, raisers=RAISERS):
     """The message arguments of one AST node, if it reports a message to the operator."""
     if isinstance(node, ast.Call):
         name = getattr(node.func, "id", getattr(node.func, "attr", None))
-        if name in RAISERS:
+        if name in raisers:
             args = [arg for arg in node.args if not (isinstance(arg, ast.Constant) and isinstance(arg.value, int))]
             args += [keyword.value for keyword in node.keywords if keyword.arg == "detail"]
             return args[:1]
@@ -72,9 +75,10 @@ def raise_sites():
     for path in sorted(BACKEND.glob("*.py")):
         if path.name in SKIPPED_MODULES:
             continue
+        raisers = RAISERS | {"ValueError"} if path.name in VALIDATOR_MODULES else RAISERS
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             # Either branch of a conditional message is reported.
-            args = [side for arg in message_args(node) for side in ([arg.body, arg.orelse] if isinstance(arg, ast.IfExp) else [arg])]
+            args = [side for arg in message_args(node, raisers) for side in ([arg.body, arg.orelse] if isinstance(arg, ast.IfExp) else [arg])]
             for arg in args:
                 if not (isinstance(arg, ast.Constant) and arg.value in ("", None)):
                     yield pytest.param(arg, id=f"{path.name}:{arg.lineno}:{arg.col_offset}")
@@ -173,6 +177,43 @@ def test_api_errors_carry_chinese_detail(tmp_path):
     for pattern, _ in PATTERNS:
         # Patterns are read by JavaScript too: no Python-only group, flag or lookbehind syntax.
         assert not re.search(r"\(\?(P|<[=!]|[aiLmsux])", pattern), pattern
+
+
+def test_run_configuration_errors_carry_the_validator_message_in_chinese(tmp_path):
+    import asyncio
+    import json
+
+    from pydantic import ValidationError
+
+    from vibe_audit.domain import RunInput
+    app = create_app(data_dir=tmp_path, testing=True)
+    client = TestClient(app)
+    client.headers["X-CSRF-Token"] = client.get("/api/session", headers={"X-VibeAudit-Token": app.state.session_token}).json()["csrf_token"]
+    live = {"mode": "live", "source_path": ".", "target_url": "http://127.0.0.1:9000", "allowed_target_ips": ["127.0.0.1"], "budget": {}}
+    # A body the run's validator refuses keeps FastAPI's list, which the console reads; pydantic's "Value error, "
+    # stays in msg, and the Chinese wording is the validator's own message from the table.
+    refused = client.post("/api/runs", json={**live, "models": []})
+    assert refused.status_code == 422
+    assert [error["msg"] for error in refused.json()["detail"]] == ["Value error, Live mode requires exactly one commander and three reviewers"]
+    assert refused.json()["detail_zh"] == "實測執行需要正好一名 commander 與三名審查員"
+    # A field's error names the field, as the console's English text does; a reason with no entry stays as it is.
+    field = client.post("/api/runs", json={"mode": "demo", "bogus": 1,
+                                           "auth_profiles": [{"id": "a", "credential_env": "KEY", "role": "user"}]})
+    assert field.status_code == 422
+    assert field.json()["detail_zh"] == "auth_profiles.0.credential_env：憑證必須引用 VIBEAUDIT_* 環境變數；bogus：Extra inputs are not permitted"
+    # Only reasons with no entry add no Chinese wording at all.
+    extra = client.post("/api/runs", json={"mode": "demo", "bogus": 1})
+    assert extra.status_code == 422 and "detail_zh" not in extra.json()
+    # A derived manifest (a retest's) fails validation outside the request body: the message is the validator's,
+    # without pydantic's prefix, in English and in Chinese.
+    try:
+        RunInput.model_validate({**live, "models": []})
+    except ValidationError as error:
+        response = asyncio.run(app.exception_handlers[ValidationError](None, error))
+    body = json.loads(response.body)
+    assert response.status_code == 422
+    assert body == {"detail": "Invalid run configuration: Live mode requires exactly one commander and three reviewers",
+                    "detail_zh": "執行設定無效：實測執行需要正好一名 commander 與三名審查員"}
 
 
 def test_chinese_report_shows_the_run_error_in_chinese():
