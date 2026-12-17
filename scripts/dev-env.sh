@@ -13,14 +13,19 @@ cd "$root"
 
 # Python: pinned, hash-checked dependencies in the gitignored .venv (scripts/start-local.sh uses the same path),
 # reinstalled only when requirements.lock.txt or requirements.dev.lock.txt changes. Both: this environment runs the tests.
-if [ ! -x .venv/bin/python ]; then
+# A Windows Python lays .venv out as Scripts/python.exe, not bin/python.
+venv_python() {
+  if [ -x .venv/Scripts/python.exe ]; then echo .venv/Scripts/python.exe; else echo .venv/bin/python; fi
+}
+if [ ! -x "$(venv_python)" ]; then
   base_python="${VIBEAUDIT_PYTHON:-$(command -v python3.12 || command -v python3)}"
   "$base_python" -m venv .venv
 fi
+py=$(venv_python)
 lock_stamp=.venv/.requirements.lock.sha256
 lock_hash=$(cat requirements.lock.txt requirements.dev.lock.txt | sha256sum | cut -d' ' -f1)
 if [ "$(cat "$lock_stamp" 2>/dev/null || true)" != "$lock_hash" ]; then
-  .venv/bin/python -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock.txt -r requirements.dev.lock.txt
+  "$py" -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock.txt -r requirements.dev.lock.txt
   printf '%s' "$lock_hash" > "$lock_stamp"
 fi
 [ "${1:-}" = "venv" ] && exit 0
@@ -34,7 +39,7 @@ mkdir -p "$cache"
 chmod 700 "$cache"
 
 if [ ! -s "$cache/pgpass" ]; then
-  (umask 077 && .venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(24), end="")' > "$cache/pgpass")
+  (umask 077 && "$py" -c 'import secrets; print(secrets.token_urlsafe(24), end="")' > "$cache/pgpass")
 fi
 if ! docker container inspect "$container" >/dev/null 2>&1; then
   # The password reaches docker through the environment, not the command line.
@@ -59,9 +64,9 @@ SQL
 
 # The offline OSV database is a large download: fetched once, kept until removed.
 if [ ! -s "$cache/osv/manifest.json" ]; then
-  .venv/bin/python scripts/provision-offline-db.py "$cache/osv"
+  "$py" scripts/provision-offline-db.py "$cache/osv"
 fi
-.venv/bin/python scripts/provision-runtime.py --output "$cache/runtime-static.json" --offline-db "$cache/osv" \
+"$py" scripts/provision-runtime.py --output "$cache/runtime-static.json" --offline-db "$cache/osv" \
   --work-root "$cache/workers" --static-only
 
 printf '%s\n' "Ready. For tests/test_local_pipeline.py and the PostgreSQL tests:" \
