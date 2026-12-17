@@ -525,8 +525,10 @@ threats:
       工具映像 npm ci --ignore-scripts；OSV 離線 archive 有雜湊；掃描時不拉映像、不安裝套件。2026-11-27 起工具映像的
       Python 閉包（deploy/worker/locks/python-requirements.txt）也以 --require-hashes 安裝、只收 wheel；唯一只發佈 sdist 的
       ecoji 關閉建置隔離，由先依雜湊裝好的 setuptools（python-build-requirements.txt）建置，見 Dockerfile.tools.locked；
-      上游的 semgrep 與 ZAP 映像以 digest 拉取與查詢，不再用可被重新推送的 tag（scripts/provision-runtime.py）。殘留：
-      apt-get 未釘版（docs/VALIDATION.md）。2026-10-06 由 @chinchiang 接受此殘留（當時還包括 Python lock 沒有 hash）。原本同列殘留的「worker 的 BASE_IMAGE 由操作者提供、程式不檢查」於 2026-10-07
+      上游的 semgrep 與 ZAP 映像以 digest 拉取與查詢，不再用可被重新推送的 tag（scripts/provision-runtime.py）。2026-12-17 起
+      工具映像的 apt 改讀基底映像建置當天的 Debian snapshot（snapshot.debian.org，仍以 archive keyring 驗證簽章），並逐一釘版本
+      （Dockerfile.tools.locked；tests/test_supply_chain.py）；發行檔附 CycloneDX 1.6 SBOM，由鎖定檔產生、可重現（scripts/package-release.py）。
+      原本的殘留「apt-get 未釘版」（2026-10-06 由 @chinchiang 接受，當時還包括 Python lock 沒有 hash）因此已無。原本同列殘留的「worker 的 BASE_IMAGE 由操作者提供、程式不檢查」於 2026-10-07
       縮小為下列兩道格式檢查：(1) 建置時 BASE_IMAGE 不是單行的 <name>@sha256:<64 hex> 就失敗，並記在 OCI 標籤
       org.opencontainers.image.base.name（deploy/worker/Dockerfile:7-14）；(2) provision-runtime.py 不記錄沒有 digest 形式標籤的
       worker image ID（scripts/provision-runtime.py:22-34、57）。這兩道只擋得住誤用 tag 建置、以及在這次變更前或用其他配方建出的
@@ -597,7 +599,7 @@ decisions:
     接受三條威脅的殘留（2026-10-06，@chinchiang 決定）：t-redaction-gap（快照遮罩是啟發式，無前綴的高熵 token 無法可靠辨識）、
     t-container-escape（已要求 seccomp，但沒有自訂 seccomp／AppArmor profile 或 userns，kernel 漏洞仍可逃逸；掃描結果的選擇通道
     在第 5 次 G4 審查後量化為每次掃描數 KB，@chinchiang 確認接受）、
-    t-supply-chain（工具映像的 Python lock 沒有 hash〔2026-11-27 已補上〕、apt-get 未釘版、Dockerfile 的 BASE_IMAGE 由操作者提供；
+    t-supply-chain（工具映像的 Python lock 沒有 hash〔2026-11-27 已補上〕、apt-get 未釘版〔2026-12-17 已補上〕、Dockerfile 的 BASE_IMAGE 由操作者提供；
     最後一項於 2026-10-07 加上建置與 provisioning 兩道 digest 格式檢查，可擋下誤用 tag，但標籤可由能操作 Docker daemon
     的帳號自行設定，不是來源證明；範圍見 t-supply-chain 的 mitigation）。
   - >-

@@ -169,7 +169,7 @@ MultiAgentBeta/
 ├── CODING_STANDARDS.md            # 程式碼審查時的判斷題（工具抓不到的部分）
 ├── README.md · LICENSE · NOTICE
 ├── pyproject.toml · requirements.lock.txt · requirements.dev.lock.txt · requirements.mutation.lock.txt · requirements.audit.lock.txt   # 固定版本並檢查雜湊的相依套件：第一份是產品執行期需要的全部，第二份是測試與 lint 工具（跑測試時和第一份一起裝），後兩份只供突變測試與 pip-audit
-└── source-manifest.sha256         # 每個被追蹤檔案的雜湊清單（scripts/package-release.py）
+└── source-manifest.sha256         # 每個被追蹤檔案的雜湊清單（scripts/package-release.py；發行時另產生 CycloneDX SBOM，放進 zip 也放在旁邊）
 ```
 
 ## 安全政策
@@ -381,7 +381,7 @@ MultiAgentBeta/
 ├── CODING_STANDARDS.md            # judgement calls for code review (what no tool catches)
 ├── README.md · LICENSE · NOTICE
 ├── pyproject.toml · requirements.lock.txt · requirements.dev.lock.txt · requirements.mutation.lock.txt · requirements.audit.lock.txt   # pinned, hash-checked dependencies: the first is everything the product runs, the second the test and lint tools (installed with the first to run the tests), the last two only for mutation testing and pip-audit
-└── source-manifest.sha256         # hash list of every tracked file (scripts/package-release.py)
+└── source-manifest.sha256         # hash list of every tracked file (scripts/package-release.py; a release also gets a CycloneDX SBOM, inside the zip and beside it)
 ```
 
 ## Security Policy

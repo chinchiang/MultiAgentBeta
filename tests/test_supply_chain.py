@@ -1,5 +1,7 @@
 """The product installs only what it runs, and every lock file of the repository is checked for advisories on every
 pull request."""
+import base64
+import hashlib
 import importlib.util
 import io
 import json
@@ -176,3 +178,93 @@ def test_a_transient_registry_failure_is_asked_again_and_a_lasting_one_is_raised
     with pytest.raises(urllib.error.URLError):
         module.fetch("https://api.osv.dev/v1/querybatch")
     assert len(calls) == module.ATTEMPTS
+
+
+def release():
+    spec = importlib.util.spec_from_file_location("package_release", ROOT / "scripts" / "package-release.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def python_pins(name):
+    # The bytes as committed: read_text would turn the CRLF the entries are split on into LF.
+    text = (ROOT / name).read_bytes().decode("ascii")
+    return {canonicalize_name(entry.split("==")[0]): (entry.split("==")[1].split(" ")[0].rstrip("\\\r"), sorted(re.findall(r"--hash=sha256:([0-9a-f]{64})", entry)))
+            for entry in re.findall(r"^[A-Za-z0-9][^\r\n]*(?:\r\n {4}[^\r\n]*)*", text, re.M)}
+
+
+def test_the_release_sbom_lists_what_the_release_runs_with_the_locks_hashes(monkeypatch):
+    monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
+    module = release()
+    bill = json.loads(module.sbom())
+    assert (bill["bomFormat"], bill["specVersion"], bill["version"]) == ("CycloneDX", "1.6", 1)
+    assert re.fullmatch(r"urn:uuid:[0-9a-f-]{36}", bill["serialNumber"]) and "timestamp" not in bill["metadata"]
+    assert bill["metadata"]["component"]["version"] == module.VERSION
+    python = {c["purl"]: c for c in bill["components"] if c["purl"].startswith("pkg:pypi/")}
+    npm = {c["purl"]: c for c in bill["components"] if c["purl"].startswith("pkg:npm/")}
+    assert len(python) + len(npm) == len(bill["components"])
+    # Every pin of the product's lock, at its version and with each hash pip accepts for it; no test or lint tool.
+    pins = python_pins("requirements.lock.txt")
+    assert {canonicalize_name(c["name"]): (c["version"], sorted(h["content"] for h in c["hashes"])) for c in python.values()} == pins
+    assert not {canonicalize_name(c["name"]) for c in python.values()} & set(python_pins("requirements.dev.lock.txt"))
+    assert all(purl == f"pkg:pypi/{canonicalize_name(c['name'])}@{c['version']}" for purl, c in python.items())
+    # The packages frontend/dist is built from, with the lock's integrity as hex sha512 and its license.
+    packages = json.loads((ROOT / "frontend" / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+    shipped = {path.rsplit("node_modules/", 1)[-1]: info for path, info in packages.items()
+               if path and not info.get("dev") and not info.get("devOptional")}
+    assert {c["name"]: c["version"] for c in npm.values()} == {name: info["version"] for name, info in shipped.items()}
+    for component in npm.values():
+        info = shipped[component["name"]]
+        assert component["hashes"] == [{"alg": "SHA-512", "content": base64.b64decode(info["integrity"][7:]).hex()}]
+        assert component["licenses"] == [{"expression": info["license"]}]
+    # The release depends directly on pyproject's dependencies and the console's.
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    direct = {f"pkg:pypi/{canonicalize_name(Requirement(spec).name)}@{Requirement(spec).specifier}".replace("@==", "@") for spec in project["dependencies"]}
+    direct |= {f"pkg:npm/{name}@{shipped[name]['version']}" for name in packages[""]["dependencies"]}
+    [graph] = bill["dependencies"]
+    assert graph["ref"] == bill["metadata"]["component"]["bom-ref"] and set(graph["dependsOn"]) == direct
+    # One commit gives the same bytes; a build date given as SOURCE_DATE_EPOCH is its timestamp.
+    assert module.sbom() == module.sbom()
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1765929600")
+    dated = json.loads(module.sbom())
+    assert dated["metadata"]["timestamp"] == "2025-12-17T00:00:00Z" and dated["serialNumber"] != bill["serialNumber"]
+
+
+def test_the_release_archive_carries_its_sbom_and_one_beside_it(tmp_path, monkeypatch):
+    import shutil
+    import subprocess
+    import zipfile
+    monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
+    module = release()
+    repo = tmp_path / "repo"
+    for name in ("pyproject.toml", "requirements.lock.txt", "frontend/package-lock.json", "docs/VALIDATION.md"):
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, repo / name)
+    (repo / "frontend" / "dist").mkdir(parents=True)
+    (repo / "frontend" / "dist" / "index.html").write_text("<html>")
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    result = module.package(repo)
+    beside = (tmp_path / f"vibe-audit-{module.VERSION}.cdx.json").read_bytes()
+    with zipfile.ZipFile(result["archive"]) as archive:
+        assert archive.read("vibe-audit/sbom.cdx.json") == beside == module.sbom(repo)
+        # The SBOM is generated, not tracked: the manifest of tracked files does not list it.
+        assert "sbom.cdx.json" not in archive.read("vibe-audit/" + module.MANIFEST).decode("utf-8")
+    assert result["sbom_sha256"] == hashlib.sha256(beside).hexdigest()
+
+
+def test_the_tool_image_installs_debian_packages_from_one_fixed_snapshot_at_exact_versions():
+    dockerfile = (ROOT / "deploy" / "worker" / "Dockerfile.tools.locked").read_text(encoding="utf-8")
+    joined = re.sub(r"\\\r?\n\s*", " ", dockerfile)
+    assert "deb.debian.org" not in dockerfile and "security.debian.org" not in dockerfile
+    [stamp] = set(re.findall(r"snapshot=(\d{8}T\d{6}Z)", joined))
+    assert re.findall(r"https://snapshot\.debian\.org/archive/(debian(?:-security)?)/\$snapshot", joined) == ["debian", "debian-security"]
+    assert joined.count("Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg") == 2
+    # Signatures stay checked: only the snapshot's expired Valid-Until is accepted.
+    for weakened in ("--allow-unauthenticated", "trusted=yes", "AllowInsecureRepositories", "Check-Signature=false", "--force-yes"):
+        assert weakened not in joined
+    installs = re.findall(r"apt-get install ([^&]+)", joined)
+    assert installs and all(re.fullmatch(r"[a-z0-9][a-z0-9+.-]*=[0-9][A-Za-z0-9.+~:-]*", package)
+                            for line in installs for package in line.split() if not package.startswith("-"))
+    assert stamp
