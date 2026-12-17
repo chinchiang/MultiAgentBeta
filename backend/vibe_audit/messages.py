@@ -433,6 +433,27 @@ ZH.update({
 })
 
 
+# Run configuration (domain.py): the API shows a validator's message when it refuses a run or a profile.
+ZH.update({
+    "A credential cannot serve both a model and a test identity": "同一個憑證不能同時給模型與測試身分使用",
+    "Agent IDs must be unique": "Agent 的識別不能重複",
+    "Allowed target IPs must be explicit IP addresses, not hostnames or ranges": "允許的目標 IP 必須是明確的 IP 位址，不能是主機名稱或位址範圍",
+    "An explicit HTTP(S) origin without userinfo is required": "需要明確的 HTTP(S) origin，而且不能含使用者資訊（userinfo）",
+    "Credentials cannot reference a Vibe Audit setting such as the database URL or session token": "憑證不能引用 Vibe Audit 自己的設定，例如資料庫 URL 或 session 權杖",
+    "Credentials must reference a VIBEAUDIT_* environment variable": "憑證必須引用 VIBEAUDIT_* 環境變數",
+    "Each dedicated logical role can have only one configured Agent": "每個專職角色只能設定一個 Agent",
+    "Every live model requires an explicit endpoint": "實測執行的每個模型都需要明確的端點",
+    "Live mode requires exactly one commander and three reviewers": "實測執行需要正好一名 commander 與三名審查員",
+    "Live mode requires source_path, target_url and explicit allowed_target_ips": "實測執行需要 source_path、target_url 與明確的 allowed_target_ips",
+    "Live runs require an explicit request, time and model-usage budget": "實測執行需要明確的請求、時間與模型用量預算",
+    "Scope requires an exact relative HTTP path": "執行範圍需要確切的相對 HTTP 路徑",
+    "Synthetic providers cannot be used in live runs": "實測執行不能使用合成的 provider",
+    "Target IPs cannot be cloud metadata, link-local, unspecified or multicast addresses": "目標 IP 不能是雲端 metadata、link-local、未指定或多播位址",
+    "Test identity IDs must be unique": "測試身分的識別不能重複",
+    "Three distinct model configurations and declared families are required": "需要三個不同的模型設定與各自宣告的家族",
+})
+
+
 # Bedrock provider.
 ZH.update({
     "A Bedrock endpoint must be https://bedrock-runtime.<region>.amazonaws.com": "Bedrock 端點必須是 https://bedrock-runtime.<region>.amazonaws.com",

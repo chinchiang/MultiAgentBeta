@@ -12,7 +12,8 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
-from fastapi.exceptions import StarletteHTTPException
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError, StarletteHTTPException
 from pydantic import ValidationError
 
 from .diagnostics import note_failure
@@ -52,12 +53,22 @@ TOKEN_FAILURE_WINDOW,TOKEN_FAILURE_DELAY,TOKEN_FAILURE_DELAY_MAX=60,0.25,5.0
 SECURITY_HEADERS={"X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}
 
 
-def problem(detail,status_code,headers=None):
-    """An error response: `detail` is the stable English text, `detail_zh` the console's Chinese wording when there is one."""
+def problem(detail,status_code,headers=None,detail_zh=None):
+    """An error response: `detail` is the stable English text, `detail_zh` the console's Chinese wording when there is one.
+    A caller that assembles `detail` from several messages passes their Chinese wording itself."""
     body={"detail":detail}
-    if (chinese:=zh(detail)) is not None:
+    if (chinese:=detail_zh if detail_zh is not None else zh(detail)) is not None:
         body["detail_zh"]=chinese
     return JSONResponse(body,status_code=status_code,headers=headers)
+
+
+def validation_reason(error):
+    """One pydantic error as the message the model raised: a validator's ValueError reads "Value error, <message>" in
+    `msg`, and only <message> is in the table of Chinese wordings, so it is taken from the exception itself."""
+    raised=(error.get("ctx") or {}).get("error")
+    if error.get("type")=="value_error" and isinstance(raised,ValueError):
+        return str(raised)
+    return str(error.get("msg",""))
 
 
 def clock():
@@ -185,7 +196,21 @@ def _error_handlers(app,console):
     @app.exception_handler(ValidationError)
     async def invalid(request,exc):
         # A derived manifest (such as a retest's) can fail validation; that is the caller's input, not a crash.
-        return problem("Invalid run configuration: "+"; ".join(str(e.get("msg",""))[:200] for e in exc.errors()[:5]),422)
+        reasons=[validation_reason(e)[:200] for e in exc.errors()[:5]]
+        # Each reason is a message of its own in the table; the label's wording comes from the table too.
+        chinese=zh("Invalid run configuration: "+"；".join(zh(reason) or reason for reason in reasons))
+        return problem("Invalid run configuration: "+"; ".join(reasons),422,detail_zh=chinese)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request,exc):
+        # A rejected body keeps FastAPI's list of {loc, msg}, which the console turns into "field: reason"; the
+        # Chinese wording reads the same way, each reason from the table, and is left out when none has an entry.
+        errors=exc.errors()
+        reasons=[(".".join(str(part) for part in error.get("loc",()) if part!="body"),validation_reason(error)) for error in errors]
+        body={"detail":jsonable_encoder(errors)}
+        if any(zh(reason) is not None for _,reason in reasons):
+            body["detail_zh"]="；".join(f"{field}：{zh(reason) or reason}" if field else zh(reason) or reason for field,reason in reasons)
+        return JSONResponse(body,status_code=422)
 
 
 def _session_routes(app,api,console):
