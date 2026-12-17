@@ -10,7 +10,7 @@ import shutil
 import stat
 import uuid
 
-from .snapshot import BUILD_OUTPUT_DIRS, _safe_ancestors, _linklike, _source_name, holds_source
+from .snapshot import BUILD_OUTPUT_DIRS, _safe_ancestors, _linklike, _source_name, holds_source, secret_relative_path
 
 _SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".npm-cache", ".pytest_cache", "dist", "build"}
 
@@ -51,11 +51,17 @@ def stage_source(source_path: str, private_root: str | Path, *, expected_snapsho
     # through the umask (a service run with UMask=0077 would make it 0700), so it is set again.
     target.mkdir(mode=0o755)
     os.chmod(target, 0o755)  # noqa: S103  (the scanner container user must traverse it; the 0700 parent keeps it private)
+    # The same copy without the secret files, for the scanners that have no use for them (semgrep and OSV): a scanner
+    # the repository subverts can only carry out what it can read. gitleaks, which looks for secrets, reads the full copy.
+    public = private / uuid.uuid4().hex
+    public.mkdir(mode=0o755)
+    os.chmod(public, 0o755)  # noqa: S103  (as the full copy above)
     try:
-        return _copy_source(source, target, expected_snapshot, max_files, max_bytes)
+        return _copy_source(source, target, expected_snapshot, max_files, max_bytes, public=public)
     except BaseException:
         # A partial copy can already hold secret files; it must not outlive the failed intake.
         remove_private_tree(target)
+        remove_private_tree(public)
         raise
 
 
@@ -70,7 +76,7 @@ def _traversable_parents(target: Path, destination: Path) -> None:
             os.chmod(directory, 0o755)  # noqa: S103  (as the copy root above)
 
 
-def _copy_source(source: Path, target: Path, expected_snapshot: dict | None, max_files: int, max_bytes: int) -> dict:
+def _copy_source(source: Path, target: Path, expected_snapshot: dict | None, max_files: int, max_bytes: int, *, public: Path) -> dict:
     entries: list[dict] = []
     total = 0
     omitted = []
@@ -120,11 +126,12 @@ def _copy_source(source: Path, target: Path, expected_snapshot: dict | None, max
                 after = os.fstat(handle.fileno())
             if len(content) + total > max_bytes or (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
                 raise ValueError("Scanner input changed during read")
-            destination = target / relative
-            _traversable_parents(target, destination)
-            with destination.open("xb") as output:
-                output.write(content)
-            destination.chmod(0o444)
+            for root in (target,) if secret_relative_path(relative) else (target, public):
+                destination = root / relative
+                _traversable_parents(root, destination)
+                with destination.open("xb") as output:
+                    output.write(content)
+                destination.chmod(0o444)
             total += len(content)
             entries.append({"path": relative, "sha256": hashlib.sha256(content).hexdigest(), "bytes": len(content)})
     if not entries:
@@ -136,8 +143,9 @@ def _copy_source(source: Path, target: Path, expected_snapshot: dict | None, max
             if by_path.get(item["path"]) != item["sha256"]:
                 raise ValueError("Source changed between model intake and scanner snapshot")
     checksum = hashlib.sha256(json.dumps(entries, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    return {"path": str(target), "digest": checksum, "files": entries, "omitted": omitted, "unread_links": unread_links,
-            "skipped_source": skipped_source, "bytes": total}
+    withheld = [entry["path"] for entry in entries if secret_relative_path(entry["path"])]
+    return {"path": str(target), "public_path": str(public), "withheld": withheld, "digest": checksum, "files": entries,
+            "omitted": omitted, "unread_links": unread_links, "skipped_source": skipped_source, "bytes": total}
 
 
 def remove_private_tree(path: str | Path) -> bool:
@@ -156,11 +164,14 @@ def remove_private_tree(path: str | Path) -> bool:
 
 
 def discard_staging(record: dict, private_root: str | Path) -> bool:
-    """A staged copy holds the repository's secret files for the scanners, so it must not outlive them."""
-    root = Path(record["path"])
-    if root.parent != Path(private_root).absolute() or not re.fullmatch(r"[0-9a-f]{32}", root.name) or _linklike(root):
-        raise ValueError("Refusing to delete a path outside private scanner staging")
-    return remove_private_tree(root)
+    """A staged copy holds the repository's secret files for the scanners, so it must not outlive them; nor may the
+    copy without them, which still holds the repository's source."""
+    roots = [Path(record["path"])] + ([Path(record["public_path"])] if record.get("public_path") else [])
+    for root in roots:
+        if root.parent != Path(private_root).absolute() or not re.fullmatch(r"[0-9a-f]{32}", root.name) or _linklike(root):
+            raise ValueError("Refusing to delete a path outside private scanner staging")
+    removed = [remove_private_tree(root) for root in roots]
+    return all(removed)
 
 
 def _staged_bytes(record: dict, path: str) -> bytes | None:
@@ -194,6 +205,16 @@ def staged_text(record: dict, path: str) -> str | None:
 
 
 def verify_staging(record: dict) -> bool:
+    """Both copies hold exactly the staged files their record names, unchanged: the full one every file, the one
+    without secrets every file but those withheld from it. A record without that second copy does not verify."""
+    if not record.get("public_path"):
+        return False
+    withheld = set(record.get("withheld", []))
+    public = {**record, "path": record["public_path"], "files": [item for item in record["files"] if item["path"] not in withheld]}
+    return _verify_copy(record) and _verify_copy(public)
+
+
+def _verify_copy(record: dict) -> bool:
     root = Path(record["path"])
     if not _safe_ancestors(root):
         return False

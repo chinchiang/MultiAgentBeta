@@ -201,7 +201,7 @@ async def live_whitebox(engine,monkeypatch,static_tools=()):
     for profile in manifest["models"]:
         profile.update(provider="openai_compatible",endpoint="http://127.0.0.1:11434/v1")
     run["manifest_hash"]=digest(manifest)
-    run.update(staging={"path":"unused"},tool_manifest={"tools":1},runtime_config_hash="h")
+    run.update(staging={"path":"unused","public_path":"unused-without-secrets"},tool_manifest={"tools":1},runtime_config_hash="h")
     engine.runtime_configs["h"]={}
     monkeypatch.setattr("vibe_audit.staging.verify_staging",lambda staging:True)
     monkeypatch.setattr("vibe_audit.resource_manifest.resource_manifest",lambda config,tools:{"tools":1})
@@ -342,6 +342,35 @@ async def test_scanner_findings_are_imported_only_where_their_rule_applies_and_o
     assert run["gaps"]==[f"semgrep: 5 finding(s) past the per-file import limit of {FINDINGS_PER_FILE} were not imported: app.py"]
     evidence=engine.store.evidence(next(a for a in run["artifacts"] if a["id"]==result["evidence_id"]),run["id"])["content"]
     assert len(evidence["findings"])==FINDINGS_PER_FILE
+
+async def test_only_gitleaks_reads_the_staged_copy_that_holds_the_secret_files(engine,monkeypatch,tmp_path):
+    from pathlib import Path
+    from vibe_audit.staging import remove_private_tree, stage_source
+    source=tmp_path/"repo"
+    source.mkdir()
+    (source/"app.py").write_text("a = 1\n")
+    (source/".env").write_text("DB_PASSWORD=synthetic\n")
+    run=await finished_demo(engine)
+    run.update(mode="live",status="running",stage="whitebox",tool_results=[],gaps=[])
+    run["manifest"].update(static_tools=["semgrep","gitleaks","osv"],source_path=str(source))
+    staged=stage_source(str(source),engine.store.root/"scanner-inputs")
+    # Staged before the copy without secret files existed: the record names only the full one.
+    legacy={k:v for k,v in staged.items() if k not in {"public_path","withheld"}}
+    remove_private_tree(staged["public_path"])
+    run.update(staging=legacy,tool_manifest={"tools":1},runtime_config_hash="h")
+    engine.runtime_configs["h"]={}
+    monkeypatch.setattr("vibe_audit.resource_manifest.resource_manifest",lambda config,tools:{"tools":1})
+    seen={}
+    class Runtime:
+        async def run_scanner(self,tool,path,**kwargs):
+            seen[tool]=sorted(p.relative_to(path).as_posix() for p in Path(path).rglob("*") if p.is_file())
+            return {"status":"completed","findings":[],"gaps":[],"limitations":[]}
+    monkeypatch.setattr(engine,"runtime",lambda run:Runtime())
+    engine.cancel_flags[run["id"]]=asyncio.Event()
+    await engine._scan_source(run)
+    # The legacy copy is gone, and the new record has both; only gitleaks was given the one with .env.
+    assert not Path(legacy["path"]).exists() and run["staging"]["public_path"] and run["staging"]["withheld"]==[".env"]
+    assert seen=={"semgrep":["app.py"],"gitleaks":[".env","app.py"],"osv":["app.py"]}
 
 
 async def test_scanner_locations_must_exist_in_the_staged_copy(engine,monkeypatch,tmp_path):

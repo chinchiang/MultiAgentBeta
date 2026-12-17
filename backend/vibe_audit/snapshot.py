@@ -225,6 +225,17 @@ def holds_source(directory: Path) -> bool:
     return False
 
 
+# The directories of credentials a tool keeps for its user: the snapshot never reads them (they are in _SKIP_DIRS), and a
+# scanner that has no use for secrets does not see them either.
+SECRET_DIRS = frozenset({".ssh", ".aws", ".azure", ".config", ".docker", ".kube", ".gnupg"})
+
+
+def secret_relative_path(relative: str) -> bool:
+    """Whether a staged file is, or sits in, what the snapshot treats as secret: by its own name, or any directory's."""
+    parts = Path(relative).parts
+    return any(part.lower() in SECRET_DIRS or _secret_path(Path(part)) for part in parts)
+
+
 def _secret_path(path: Path) -> bool:
     name = path.name.lower()
     return (name.startswith(".env") or name in _SECRET_NAMES
