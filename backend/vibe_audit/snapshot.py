@@ -37,7 +37,15 @@ _KEY_SUFFIX = r"(?:[_-]?key(?:[_-]?base)?)?"
 # Every pattern stays linear in the snapshot size; hostile sources can be megabytes of one token.
 # A name starts at a word start, or the lazy name scan would restart at every letter of a long word.
 # A backslash takes the character after it, so an escaped quote (JSON's \", Python's \') does not end the value.
-_SECRET_ASSIGNMENT = re.compile(rf'''(?im)(["']?(?:(?<![A-Za-z0-9_])[A-Za-z0-9_]*?(?:{_SECRET_WORDS}|token){_KEY_SUFFIX})["']?\s*[:=]\s*)(["'])((?:\\[^\r\n]|(?!\2)[^\\\r\n])*)(\2)''')
+# A JS/TS template literal (`...`) holds a value as a quoted string does; one that runs over lines is not matched.
+_SECRET_ASSIGNMENT = re.compile(rf'''(?im)(["']?(?:(?<![A-Za-z0-9_])[A-Za-z0-9_]*?(?:{_SECRET_WORDS}|token){_KEY_SUFFIX})["']?\s*[:=]\s*)(["'`])((?:\\[^\r\n]|(?!\2)[^\\\r\n])*)(\2)''')
+# A secret-like name passed as a string with its value as the next argument: PHP's define('DB_PASSWORD', 'x'),
+# os.environ.setdefault("DB_PASSWORD", "x"), headers.set("X-Api-Key", "x"), os.getenv("API_TOKEN", "x"). The lookahead finds the word once; the name is then
+# consumed without backtracking, so a long quoted word is scanned once.
+_SECRET_ARGUMENT = re.compile(rf'''(?i)((["'`])(?=[A-Za-z0-9_.-]*?(?:{_SECRET_WORDS}|token))[A-Za-z0-9_.-]*+\2\s*,\s*)(["'`])((?:\\[^\r\n]|(?!\3)[^\\\r\n])*)(\3)''')
+# A literal fallback after a secret-like name: process.env.DB_PASSWORD || "x", env.API_TOKEN ?? "x",
+# os.getenv("SECRET_KEY") or "x". The name ends a word, optionally closed by a quote and a parenthesis.
+_SECRET_FALLBACK = re.compile(rf'''(?i)((?<![A-Za-z0-9_])[A-Za-z0-9_]*?(?:{_SECRET_WORDS}|token){_KEY_SUFFIX}(?![A-Za-z0-9_])["'`]?\)?[^\S\r\n]*(?:\|\||\?\?|\bor\b)[^\S\r\n]*)(["'`])((?:\\[^\r\n]|(?!\2)[^\\\r\n])*)(\2)''')
 # A YAML block scalar ("password: |", ">-", "|2+") holds its value on the lines after the key: every line indented
 # past the key goes, with the blank lines between them, so the next key and any blank line after the block stay.
 # Group 1 is the key's indentation, group 2 the key and its separator, group 3 the block.
@@ -62,7 +70,6 @@ _UNQUOTED_TOKEN = re.compile(rf"""(?im){_LINE_KEY}token{_SEPARATOR})(?=[A-Za-z0-
 # Shell, Dockerfile and batch declarations hold literal values, so any secret-like name counts.
 # The lookahead finds the word once; the name is then consumed without backtracking.
 _ENV_DECLARATION = re.compile(rf"(?im)^([^\S\n]*(?:export|ENV|ARG|set|setx)\s+(?=[A-Za-z0-9_.-]*?(?:{_SECRET_WORDS}|token))[A-Za-z0-9_.-]*+\s*=\s*)([^\r\n#]+)")
-_DEFINE_SECRET = re.compile(rf'''(?i)(\bdefine\(\s*(["'])(?=[A-Za-z0-9_-]*?(?:{_SECRET_WORDS}|token))[A-Za-z0-9_-]*+\2\s*,\s*)(["'])([^\r\n]*?)(\3)''')
 _CONNECTION_PASSWORD = re.compile(r'''(?im)((?:^|[;"'])[^\S\n]*(?:password|pwd|accountkey|sharedaccesskey)\s*=\s*)([^;"'\r\n]+)''')
 _AUTH_FIELD = re.compile(r'''(?i)(["'](?:auth|identitytoken|registrytoken)["']\s*:\s*)(["'])([^"'\r\n]*)(\2)''')
 # credentials: "user:password" (a registry or basic-auth pair under a name that holds no secret word). The pair is
@@ -132,7 +139,7 @@ def redact_text(text: str, keep: frozenset[str] = frozenset()) -> str:
     stays readable. A value that only contains one is still redacted. A blank value has nothing to hide: the
     connection-string form otherwise matches just the space before a kept, quoted value."""
     def kept(value: str, replacement: str, original: str) -> str:
-        return original if not value.strip() or value.strip().strip("'\";,") in keep else replacement
+        return original if not value.strip() or value.strip().strip("'\"`;,") in keep else replacement
 
     text = _PRIVATE_KEY.sub("[REDACTED_PRIVATE_KEY]", text)
     text = _kubernetes_secret_values(text, kept)
@@ -142,7 +149,8 @@ def redact_text(text: str, keep: frozenset[str] = frozenset()) -> str:
     text = _UNQUOTED_SECRET.sub(lambda m: kept(m[4], m[1] + "[REDACTED]", m[0]), text)
     text = _UNQUOTED_TOKEN.sub(lambda m: kept(m[4], m[1] + "[REDACTED]", m[0]), text)
     text = _ENV_DECLARATION.sub(lambda m: kept(m[2], m[1] + "[REDACTED]", m[0]), text)
-    text = _DEFINE_SECRET.sub(lambda m: kept(m[4], m[1] + m[3] + "[REDACTED]" + m[5], m[0]), text)
+    text = _SECRET_ARGUMENT.sub(lambda m: kept(m[4], m[1] + m[3] + "[REDACTED]" + m[5], m[0]), text)
+    text = _SECRET_FALLBACK.sub(lambda m: kept(m[3], m[1] + m[2] + "[REDACTED]" + m[4], m[0]), text)
     text = _CONNECTION_PASSWORD.sub(lambda m: kept(m[2], m[1] + "[REDACTED]", m[0]), text)
     text = _AUTH_FIELD.sub(lambda m: kept(m[3], m[1] + m[2] + "[REDACTED]" + m[4], m[0]), text)
     text = _CREDENTIAL_PAIR.sub(lambda m: kept(m[2], m[1] + "[REDACTED]", m[0]), text)

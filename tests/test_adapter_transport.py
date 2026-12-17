@@ -442,6 +442,13 @@ def test_case_headers_are_bounded_in_count_length_and_character_set():
         assert case_headers_allowed({"X-H": value}) is False, value
 
 
+def test_an_operator_case_cannot_carry_the_metadata_server_header():
+    # GCP's metadata server answers only requests carrying Metadata-Flavor, in any letter case.
+    for name in ("Metadata-Flavor", "metadata-flavor", "METADATA-FLAVOR"):
+        assert case_headers_allowed({name: "Google"}) is False, name
+    assert case_headers_allowed({"X-Flavor": "Google"}) is True
+
+
 def test_a_case_without_a_method_is_a_get_for_the_side_effect_check():
     assert state_changing({}) is False and state_changing({}, operator_case=False) is False
     assert state_changing({"method": "post"}) is False and state_changing({"method": "post"}, operator_case=False) is True

@@ -60,6 +60,7 @@ def test_unmapped_and_refused_ips_cover_ipv4_ipv6_and_translations():
         "169.254.1.2",
         "100.100.100.200",
         "fd00:ec2::254",
+        "fd20:ce::254",
         "::ffff:169.254.169.254",
         "2002:a9fe:0102::1",
         "64:ff9b::169.254.169.254",

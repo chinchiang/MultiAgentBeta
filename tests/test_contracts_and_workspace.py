@@ -93,6 +93,28 @@ def test_scanner_snapshot_raw_secret_stays_private_and_detects_added_files(tmp_p
     assert not verify_staging(record)
 
 
+@pytest.mark.skipif(os.name!="posix",reason="POSIX modes and umask")
+def test_scanner_staging_copy_stays_traversable_under_a_strict_umask(tmp_path):
+    # The scanner container runs as another user; a directory the umask narrowed to 0700 would hide every file
+    # below it and the scan would look clean.
+    source=tmp_path/"source"
+    (source/"pkg"/"deep").mkdir(parents=True)
+    (source/"pkg"/"deep"/"app.py").write_text("value = input()\n")
+    (source/"top.py").write_text("value = input()\n")
+    previous=os.umask(0o077)
+    try:
+        record=stage_source(str(source),tmp_path/"private")
+    finally:
+        os.umask(previous)
+    copy=Path(record["path"])
+    for directory in (copy,copy/"pkg",copy/"pkg"/"deep"):
+        assert directory.stat().st_mode & 0o777==0o755, directory
+    for staged in (copy/"top.py",copy/"pkg"/"deep"/"app.py"):
+        assert staged.stat().st_mode & 0o777==0o444, staged
+    assert (tmp_path/"private").stat().st_mode & 0o777==0o700
+    assert discard_staging(record,tmp_path/"private")
+
+
 def test_scanner_staging_root_is_private_and_copy_is_discarded(tmp_path):
     source=tmp_path/"source"
     (source/"pkg").mkdir(parents=True)

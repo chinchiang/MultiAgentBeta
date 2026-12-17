@@ -445,7 +445,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
 class TargetAddressTests(unittest.TestCase):
     def test_refused_target_addresses(self):
         import ipaddress
-        refused = ["169.254.169.254", "169.254.1.1", "fe80::1", "fd00:ec2::254", "100.100.100.200", "0.0.0.0", "::",
+        refused = ["169.254.169.254", "169.254.1.1", "fe80::1", "fd00:ec2::254", "fd20:ce::254", "100.100.100.200", "0.0.0.0", "::",
                    "224.0.0.1", "ff02::1", "255.255.255.255", "240.0.0.1", "::ffff:169.254.169.254", "fec0::1",
                    # NAT64 and 6to4 spellings of the metadata address.
                    "64:ff9b::a9fe:a9fe", "64:ff9b:1::a9fe:a9fe", "2002:a9fe:a9fe::1"]

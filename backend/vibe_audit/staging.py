@@ -47,14 +47,27 @@ def stage_source(source_path: str, private_root: str | Path, *, expected_snapsho
     target = private / uuid.uuid4().hex
     # 0755 is deliberate: the whitebox worker container (UID 65532) bind-mounts this
     # directory and must traverse it, so host-side privacy rests on the 0700 parent
-    # above, not on this copy's own mode. Do not tighten it here.
+    # above, not on this copy's own mode. Do not tighten it here. mkdir's mode passes
+    # through the umask (a service run with UMask=0077 would make it 0700), so it is set again.
     target.mkdir(mode=0o755)
+    os.chmod(target, 0o755)  # noqa: S103  (the scanner container user must traverse it; the 0700 parent keeps it private)
     try:
         return _copy_source(source, target, expected_snapshot, max_files, max_bytes)
     except BaseException:
         # A partial copy can already hold secret files; it must not outlive the failed intake.
         remove_private_tree(target)
         raise
+
+
+def _traversable_parents(target: Path, destination: Path) -> None:
+    """Create the directories between the copy's root and a staged file, each 0755 whatever the umask, so the
+    scanner container's user can reach the file: an unreadable directory would look like a clean scan."""
+    directory = target
+    for part in destination.relative_to(target).parts[:-1]:
+        directory = directory / part
+        if not directory.is_dir():
+            directory.mkdir()
+            os.chmod(directory, 0o755)  # noqa: S103  (as the copy root above)
 
 
 def _copy_source(source: Path, target: Path, expected_snapshot: dict | None, max_files: int, max_bytes: int) -> dict:
@@ -104,7 +117,7 @@ def _copy_source(source: Path, target: Path, expected_snapshot: dict | None, max
             if len(content) + total > max_bytes or (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
                 raise ValueError("Scanner input changed during read")
             destination = target / relative
-            destination.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
+            _traversable_parents(target, destination)
             with destination.open("xb") as output:
                 output.write(content)
             destination.chmod(0o444)

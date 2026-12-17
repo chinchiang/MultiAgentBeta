@@ -25,6 +25,8 @@ _FORBIDDEN_HEADERS = {
     "x-http-method-override", "x-http-method", "x-method-override", "x-original-method",
     "x-original-url", "x-original-uri", "x-rewrite-url", "x-forwarded-prefix", "x-forwarded-path",
     "x-forwarded-uri", "x-envoy-original-path",
+    # GCP's metadata server answers only requests carrying it; no staging target needs it from a sealed case.
+    "metadata-flavor",
 }
 # The worker adds these to reach its relay; a sealed case cannot carry them.
 RELAY_HEADERS = frozenset({"x-vibe-case", "x-vibe-identity", "x-schemathesis-testcaseid"})
