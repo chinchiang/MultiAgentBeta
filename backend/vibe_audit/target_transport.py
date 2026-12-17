@@ -339,7 +339,10 @@ def send_pinned_request(
             encoding = response.getheader("Content-Encoding", "identity").lower()  # pragma: no mutate (header names and the default are compared case-insensitively)
             if encoding not in {"", "identity"}:
                 raise TransportRefused("compressed", delivered=True, status_code=response.status)
-            raw_length = response.getheader("Content-Length")  # pragma: no mutate (header names are case-insensitive)
+            # A HEAD answer, or a 204, has no body whatever its Content-Length says: for HEAD that is the length a GET
+            # would have, so a large download's HEAD is an observation, not a response too large to read.
+            bodiless = method == "HEAD" or response.status == 204
+            raw_length = None if bodiless else response.getheader("Content-Length")  # pragma: no mutate (header names are case-insensitive)
             expected_length: int | None = None
             if raw_length is not None:
                 if raw_length.startswith("-") and raw_length[1:].isascii() and raw_length[1:].isdigit():
@@ -349,7 +352,6 @@ def send_pinned_request(
                 expected_length = int(raw_length)
                 if expected_length > max_response_bytes:
                     raise TransportRefused("declared_too_large", delivered=True, status_code=response.status)
-            bodiless = method == "HEAD" or response.status == 204
             if bodiless:
                 raw = b""
                 size = 0

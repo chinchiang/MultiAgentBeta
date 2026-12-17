@@ -621,6 +621,8 @@ class Store:
 
     def save_setting(self, kind: str, key: str, value: dict):
         with self.lock:
+            # A project or model profile is a write like a run's: a process whose database claim was taken writes none.
+            self.confirm_controller()
             self._execute(self.sql["upsert_setting"], (kind,key,json.dumps(value,ensure_ascii=False)))
 
     def settings(self, kind: str):

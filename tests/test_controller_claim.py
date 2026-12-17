@@ -252,6 +252,21 @@ def test_a_reconnect_confirms_the_lock_before_its_statement(tmp_path):
         store.close()
 
 
+def test_a_setting_is_written_only_while_the_controller_claim_holds(tmp_path, monkeypatch):
+    # SQLite has no claim to lose; standing in for a claim another process took, the check refuses the write.
+    store = Store(tmp_path)
+    try:
+        store.save_setting("projects", "p", {"id": "p", "name": "kept"})
+        def taken():
+            raise ControllerBusy("Another Vibe Audit process already controls this database")
+        monkeypatch.setattr(store, "confirm_controller", taken)
+        with pytest.raises(ControllerBusy):
+            store.save_setting("projects", "p", {"id": "p", "name": "must not be written"})
+        assert store.settings("projects") == [{"id": "p", "name": "kept"}]
+    finally:
+        store.close()
+
+
 def test_a_controller_whose_lock_was_taken_writes_nothing(tmp_path):
     import psycopg
     from vibe_audit import store as module
@@ -269,7 +284,10 @@ def test_a_controller_whose_lock_was_taken_writes_nothing(tmp_path):
             store.save(run)
         with pytest.raises(ControllerBusy):
             store.update_job("job", "sent", {})
+        with pytest.raises(ControllerBusy):
+            store.save_setting("projects", "p", {"id": "p"})
         assert store.get(run["id"])["name"] == "Taken over"
+        assert store.settings("projects") == []
     finally:
         other.close()
         store.close()

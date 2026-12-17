@@ -74,6 +74,20 @@ def supervisor_manifest(manifest):
     return narrow
 
 
+def redact_record(path,manifest):
+    """Rewrite a supervisor's on-disk record with every credential the run knows of removed. A record that is missing
+    or unreadable is left as it is: there is nothing in it to rewrite."""
+    try: record=json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError,ValueError): return
+    partial=Path(path).with_name(Path(path).name+".tmp")
+    try:
+        partial.write_text(json.dumps(redact_credentials(record,manifest)),encoding="utf-8")
+        os.replace(partial,path)
+    except OSError as exc:
+        note_failure("supervisor record redaction",exc)
+        partial.unlink(missing_ok=True)
+
+
 def phase_scope(manifest,phase):
     """A white-box task's supervisor sends nothing to a target, so it gets no target scope, identities or credentials."""
     return manifest if phase=="blackbox" else {k:v for k,v in manifest.items() if k not in {"target_url","allowed_target_ips","allowed_requests","auth_profiles","target_ca_pem"}}
@@ -587,6 +601,10 @@ class WorkerRuntime:
         if result.get("cleanup_confirmed") is True and proc.returncode is not None:
             # The worker is gone; its inputs, outputs and unredacted supervisor record must not stay on disk.
             result["work_dir_removed"]=remove_private_tree(private)
+        if result.get("work_dir_removed") is not True and proc.returncode is not None:
+            # The tree stays for the operator while cleanup is unconfirmed. The supervisor never holds the model keys,
+            # so a key a target echoed is still in its record; it has stopped writing, and the controller redacts it.
+            redact_record(private/"supervisor-result.json",manifest)
         return redact_credentials(finish_result(spec,result),manifest)
 
     async def _revoke(self,cap,reason):

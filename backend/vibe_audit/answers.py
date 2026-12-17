@@ -89,7 +89,7 @@ class ProbeDenied(PolicyError):
 
 
 class ModelAnswers:
-    def __init__(self, run, *, store, port, lock, check_active, timeout=None):
+    def __init__(self, run, *, store, port, lock, check_active, timeout=None, time_left=None):
         self.run = run
         self.store = store
         self.port = port
@@ -97,6 +97,9 @@ class ModelAnswers:
         self.check_active = check_active
         # A send timeout that replaces the profile's; None keeps the profile's own.
         self.timeout = timeout
+        # The seconds the run's time budget has left, or None for answers no run's time bounds. No call waits longer,
+        # so a profile's 30-minute timeout cannot carry a run far past a one-minute budget.
+        self.time_left = time_left
         # False for an account with no event log: what its answer met goes back to its caller, not into a run.
         self.events = True
 
@@ -209,7 +212,9 @@ class ModelAnswers:
                 pending = amount
                 cost["model_calls"] += 1
                 try:
-                    result = await self.port.send(profile, messages, schema=schema, output_limit=profile["max_output_tokens"], timeout=timeout, policy=self.policy())
+                    # reserve() has just checked the time budget, so some is left; the floor is the profile timeout's own.
+                    limit = timeout if self.time_left is None else min(timeout, max(self.time_left(), 1))
+                    result = await self.port.send(profile, messages, schema=schema, output_limit=profile["max_output_tokens"], timeout=limit, policy=self.policy())
                     tokens = int(result.usage["tokens"])
                 except ProviderError as exc:
                     tokens = int(exc.usage.get("tokens") or 0)

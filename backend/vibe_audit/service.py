@@ -697,7 +697,8 @@ class Engine:
     def answers(self,run):
         """The paid model answers of this run's armed attempt."""
         from .answers import ModelAnswers
-        return ModelAnswers(run,store=self.store,port=self.model_port,lock=self.locks[run["id"]],check_active=lambda: self.check_active(run))
+        return ModelAnswers(run,store=self.store,port=self.model_port,lock=self.locks[run["id"]],check_active=lambda: self.check_active(run),
+                            time_left=lambda: run["manifest"]["budget"]["max_seconds"]-elapsed_seconds(run))
 
     def keep_verified_references(self,run,source,items,field,label):
         """Drop citations that do not match the already-read frozen snapshot and record each as a limitation: once
