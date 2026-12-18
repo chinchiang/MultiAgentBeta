@@ -1,0 +1,61 @@
+# A version tag builds the release here, not on a maintainer's machine: the archive, its SBOM, the tool image's SBOM and
+# SHA256SUMS are packaged from the tagged commit, their provenance is attested with GitHub's Sigstore-backed build
+# provenance, and they are published as a draft release a maintainer reviews and publishes. Anyone can then check that a
+# file came from this repository's workflow at that commit:
+#   gh attestation verify vibe-audit-<version>.zip --repo <owner>/<repo>
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    # Only this job writes: the draft release (contents), the attestation's signing identity (id-token) and its record.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # The tag is read from the environment, never spliced into the script.
+      - name: The tag names the version in pyproject.toml
+        run: |
+          version="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME does not name version $version" >&2; exit 1; }
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      # The archive ships the committed bundle, so it must be exactly what the committed sources build.
+      - run: git add -N frontend/dist && git diff --exit-code -- frontend/dist
+      - run: python scripts/package-release.py --check
+      # The commit time stamps both SBOMs, so the same tag gives the same SBOM bytes.
+      - name: Package the release
+        run: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python scripts/package-release.py
+      - name: Collect what is published
+        run: |
+          mkdir release
+          mv ../vibe-audit-*.zip ../vibe-audit-*.zip.sha256 ../vibe-audit-*.cdx.json ../vibe-audit-*.SHA256SUMS release/
+          (cd release && sha256sum -c vibe-audit-*.SHA256SUMS)
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* --draft --verify-tag --title "Vibe Audit ${GITHUB_REF_NAME#v}" \
+            --notes "Built by .github/workflows/release.yml from $GITHUB_REF_NAME. Check a file with: gh attestation verify <file> --repo $GITHUB_REPOSITORY; check the downloads with: sha256sum -c vibe-audit-${GITHUB_REF_NAME#v}.SHA256SUMS"

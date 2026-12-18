@@ -1,15 +1,23 @@
 """Package only project deliverables; exclude credentials, live data, caches and local tool state.
 
-  python scripts/package-release.py                  write source-manifest.sha256, the release archive and its SBOM
+  python scripts/package-release.py                  write source-manifest.sha256, the release archive, its SBOMs and SHA256SUMS
   python scripts/package-release.py --manifest-only  regenerate source-manifest.sha256 only
   python scripts/package-release.py --check          fail if source-manifest.sha256 does not match the tree
   python scripts/package-release.py --sbom PATH      write the release's SBOM only
+  python scripts/package-release.py --tools-sbom PATH  write the tool image's SBOM only
 
 The SBOM (CycloneDX 1.6 JSON) lists what the release runs: every pin of requirements.lock.txt, with the sha256 of each
 file PyPI publishes for it, and every npm package frontend/dist is built from (frontend/package-lock.json without its
 dev dependencies), with its sha512 and license. It is read from the lock files alone, so one commit gives the same
-bytes anywhere; SOURCE_DATE_EPOCH, when set, becomes its timestamp. The test and lint tools, the worker and scanner
-images and the operator's models are not in it: the images are built from deploy/ by the operator.
+bytes anywhere; SOURCE_DATE_EPOCH, when set, becomes its timestamp. The test and lint tools, the images and the
+operator's models are not in it: the images are built from deploy/ by the operator.
+
+The tool image (deploy/worker/Dockerfile.tools.locked) has an SBOM of its own, read the same way from what its Dockerfile
+installs: both Python locks of deploy/worker/locks with their hashes, every package of its npm lock (npm ci installs them
+all), the Debian packages at the versions apt-get names and both base images by digest. The base images' own operating
+system packages are not in it, and the image the operator builds is not scanned: this is what the locks say it holds.
+The worker and scanner images have none. SHA256SUMS names the archive and both SBOMs; .github/workflows/release.yml
+builds them from a version tag and attests their provenance.
 """
 from pathlib import Path, PureWindowsPath
 import argparse
@@ -57,9 +65,10 @@ def check(root=ROOT):
     return sorted({line.split("  ", 1)[1] for line in old ^ new}, key=PureWindowsPath)
 
 
-def _python_components(root):
-    """The product's Python pins: requirements.lock.txt, which holds exactly what pyproject's dependencies need."""
-    text = (root/"requirements.lock.txt").read_text(encoding="ascii")
+def _python_components(root, lock=None):
+    """The pins of a hash-checked Python lock; by default the product's, requirements.lock.txt, which holds exactly what
+    pyproject's dependencies need."""
+    text = (lock or root/"requirements.lock.txt").read_text(encoding="ascii")
     components = []
     for entry in re.findall(r"^[A-Za-z0-9][^\r\n]*(?:\r?\n {4}[^\r\n]*)*", text, re.M):
         name, version = re.match(r"([A-Za-z0-9][A-Za-z0-9._-]*)==([^ ;\\\r\n]+)", entry).groups()
@@ -71,15 +80,19 @@ def _python_components(root):
     return components
 
 
-def _npm_components(root):
-    """The npm packages the built console is made of: the lock's packages that are not development dependencies."""
-    packages = json.loads((root/"frontend"/"package-lock.json").read_text(encoding="utf-8"))["packages"]
+def _npm_components(root, lock=None, shipped_only=True):
+    """The packages of an npm lock; by default the ones the built console is made of, the console lock's packages that
+    are not development dependencies."""
+    packages = json.loads((lock or root/"frontend"/"package-lock.json").read_text(encoding="utf-8"))["packages"]
     components = []
     for path, info in sorted(packages.items()):
-        if not path or info.get("dev") or info.get("devOptional"):
+        if not path or (shipped_only and (info.get("dev") or info.get("devOptional"))):
             continue
         name = path.rsplit("node_modules/", 1)[-1]
         purl = "pkg:npm/" + name.replace("@", "%40", 1) + "@" + info["version"]
+        # The same version nested under several packages is one package, listed once.
+        if any(c["bom-ref"] == purl for c in components):
+            continue
         component = {"type": "library", "bom-ref": purl, "name": name, "version": info["version"], "purl": purl}
         algorithm, _, value = info.get("integrity", "").partition("-")
         if algorithm == "sha512":
@@ -90,6 +103,58 @@ def _npm_components(root):
     return components
 
 
+def _tool_python_components(root):
+    """Both Python locks the tool image installs: its build backend first, then the tools."""
+    locks = root/"deploy"/"worker"/"locks"
+    return _python_components(root, locks/"python-build-requirements.txt") + _python_components(root, locks/"python-requirements.txt")
+
+
+def _tool_npm_components(root):
+    """Every package of the tool image's npm lock: npm ci installs them all, development ones included."""
+    return _npm_components(root, root/"deploy"/"worker"/"locks"/"package-lock.json", shipped_only=False)
+
+
+def _tool_image_components(root):
+    """The Debian packages apt-get installs at their pinned versions, and the base images by digest."""
+    dockerfile = re.sub(r"\\\r?\n\s*", " ", (root/"deploy"/"worker"/"Dockerfile.tools.locked").read_text(encoding="utf-8"))
+    components = []
+    for registry, name, digest in re.findall(r"^FROM (\S+)/([^/@\s]+)@sha256:([0-9a-f]{64})", dockerfile, re.M):
+        purl = f"pkg:oci/{name}@sha256%3A{digest}?repository_url={registry}/{name}"
+        components.append({"type": "container", "bom-ref": purl, "name": name, "version": "sha256:" + digest, "purl": purl,
+                           "hashes": [{"alg": "SHA-256", "content": digest}]})
+    for line in re.findall(r"apt-get install ([^&]+)", dockerfile):
+        for item in line.split():
+            if "=" in item and not item.startswith("-"):
+                name, version = item.split("=", 1)
+                # The snapshot's suites are bookworm; purl percent-encodes the + of a Debian version.
+                purl = f"pkg:deb/debian/{name}@{version.replace('+', '%2B')}?distro=bookworm"
+                components.append({"type": "library", "bom-ref": purl, "name": name, "version": version, "purl": purl})
+    return components
+
+
+def _bill(component, components, depends):
+    """A CycloneDX 1.6 document as bytes, its serial number derived from its content."""
+    metadata = {"component": component,
+                "tools": {"components": [{"type": "application", "name": "scripts/package-release.py", "version": VERSION}]}}
+    if os.environ.get("SOURCE_DATE_EPOCH"):
+        metadata["timestamp"] = datetime.fromtimestamp(int(os.environ["SOURCE_DATE_EPOCH"]), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    document = {"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1, "metadata": metadata,
+                "components": components, "dependencies": [{"ref": component["bom-ref"], "dependsOn": depends}]}
+    body = json.dumps(document, indent=2, sort_keys=True)
+    document["serialNumber"] = "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, "vibe-audit-sbom:" + hashlib.sha256(body.encode()).hexdigest()))
+    return (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def tools_sbom(root=ROOT):
+    """The tool image's CycloneDX 1.6 SBOM as bytes, reproducible from its Dockerfile and lock files."""
+    image = "pkg:generic/vibeaudit-tools@" + VERSION
+    components = _tool_image_components(root) + _tool_python_components(root) + _tool_npm_components(root)
+    component = {"type": "container", "bom-ref": image, "name": "vibeaudit-tools", "version": VERSION, "purl": image,
+                 "description": "Built by the operator from deploy/worker/Dockerfile.tools.locked"}
+    # The image holds every component; the locks do not say which of them the tools import directly.
+    return _bill(component, components, sorted(c["bom-ref"] for c in components))
+
+
 def sbom(root=ROOT):
     """The release's CycloneDX 1.6 SBOM as bytes: reproducible from the lock files, its serial number derived from them."""
     project = "pkg:generic/vibe-audit@" + VERSION
@@ -98,16 +163,9 @@ def sbom(root=ROOT):
     direct = [re.split(r"[\[=<>!~ ]", spec, maxsplit=1)[0] for spec in _project_dependencies(root)]
     depends = sorted({c["bom-ref"] for c in python if re.sub(r"[-_.]+", "-", c["name"]).lower() in {re.sub(r"[-_.]+", "-", d).lower() for d in direct}}
                      | {c["bom-ref"] for c in npm if c["name"] in lock.get("dependencies", {})})
-    metadata = {"component": {"type": "application", "bom-ref": project, "name": "vibe-audit", "version": VERSION,
-                              "licenses": [{"license": {"id": "Apache-2.0"}}], "purl": project},
-                "tools": {"components": [{"type": "application", "name": "scripts/package-release.py", "version": VERSION}]}}
-    if os.environ.get("SOURCE_DATE_EPOCH"):
-        metadata["timestamp"] = datetime.fromtimestamp(int(os.environ["SOURCE_DATE_EPOCH"]), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    document = {"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1, "metadata": metadata,
-                "components": python + npm, "dependencies": [{"ref": project, "dependsOn": depends}]}
-    body = json.dumps(document, indent=2, sort_keys=True)
-    document["serialNumber"] = "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, "vibe-audit-sbom:" + hashlib.sha256(body.encode()).hexdigest()))
-    return (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    component = {"type": "application", "bom-ref": project, "name": "vibe-audit", "version": VERSION,
+                 "licenses": [{"license": {"id": "Apache-2.0"}}], "purl": project}
+    return _bill(component, python + npm, depends)
 
 
 def _project_dependencies(root):
@@ -120,25 +178,34 @@ def package(root=ROOT):
     (root/MANIFEST).write_bytes(render(names, root))
     names.append(MANIFEST)
     archive = root.parent/("vibe-audit-"+VERSION+".zip")
-    bill = sbom(root)
-    # The SBOM goes into the archive and next to it, where a scanner can read it without unpacking anything.
+    bill, tools = sbom(root), tools_sbom(root)
+    # The SBOMs go into the archive and next to it, where a scanner can read them without unpacking anything.
     sbom_file = root.parent/("vibe-audit-"+VERSION+".cdx.json")
     sbom_file.write_bytes(bill)
+    tools_file = root.parent/("vibe-audit-"+VERSION+"-tools.cdx.json")
+    tools_file.write_bytes(tools)
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as output:
         for name in names:
             output.write(root/name, "vibe-audit/"+name)
         output.writestr("vibe-audit/sbom.cdx.json", bill)
+        output.writestr("vibe-audit/tools-sbom.cdx.json", tools)
     with zipfile.ZipFile(archive) as output:
         assert output.testzip() is None
         packed = output.namelist()
         assert "vibe-audit/frontend/dist/index.html" in packed
         assert "vibe-audit/docs/VALIDATION.md" in packed
         assert output.read("vibe-audit/sbom.cdx.json") == bill
+        assert output.read("vibe-audit/tools-sbom.cdx.json") == tools
         assert not any(part.startswith(PRIVATE) or part in {".claude", ".git", "node_modules", "__pycache__"} for name in packed for part in Path(name).parts[1:])
     checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
     archive.with_suffix(".zip.sha256").write_text(checksum+"  "+archive.name+"\n", encoding="ascii")
+    # One list of every published file, in the format sha256sum -c reads.
+    checksums = root.parent/("vibe-audit-"+VERSION+".SHA256SUMS")
+    checksums.write_text("".join(hashlib.sha256(path.read_bytes()).hexdigest()+"  "+path.name+"\n" for path in (archive, sbom_file, tools_file)),
+                         encoding="ascii")
     return {"archive": str(archive), "files": len(names), "bytes": archive.stat().st_size, "sha256": checksum,
-            "sbom": str(sbom_file), "sbom_sha256": hashlib.sha256(bill).hexdigest()}
+            "sbom": str(sbom_file), "sbom_sha256": hashlib.sha256(bill).hexdigest(),
+            "tools_sbom": str(tools_file), "checksums": str(checksums)}
 
 
 def main():
@@ -147,6 +214,7 @@ def main():
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--manifest-only", action="store_true")
     mode.add_argument("--sbom", metavar="PATH", type=Path)
+    mode.add_argument("--tools-sbom", metavar="PATH", type=Path)
     args = parser.parse_args()
     if args.check:
         stale = check()
@@ -158,6 +226,10 @@ def main():
         bill = sbom()
         args.sbom.write_bytes(bill)
         print(json.dumps({"sbom": str(args.sbom), "components": len(json.loads(bill)["components"]), "sha256": hashlib.sha256(bill).hexdigest()}))
+    elif args.tools_sbom:
+        bill = tools_sbom()
+        args.tools_sbom.write_bytes(bill)
+        print(json.dumps({"sbom": str(args.tools_sbom), "components": len(json.loads(bill)["components"]), "sha256": hashlib.sha256(bill).hexdigest()}))
     elif args.manifest_only:
         names = deliverables()
         (ROOT/MANIFEST).write_bytes(render(names))

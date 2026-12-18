@@ -21,6 +21,8 @@ docker image inspect vibeaudit-worker:test --format '{{.Id}}'
 
 工具映像必須包含 `python3` 與固定版本的工具執行檔。靜態工具完全離線執行。OSV 需要另外佈建並驗證過的資料庫快照，目錄中要有 `osv-scanner/`；該目錄會以唯讀方式掛載到 `/opt/osv-db`。worker 不會下載任何資料庫。映像的安裝與拉取只在受信任的佈建階段進行。
 
+`Dockerfile.tools.locked` 建出的工具映像有自己的 CycloneDX SBOM：`python scripts/package-release.py --tools-sbom PATH`，發行物也附上一份（`tools-sbom.cdx.json`）。它由 Dockerfile 與 `locks/` 產生，列出兩份 Python 鎖定檔的每個釘選、npm 鎖定檔的每個套件、釘版的 apt 套件與兩個基底映像的 digest；不含基底映像本身的作業系統套件，也不是掃描你實際建出的映像。
+
 `scripts/provision-runtime.py` 會查這個 tag 並記錄它的 image ID；它寫入的 lease TTL（10 秒）就是 Docker 整合測試使用的值。也可以把 `runtime.example.json` 複製到受保護的設定路徑，填入映像 digest 與選用的 `offline_db_dir`，再設定 `VIBEAUDIT_RUNTIME_CONFIG` 與其中引用的資料庫環境變數。work root 要放在原生 Linux 檔案系統上，且只限 controller／supervisor 帳號存取（Unix socket 路徑必須在作業系統長度上限內）。HTTP 目標的測試身分只能引用明確列入允許清單的 `VIBEAUDIT_` 環境變數。
 
 設定 `VIBEAUDIT_TEST_DATABASE_URL` 與 `VIBEAUDIT_TEST_WORKER_IMAGE` 後，即可執行實際的本機整合測試。沒有這些變數時，真正的 Docker／PostgreSQL 檢查會明確 skip。不需要任何雲端模型帳號。
@@ -84,6 +86,8 @@ are completely offline. OSV requires a separately provisioned and verified
 database snapshot whose directory contains `osv-scanner/`; that directory is
 mounted read-only at `/opt/osv-db`. No database download is performed by a
 worker. Image installation/pulls occur only during trusted provisioning.
+
+The tool image built from `Dockerfile.tools.locked` has a CycloneDX SBOM of its own: `python scripts/package-release.py --tools-sbom PATH`, and each release carries one (`tools-sbom.cdx.json`). It is read from the Dockerfile and `locks/`: every pin of both Python locks, every package of the npm lock, the pinned apt packages and both base images by digest. It does not list the base images' own operating system packages, and it is not a scan of the image you built.
 
 `scripts/provision-runtime.py` looks this tag up and records its image ID; the
 lease TTL it writes (10 seconds) is the one the Docker integration runs used.
