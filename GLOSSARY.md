@@ -39,7 +39,7 @@ _避免_：steps（operator 案例的欄位名）、`allowed_requests`（那是�
 **來源（source）**：
 請求計畫裡一步請求是誰寫的：模型、操作者，或引擎。只有列在操作者自己案例清單、而且不是模型寫的案例才算操作者的，其餘都是引擎的；模型寫的步驟受最嚴的請求規則約束。
 程式裡：每一步的 `source`，由 `request_rules._source` 判定。
-_避免_：designed_by（案例的欄位，不等於每一步的來源）、作者、provenance（另指證據的來源證明）
+_避免_：designed_by（案例的欄位，不等於每一步的來源）、作者、provenance（另指觀測的 `provenance` 欄位，以及發行的建置來源證明）
 
 **執行範圍（run scope）**：
 操作者為一次 run 允許的方法與確切路徑清單，每一項還可以註明模型寫的請求能不能帶本文、能用哪些 header 值。它只是外框：每一步請求都必須在裡面，哪一步能送、以什麼身分送，由請求計畫決定。
@@ -67,6 +67,13 @@ _避免_：cleanup（案例的清理欄位，只是生命週期的一部分）
 一個 run 已持久化的事件，依 seq 交給跟隨者，並判斷 run 何時不會再有新事件：已結束、已刪除，或狀態為 running／cancelling 且讀取前後都沒有嘗試持有。created 會繼續等候。首次訂閱、收到提交或嘗試結束通知，以及等候心跳逾時時，都會讀取；SSE（`GET /api/runs/{id}/events`）只是傳送方式。
 程式裡：`progress.py` 的 `ProgressFeed`。
 _避免_：事件輪詢、SSE 迴圈
+
+## 發行
+
+**建置來源證明（build provenance）**：
+證明一個發行檔是由這個 repo 的 release workflow、從哪個 commit 與 tag 建置出來的紀錄。GitHub Actions 以 Sigstore 簽署，任何人都能用 `gh attestation verify` 核對；它證明的是檔案從哪裡建出來，不證明檔案裡的程式安全。
+程式裡：`.github/workflows/release.yml` 的 `actions/attest-build-provenance` 步驟，對象是 zip、兩份 SBOM 與 `SHA256SUMS`。
+_避免_：單獨寫 provenance（另指觀測的 `provenance` 欄位，記錄是哪個 harness 收集器產生的，例如 `adapter.http`，只有受信任的才被 oracle 採計）、簽章（簽的是這份證明，不是檔案本身）
 
 ---
 
@@ -111,7 +118,7 @@ _Avoid_: steps (an operator case's field), `allowed_requests` (the run scope's f
 **Source**:
 Who wrote one step of a request plan: the model, the operator or the engine. Only a case on the operator's own case list that the model did not write is the operator's, every other is the engine's; a step the model wrote is held to the strictest request rules.
 In the code: each step's `source`, decided by `request_rules._source`.
-_Avoid_: designed_by (a case's field, not each step's source), author, provenance (the evidence's proof of origin)
+_Avoid_: designed_by (a case's field, not each step's source), author, provenance (an observation's `provenance` field, and a release's build provenance)
 
 **Run scope**:
 The methods and exact paths the operator allows for one run, each of which may also say whether a model-written request may carry a body and which header values it may use. It is only the outer bound: every request step must be inside it, and which step may be sent, as which identity, the request plan decides.
@@ -139,3 +146,10 @@ _Avoid_: cleanup (the case's cleanup field, only one part of the lifecycle)
 A run's stored events handed to a follower in seq order, together with the moment the run will have no more: it settled, it was removed, or it is running or cancelling and no attempt holds it before or after the read. A created run stays subscribed. The feed reads on subscription, on commit or attempt-end notifications, and on heartbeat timeout; SSE (`GET /api/runs/{id}/events`) is only how it is delivered.
 In the code: `ProgressFeed` in `progress.py`.
 _Avoid_: event polling, SSE loop
+
+## Releases
+
+**Build provenance**:
+The record that a release file was built by this repository's release workflow, from which commit and tag. GitHub Actions signs it through Sigstore and anyone can check it with `gh attestation verify`; it shows where a file was built, not that the code in it is safe.
+In the code: the `actions/attest-build-provenance` step of `.github/workflows/release.yml`, whose subjects are the zip, both SBOMs and `SHA256SUMS`.
+_Avoid_: bare provenance (an observation's `provenance` field, naming the harness collector that produced it such as `adapter.http`; only trusted ones count for an oracle), signature (what is signed is this record, not the file itself)
