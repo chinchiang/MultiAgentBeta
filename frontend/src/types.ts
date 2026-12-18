@@ -144,6 +144,8 @@ export interface Review {
   input_hash: string;
   simulated: boolean;
   answered_by?: string;
+  /** Live reviews only: false for the one reviewer that read none of the commander's focus. */
+  commander_focus?: boolean;
 }
 export interface Threat {
   id: string;
