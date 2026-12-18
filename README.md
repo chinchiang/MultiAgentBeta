@@ -162,6 +162,7 @@ MultiAgentBeta/
 ├── .github/workflows/mutation.yml     # mutmut 突變測試：閘門與解析模組的每個突變都要被測試抓到（scripts/mutation-test.py）
 ├── .github/workflows/mutation-pr.yml  # pull request 只對改動的函式做突變測試（scripts/mutation-test.py --changed）
 ├── .github/workflows/dependency-drift.yml  # 每週列出落後登錄站的固定版本與 OSV 公告（scripts/dependency-drift.py）
+├── .github/workflows/release.yml   # 推上 v* tag 時建置發行物、兩份 SBOM 與 SHA256SUMS，附建置來源證明，建立 draft Release
 ├── .claude/                       # SessionStart hook：本機與雲端 session 開始時建好 .venv（不進發佈檔）
 ├── CLAUDE.md                      # 開發指引（不進發佈檔）
 ├── IMPLEMENTATION.md              # API 與模組契約
@@ -169,7 +170,7 @@ MultiAgentBeta/
 ├── CODING_STANDARDS.md            # 程式碼審查時的判斷題（工具抓不到的部分）
 ├── README.md · LICENSE · NOTICE
 ├── pyproject.toml · requirements.lock.txt · requirements.dev.lock.txt · requirements.mutation.lock.txt · requirements.audit.lock.txt   # 固定版本並檢查雜湊的相依套件：第一份是產品執行期需要的全部，第二份是測試與 lint 工具（跑測試時和第一份一起裝），後兩份只供突變測試與 pip-audit
-└── source-manifest.sha256         # 每個被追蹤檔案的雜湊清單（scripts/package-release.py；發行時另產生 CycloneDX SBOM，放進 zip 也放在旁邊）
+└── source-manifest.sha256         # 每個被追蹤檔案的雜湊清單（scripts/package-release.py；發行時另產生發行物與工具映像的 CycloneDX SBOM，放進 zip 也放在旁邊）
 ```
 
 ## 安全政策
@@ -374,6 +375,7 @@ MultiAgentBeta/
 ├── .github/workflows/mutation.yml     # mutmut mutation testing: every mutant of the gate and parser modules must be caught (scripts/mutation-test.py)
 ├── .github/workflows/mutation-pr.yml  # a pull request mutates only the functions it changed (scripts/mutation-test.py --changed)
 ├── .github/workflows/dependency-drift.yml  # weekly: pins behind their registries and OSV advisories (scripts/dependency-drift.py)
+├── .github/workflows/release.yml   # a v* tag builds the release, both SBOMs and SHA256SUMS, attests their provenance and drafts the release
 ├── .claude/                       # SessionStart hook: builds .venv when a local or cloud session starts (excluded from releases)
 ├── CLAUDE.md                      # development guide (excluded from releases)
 ├── IMPLEMENTATION.md              # API and module contracts
@@ -381,7 +383,7 @@ MultiAgentBeta/
 ├── CODING_STANDARDS.md            # judgement calls for code review (what no tool catches)
 ├── README.md · LICENSE · NOTICE
 ├── pyproject.toml · requirements.lock.txt · requirements.dev.lock.txt · requirements.mutation.lock.txt · requirements.audit.lock.txt   # pinned, hash-checked dependencies: the first is everything the product runs, the second the test and lint tools (installed with the first to run the tests), the last two only for mutation testing and pip-audit
-└── source-manifest.sha256         # hash list of every tracked file (scripts/package-release.py; a release also gets a CycloneDX SBOM, inside the zip and beside it)
+└── source-manifest.sha256         # hash list of every tracked file (scripts/package-release.py; a release also gets CycloneDX SBOMs of itself and of the tool image, inside the zip and beside it)
 ```
 
 ## Security Policy

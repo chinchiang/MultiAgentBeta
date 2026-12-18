@@ -231,6 +231,11 @@ def test_the_release_sbom_lists_what_the_release_runs_with_the_locks_hashes(monk
     assert dated["metadata"]["timestamp"] == "2025-12-17T00:00:00Z" and dated["serialNumber"] != bill["serialNumber"]
 
 
+# What the tool image's SBOM is read from.
+TOOL_IMAGE_INPUTS = ("deploy/worker/Dockerfile.tools.locked", "deploy/worker/locks/package-lock.json",
+                     "deploy/worker/locks/python-requirements.txt", "deploy/worker/locks/python-build-requirements.txt")
+
+
 def test_the_release_archive_carries_its_sbom_and_one_beside_it(tmp_path, monkeypatch):
     import shutil
     import subprocess
@@ -238,7 +243,7 @@ def test_the_release_archive_carries_its_sbom_and_one_beside_it(tmp_path, monkey
     monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
     module = release()
     repo = tmp_path / "repo"
-    for name in ("pyproject.toml", "requirements.lock.txt", "frontend/package-lock.json", "docs/VALIDATION.md"):
+    for name in ("pyproject.toml", "requirements.lock.txt", "frontend/package-lock.json", "docs/VALIDATION.md", *TOOL_IMAGE_INPUTS):
         (repo / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, repo / name)
     (repo / "frontend" / "dist").mkdir(parents=True)
@@ -252,6 +257,109 @@ def test_the_release_archive_carries_its_sbom_and_one_beside_it(tmp_path, monkey
         # The SBOM is generated, not tracked: the manifest of tracked files does not list it.
         assert "sbom.cdx.json" not in archive.read("vibe-audit/" + module.MANIFEST).decode("utf-8")
     assert result["sbom_sha256"] == hashlib.sha256(beside).hexdigest()
+
+
+def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(monkeypatch):
+    monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
+    module = release()
+    bill = json.loads(module.tools_sbom())
+    assert (bill["bomFormat"], bill["specVersion"], bill["version"]) == ("CycloneDX", "1.6", 1)
+    image = bill["metadata"]["component"]
+    assert (image["type"], image["name"], image["version"]) == ("container", "vibeaudit-tools", module.VERSION)
+    kinds = {}
+    for component in bill["components"]:
+        kinds.setdefault(component["purl"].split("/", 1)[0], []).append(component)
+    assert set(kinds) == {"pkg:pypi", "pkg:npm", "pkg:deb", "pkg:oci"}
+    # Every pin of both Python locks the Dockerfile installs, with each hash pip accepts for it.
+    locks = "deploy/worker/locks/"
+    pins = {**python_pins(locks + "python-build-requirements.txt"), **python_pins(locks + "python-requirements.txt")}
+    assert {canonicalize_name(c["name"]): (c["version"], sorted(h["content"] for h in c["hashes"])) for c in kinds["pkg:pypi"]} == pins
+    # npm ci installs every package of the tool lock, each with its sha512.
+    packages = json.loads((ROOT / "deploy" / "worker" / "locks" / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+    installed = {(path.rsplit("node_modules/", 1)[-1], info["version"]): info for path, info in packages.items() if path}
+    # A version nested under several packages is one package, listed once.
+    assert sorted((c["name"], c["version"]) for c in kinds["pkg:npm"]) == sorted(installed)
+    assert all(c["hashes"] == [{"alg": "SHA-512", "content": base64.b64decode(installed[c["name"], c["version"]]["integrity"][7:]).hex()}]
+               for c in kinds["pkg:npm"] if installed[c["name"], c["version"]].get("integrity", "").startswith("sha512-"))
+    # The Debian packages at the versions apt-get installs, and both base images by their digest.
+    dockerfile = re.sub(r"\\\r?\n\s*", " ", (ROOT / "deploy" / "worker" / "Dockerfile.tools.locked").read_text(encoding="utf-8"))
+    apt = [item.split("=") for line in re.findall(r"apt-get install ([^&]+)", dockerfile) for item in line.split() if "=" in item]
+    assert sorted((c["name"], c["version"]) for c in kinds["pkg:deb"]) == sorted((name, version) for name, version in apt)
+    assert all(c["purl"] == f"pkg:deb/debian/{c['name']}@{c['version'].replace('+', '%2B')}?distro=bookworm" for c in kinds["pkg:deb"])
+    bases = re.findall(r"^FROM (\S+)/([^/@\s]+)@sha256:([0-9a-f]{64})", dockerfile, re.M)
+    assert len(bases) == 2
+    assert sorted(c["purl"] for c in kinds["pkg:oci"]) == sorted(f"pkg:oci/{name}@sha256%3A{digest}?repository_url={registry}/{name}" for registry, name, digest in bases)
+    [graph] = bill["dependencies"]
+    assert graph["ref"] == image["bom-ref"] and sorted(graph["dependsOn"]) == sorted(c["bom-ref"] for c in bill["components"])
+    assert len({c["bom-ref"] for c in bill["components"]}) == len(bill["components"])
+    # One commit gives the same bytes, and the serial number differs from the release SBOM's.
+    assert module.tools_sbom() == module.tools_sbom() and bill["serialNumber"] != json.loads(module.sbom())["serialNumber"]
+
+
+def test_the_release_archive_carries_the_tool_image_sbom_and_one_checksum_list(tmp_path, monkeypatch):
+    import shutil
+    import subprocess
+    import zipfile
+    monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
+    module = release()
+    repo = tmp_path / "repo"
+    for name in ("pyproject.toml", "requirements.lock.txt", "frontend/package-lock.json", "docs/VALIDATION.md", *TOOL_IMAGE_INPUTS):
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, repo / name)
+    (repo / "frontend" / "dist").mkdir(parents=True)
+    (repo / "frontend" / "dist" / "index.html").write_text("<html>")
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    result = module.package(repo)
+    tools = (tmp_path / f"vibe-audit-{module.VERSION}-tools.cdx.json").read_bytes()
+    with zipfile.ZipFile(result["archive"]) as archive:
+        assert archive.read("vibe-audit/tools-sbom.cdx.json") == tools == module.tools_sbom(repo)
+    # One list names every file the release publishes with its sha256, in the format sha256sum -c reads.
+    sums = (tmp_path / f"vibe-audit-{module.VERSION}.SHA256SUMS").read_text(encoding="ascii")
+    published = [f"vibe-audit-{module.VERSION}.zip", f"vibe-audit-{module.VERSION}.cdx.json", f"vibe-audit-{module.VERSION}-tools.cdx.json"]
+    assert sums == "".join(hashlib.sha256((tmp_path / name).read_bytes()).hexdigest() + "  " + name + "\n" for name in published)
+    assert result["tools_sbom"] == str(tmp_path / published[2]) and result["checksums"] == str(tmp_path / f"vibe-audit-{module.VERSION}.SHA256SUMS")
+
+
+def workflow_trigger(workflow):
+    # YAML 1.1 reads the key on as True.
+    return workflow.get("on", workflow.get(True))
+
+
+def test_every_workflow_pins_each_action_to_a_commit():
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        for job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].values():
+            for step in job.get("steps", []):
+                if "uses" in step:
+                    assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", step["uses"]), f"{path.name}: {step['uses']}"
+
+
+def test_a_release_is_built_packaged_and_attested_in_ci_from_its_tag():
+    text = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
+    workflow = yaml.safe_load(text)
+    # Only a version tag starts it; the workflow reads, and only its one job may write a release and sign.
+    assert workflow_trigger(workflow) == {"push": {"tags": ["v*"]}}
+    assert workflow["permissions"] == {"contents": "read"}
+    [job] = workflow["jobs"].values()
+    assert job["permissions"] == {"contents": "write", "id-token": "write", "attestations": "write"}
+    runs = [step.get("run", "") for step in job["steps"]]
+    uses = [step.get("uses", "") for step in job["steps"]]
+    def first(pattern, among):
+        return next(index for index, value in enumerate(among) if re.search(pattern, value))
+    # The tag names this version, the committed console is what its source builds, and the manifest matches the tree,
+    # all before anything is packaged; what is packaged is attested, then published only as a draft of that tag.
+    checks = [first(r'pyproject\.toml[\s\S]*test "\$GITHUB_REF_NAME" = "v\$version"', runs), first(r"npm run build", runs), first(r"git diff --exit-code -- frontend/dist", runs),
+              first(r"package-release\.py --check", runs)]
+    packaged = first(r"SOURCE_DATE_EPOCH=.*package-release\.py$", [r.strip() for r in runs])
+    attested = first(r"^actions/attest-build-provenance@", uses)
+    published = first(r"gh release create", runs)
+    assert max(checks) < packaged < attested < published
+    assert job["steps"][attested]["with"] == {"subject-path": "release/*"}
+    assert "--draft" in runs[published] and "--verify-tag" in runs[published] and "release/*" in runs[published]
+    # The tag reaches a shell only as an environment variable, never spliced into the script.
+    assert "${{ github.ref_name }}" not in text and "${{ github.event" not in text
+    checkout = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout@"))
+    assert checkout["with"]["persist-credentials"] is False
 
 
 def test_the_tool_image_installs_debian_packages_from_one_fixed_snapshot_at_exact_versions():
