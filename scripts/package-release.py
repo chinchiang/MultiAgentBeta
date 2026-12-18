@@ -129,21 +129,40 @@ def _tool_image_components(root):
     """The base image by digest; what is copied from a build stage, at the version the Dockerfile pins, with that stage's
     image as its ancestor; and the Debian packages apt-get installs at their pinned versions."""
     dockerfile = re.sub(r"\\\r?\n\s*", " ", (root/"deploy"/"worker"/"Dockerfile.tools.locked").read_text(encoding="utf-8"))
-    images = {}
-    for registry, name, digest, stage in re.findall(r"^FROM (\S+)/([^/@\s]+)@sha256:([0-9a-f]{64})(?: AS (\S+))?$", dockerfile, re.M):
+    images, stages = [], {}
+    for reference, stage in re.findall(r"^FROM[ \t]+(\S+)(?:[ \t]+[Aa][Ss][ \t]+(\S+))?[ \t\r]*$", dockerfile, re.M):
+        pinned = re.fullmatch(r"(\S+)/([^/@\s]+)@sha256:([0-9a-f]{64})", reference)
+        if not pinned:
+            raise ValueError(f"Dockerfile.tools.locked: FROM {reference} is not pinned by digest")
+        registry, name, digest = pinned.groups()
         purl = f"pkg:oci/{name}@sha256%3A{digest}?repository_url={registry}/{name}"
-        images[stage or None] = {"type": "container", "bom-ref": purl, "name": name, "version": "sha256:" + digest, "purl": purl,
-                                 "hashes": [{"alg": "SHA-256", "content": digest}]}
-    # The last FROM is the image itself; an earlier stage is in it only as far as files are copied from it.
-    components = [images.pop(None)]
-    pins = dict(re.findall(r"^ARG ([A-Z_]+)=(\S+)$", dockerfile, re.M))
-    for stage, path in re.findall(r"^COPY --from=(\S+) (\S+) ", dockerfile, re.M):
-        if path not in _COPIED_FROM_STAGE:
-            raise ValueError(f"Dockerfile.tools.locked copies {path} from {stage}; the tool image's SBOM does not know what it is")
-        name, prefix, pin = _COPIED_FROM_STAGE[path]
-        ancestor = {key: images[stage][key] for key in ("type", "name", "version", "purl")}
-        components.append({"type": "application", "bom-ref": prefix + pins[pin], "name": name, "version": pins[pin],
-                           "purl": prefix + pins[pin], "pedigree": {"ancestors": [ancestor]}})
+        images.append({"type": "container", "bom-ref": purl, "name": name, "version": "sha256:" + digest, "purl": purl,
+                       "hashes": [{"alg": "SHA-256", "content": digest}]})
+        if stage:
+            stages[stage] = images[-1]
+    if not images:
+        raise ValueError("Dockerfile.tools.locked has no FROM")
+    # The last FROM is the image itself, named or not; an earlier stage is in it only as far as files are copied from it.
+    components = [images[-1]]
+    pins = dict(re.findall(r"^ARG[ \t]+([A-Za-z_][A-Za-z0-9_]*)=(\S+)", dockerfile, re.M))
+    for line in re.findall(r"^COPY[ \t]+(.*)$", dockerfile, re.M):
+        words = line.split()
+        stage = next((word.split("=", 1)[1] for word in words if word.startswith("--from=")), None)
+        if stage is None:
+            continue
+        if stage not in stages:
+            raise ValueError(f"Dockerfile.tools.locked copies from {stage}, which no FROM ... AS names")
+        # Every word but the last that is not a flag is a source; the last is the destination.
+        for path in [word for word in words if not word.startswith("--")][:-1]:
+            if path not in _COPIED_FROM_STAGE:
+                raise ValueError(f"Dockerfile.tools.locked copies {path} from {stage}; the tool image's SBOM does not know what it is")
+            name, prefix, pin = _COPIED_FROM_STAGE[path]
+            if pin not in pins:
+                raise ValueError(f"Dockerfile.tools.locked has no ARG {pin}, which pins the {name} it copies from {stage}")
+            purl = prefix + pins[pin]
+            ancestor = {key: stages[stage][key] for key in ("type", "name", "version", "purl")}
+            components.append({"type": "application", "bom-ref": purl, "name": name, "version": pins[pin], "purl": purl,
+                               "pedigree": {"ancestors": [ancestor]}})
     for line in re.findall(r"apt-get install ([^&]+)", dockerfile):
         for item in line.split():
             if "=" in item and not item.startswith("-"):

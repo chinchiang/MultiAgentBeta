@@ -298,7 +298,7 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     assert not {"pkg:npm/%40esbuild/darwin-arm64@0.28.2", "pkg:npm/%40esbuild/win32-x64@0.28.2", "pkg:npm/%40esbuild/android-arm@0.28.2"} & npm
     assert all(c["hashes"] == [{"alg": "SHA-512", "content": base64.b64decode(installed[c["name"], c["version"]]["integrity"][7:]).hex()}]
                for c in from_lock if installed[c["name"], c["version"]].get("integrity", "").startswith("sha512-"))
-    # The Debian packages at the versions apt-get installs, and both images the Dockerfile builds FROM, by digest: written
+    # The Debian packages at the versions apt-get installs, and the image the Dockerfile builds FROM, by digest: written
     # out here as Dockerfile.tools.locked pins them, so a change there or in how they are named shows here.
     assert sorted(c["purl"] for c in kinds["pkg:deb"]) == [
         "pkg:deb/debian/libltdl7@2.4.7-7~deb12u1?distro=bookworm",
@@ -386,19 +386,43 @@ def test_each_sbom_option_writes_that_sbom_alone_and_says_what_it_wrote(tmp_path
                                        "sha256": hashlib.sha256(bill).hexdigest()}
 
 
-def test_the_tool_image_sbom_refuses_a_file_copied_from_a_stage_it_cannot_name(tmp_path):
+def tool_sbom_with(tmp_path, edit):
+    """The tool image SBOM read from a copy of its inputs whose Dockerfile edit(text) changed."""
     import shutil
-    module = release()
     for name in TOOL_IMAGE_INPUTS:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, tmp_path / name)
     dockerfile = tmp_path / "deploy" / "worker" / "Dockerfile.tools.locked"
-    text = dockerfile.read_text(encoding="utf-8")
-    copy = "COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm\n"
-    dockerfile.write_text(text.replace(copy, copy + "COPY --from=node /usr/local/bin/corepack /usr/local/bin/corepack\n"), encoding="utf-8")
-    # Copied in but not listed would be an SBOM that misses what the image holds.
-    with pytest.raises(ValueError, match="/usr/local/bin/corepack"):
-        module.tools_sbom(tmp_path)
+    dockerfile.write_text(edit(dockerfile.read_text(encoding="utf-8")), encoding="utf-8")
+    return release().tools_sbom(tmp_path)
+
+
+NPM_COPY = "COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm\n"
+
+
+def test_the_tool_image_sbom_refuses_a_file_copied_from_a_stage_it_cannot_name(tmp_path):
+    # Copied in but not listed would be an SBOM that misses what the image holds, whatever flags the COPY carries.
+    for line in ("COPY --from=node /usr/local/bin/corepack /usr/local/bin/corepack\n",
+                 "COPY --chown=0:0 --from=node /usr/local/bin/corepack /usr/local/bin/corepack\n"):
+        with pytest.raises(ValueError, match="/usr/local/bin/corepack"):
+            tool_sbom_with(tmp_path, lambda text, line=line: text.replace(NPM_COPY, NPM_COPY + line))
+
+
+def test_the_tool_image_sbom_reads_the_dockerfile_however_its_lines_are_written(tmp_path):
+    expected = release().tools_sbom()
+    # Another flag before --from, and trailing blanks after the final FROM, name the same image.
+    assert tool_sbom_with(tmp_path, lambda text: text.replace(NPM_COPY, NPM_COPY.replace("COPY ", "COPY --chown=0:0 "))) == expected
+    assert tool_sbom_with(tmp_path, lambda text: re.sub(r"^(FROM \S+python@\S+)$", r"\1  ", text, flags=re.M)) == expected
+    # The last FROM is the image whether or not it names its stage.
+    assert tool_sbom_with(tmp_path, lambda text: re.sub(r"^(FROM \S+python@\S+)$", r"\1 AS tools", text, flags=re.M)) == expected
+
+
+def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
+    with pytest.raises(ValueError, match="NPM_VERSION"):
+        tool_sbom_with(tmp_path, lambda text: text.replace("ARG NPM_VERSION=11.17.0\n", ""))
+    # A FROM by tag would let the SBOM take another stage for the image, or name an image that a rebuild can change.
+    with pytest.raises(ValueError, match="python:3.12-slim is not pinned by digest"):
+        tool_sbom_with(tmp_path, lambda text: re.sub(r"^FROM \S+python@\S+$", "FROM python:3.12-slim", text, flags=re.M))
 
 
 def test_the_tool_image_build_fails_unless_node_and_npm_are_the_versions_its_sbom_lists():
