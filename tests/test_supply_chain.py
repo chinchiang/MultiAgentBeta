@@ -274,21 +274,28 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     locks = "deploy/worker/locks/"
     pins = {**python_pins(locks + "python-build-requirements.txt"), **python_pins(locks + "python-requirements.txt")}
     assert {canonicalize_name(c["name"]): (c["version"], sorted(h["content"] for h in c["hashes"])) for c in kinds["pkg:pypi"]} == pins
-    # npm ci installs every package of the tool lock, each with its sha512.
+    # npm ci installs every package of the tool lock that a Linux image can hold, each with its sha512: one built for
+    # another operating system is skipped by npm and left out.
     packages = json.loads((ROOT / "deploy" / "worker" / "locks" / "package-lock.json").read_text(encoding="utf-8"))["packages"]
-    installed = {(path.rsplit("node_modules/", 1)[-1], info["version"]): info for path, info in packages.items() if path}
+    installed = {(path.rsplit("node_modules/", 1)[-1], info["version"]): info for path, info in packages.items()
+                 if path and "linux" in info.get("os", ["linux"])}
     # A version nested under several packages is one package, listed once.
     assert sorted((c["name"], c["version"]) for c in kinds["pkg:npm"]) == sorted(installed)
+    npm = {c["purl"] for c in kinds["pkg:npm"]}
+    assert "pkg:npm/%40esbuild/linux-x64@0.28.2" in npm
+    assert not {"pkg:npm/%40esbuild/darwin-arm64@0.28.2", "pkg:npm/%40esbuild/win32-x64@0.28.2", "pkg:npm/%40esbuild/android-arm@0.28.2"} & npm
     assert all(c["hashes"] == [{"alg": "SHA-512", "content": base64.b64decode(installed[c["name"], c["version"]]["integrity"][7:]).hex()}]
                for c in kinds["pkg:npm"] if installed[c["name"], c["version"]].get("integrity", "").startswith("sha512-"))
-    # The Debian packages at the versions apt-get installs, and both base images by their digest.
-    dockerfile = re.sub(r"\\\r?\n\s*", " ", (ROOT / "deploy" / "worker" / "Dockerfile.tools.locked").read_text(encoding="utf-8"))
-    apt = [item.split("=") for line in re.findall(r"apt-get install ([^&]+)", dockerfile) for item in line.split() if "=" in item]
-    assert sorted((c["name"], c["version"]) for c in kinds["pkg:deb"]) == sorted((name, version) for name, version in apt)
-    assert all(c["purl"] == f"pkg:deb/debian/{c['name']}@{c['version'].replace('+', '%2B')}?distro=bookworm" for c in kinds["pkg:deb"])
-    bases = re.findall(r"^FROM (\S+)/([^/@\s]+)@sha256:([0-9a-f]{64})", dockerfile, re.M)
-    assert len(bases) == 2
-    assert sorted(c["purl"] for c in kinds["pkg:oci"]) == sorted(f"pkg:oci/{name}@sha256%3A{digest}?repository_url={registry}/{name}" for registry, name, digest in bases)
+    # The Debian packages at the versions apt-get installs, and both images the Dockerfile builds FROM, by digest: written
+    # out here as Dockerfile.tools.locked pins them, so a change there or in how they are named shows here.
+    assert sorted(c["purl"] for c in kinds["pkg:deb"]) == [
+        "pkg:deb/debian/libltdl7@2.4.7-7~deb12u1?distro=bookworm",
+        "pkg:deb/debian/libodbc2@2.3.11-2%2Bdeb12u1?distro=bookworm",
+    ]
+    assert sorted(c["purl"] for c in kinds["pkg:oci"]) == [
+        "pkg:oci/node@sha256%3Aa9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df?repository_url=public.ecr.aws/docker/library/node",
+        "pkg:oci/python@sha256%3A392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e?repository_url=public.ecr.aws/docker/library/python",
+    ]
     [graph] = bill["dependencies"]
     assert graph["ref"] == image["bom-ref"] and sorted(graph["dependsOn"]) == sorted(c["bom-ref"] for c in bill["components"])
     assert len({c["bom-ref"] for c in bill["components"]}) == len(bill["components"])

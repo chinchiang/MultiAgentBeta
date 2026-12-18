@@ -13,8 +13,9 @@ bytes anywhere; SOURCE_DATE_EPOCH, when set, becomes its timestamp. The test and
 operator's models are not in it: the images are built from deploy/ by the operator.
 
 The tool image (deploy/worker/Dockerfile.tools.locked) has an SBOM of its own, read the same way from what its Dockerfile
-installs: both Python locks of deploy/worker/locks with their hashes, every package of its npm lock (npm ci installs them
-all), the Debian packages at the versions apt-get names and both base images by digest. The base images' own operating
+installs: both Python locks of deploy/worker/locks with their hashes, every package of its npm lock that npm ci installs
+on Linux (one limited to another operating system is left out; the CPU and libc variants all stay, as the building
+machine's architecture is not known here), the Debian packages at the versions apt-get names and both base images by digest. The base images' own operating
 system packages are not in it, and the image the operator builds is not scanned: this is what the locks say it holds.
 The worker and scanner images have none. SHA256SUMS names the archive and both SBOMs; .github/workflows/release.yml
 builds them from a version tag and attests their provenance.
@@ -80,13 +81,16 @@ def _python_components(root, lock=None):
     return components
 
 
-def _npm_components(root, lock=None, shipped_only=True):
+def _npm_components(root, lock=None, shipped_only=True, os_name=None):
     """The packages of an npm lock; by default the ones the built console is made of, the console lock's packages that
-    are not development dependencies."""
+    are not development dependencies. Given os_name, a package the lock limits to other operating systems is left out,
+    as npm skips it there."""
     packages = json.loads((lock or root/"frontend"/"package-lock.json").read_text(encoding="utf-8"))["packages"]
     components = []
     for path, info in sorted(packages.items()):
         if not path or (shipped_only and (info.get("dev") or info.get("devOptional"))):
+            continue
+        if os_name and os_name not in info.get("os", [os_name]):
             continue
         name = path.rsplit("node_modules/", 1)[-1]
         purl = "pkg:npm/" + name.replace("@", "%40", 1) + "@" + info["version"]
@@ -110,8 +114,10 @@ def _tool_python_components(root):
 
 
 def _tool_npm_components(root):
-    """Every package of the tool image's npm lock: npm ci installs them all, development ones included."""
-    return _npm_components(root, root/"deploy"/"worker"/"locks"/"package-lock.json", shipped_only=False)
+    """The tool image's npm packages: npm ci installs every package of its lock, development ones included, except one
+    the lock limits to an operating system other than Linux. A package limited to a CPU or libc stays listed, though npm
+    installs only the variant that matches the machine building the image."""
+    return _npm_components(root, root/"deploy"/"worker"/"locks"/"package-lock.json", shipped_only=False, os_name="linux")
 
 
 def _tool_image_components(root):
