@@ -31,6 +31,7 @@ import os
 import re
 import subprocess
 import sys
+from typing import NamedTuple
 import uuid
 import zipfile
 
@@ -119,10 +120,45 @@ def _tool_npm_components(root):
     return _npm_components(root/"deploy"/"worker"/"locks"/"package-lock.json", shipped_only=False, os_name="linux")
 
 
-# What the tool image copies from a build stage, by the path COPY --from names: the component it is and the ARG that pins
-# its version, which the build checks against the copied binary (Dockerfile.tools.locked).
-_COPIED_FROM_STAGE = {"/usr/local/bin/node": ("node", "pkg:generic/node@", "NODE_VERSION"),
-                      "/usr/local/lib/node_modules/npm": ("npm", "pkg:npm/npm@", "NPM_VERSION")}
+class _Copied(NamedTuple):
+    """A component the tool image copies from a build stage: its name, the purl it has at a version, and the ARG of the
+    final stage that pins that version, which the build checks against the copied binary (Dockerfile.tools.locked)."""
+    name: str
+    purl_prefix: str
+    version_arg: str
+
+
+# What the tool image copies from a build stage, by the path COPY --from names.
+_COPIED_FROM_STAGE = {"/usr/local/bin/node": _Copied("node", "pkg:generic/node@", "NODE_VERSION"),
+                      "/usr/local/lib/node_modules/npm": _Copied("npm", "pkg:npm/npm@", "NPM_VERSION")}
+
+
+def _copied_components(copies, stages, pins):
+    """The components COPY --from brings into the image: copies holds each such COPY as (line, stage, words), stages the
+    image of each named stage, pins the final stage's ARGs. A COPY this cannot read, or a path it cannot name, is refused."""
+    components = []
+    for line, stage, words in copies:
+        if stage.isdigit():
+            raise ValueError(f"Dockerfile.tools.locked: {line!r} copies from stage {stage} by index; name the stage with FROM ... AS")
+        if stage.lower() not in stages:
+            raise ValueError(f"Dockerfile.tools.locked copies from {stage}, which no FROM ... AS names")
+        operands = [word for word in words if not word.startswith("--")]
+        if operands and operands[0].startswith("["):
+            raise ValueError(f"Dockerfile.tools.locked: {line!r} uses the JSON form of COPY, which the tool image's SBOM cannot read")
+        # Every operand but the last is a source; the last is the destination.
+        for path in operands[:-1]:
+            if path not in _COPIED_FROM_STAGE:
+                raise ValueError(f"Dockerfile.tools.locked copies {path} from {stage}; the tool image's SBOM does not know what it is")
+            copied = _COPIED_FROM_STAGE[path]
+            if copied.version_arg not in pins:
+                raise ValueError(f"Dockerfile.tools.locked has no ARG {copied.version_arg} in its final stage, which pins the "
+                                 f"{copied.name} it copies from {stage}")
+            version = pins[copied.version_arg]
+            purl = copied.purl_prefix + version
+            ancestor = {key: stages[stage.lower()][key] for key in ("type", "name", "version", "purl")}
+            components.append({"type": "application", "bom-ref": purl, "name": copied.name, "version": version, "purl": purl,
+                               "pedigree": {"ancestors": [ancestor]}})
+    return components
 
 
 def _tool_image_components(root):
@@ -159,27 +195,8 @@ def _tool_image_components(root):
     if not images:
         raise ValueError("Dockerfile.tools.locked has no FROM")
     # The last FROM is the image itself, named or not; an earlier stage is in it only as far as files are copied from it.
-    components = [images[-1]]
     pins = {name: value for stage, (name, value) in args if stage == len(images) - 1}
-    for line, stage, words in copies:
-        if stage.isdigit():
-            raise ValueError(f"Dockerfile.tools.locked: {line!r} copies from stage {stage} by index; name the stage with FROM ... AS")
-        if stage.lower() not in stages:
-            raise ValueError(f"Dockerfile.tools.locked copies from {stage}, which no FROM ... AS names")
-        operands = [word for word in words if not word.startswith("--")]
-        if operands and operands[0].startswith("["):
-            raise ValueError(f"Dockerfile.tools.locked: {line!r} uses the JSON form of COPY, which the tool image's SBOM cannot read")
-        # Every operand but the last is a source; the last is the destination.
-        for path in operands[:-1]:
-            if path not in _COPIED_FROM_STAGE:
-                raise ValueError(f"Dockerfile.tools.locked copies {path} from {stage}; the tool image's SBOM does not know what it is")
-            name, prefix, pin = _COPIED_FROM_STAGE[path]
-            if pin not in pins:
-                raise ValueError(f"Dockerfile.tools.locked has no ARG {pin} in its final stage, which pins the {name} it copies from {stage}")
-            purl = prefix + pins[pin]
-            ancestor = {key: stages[stage.lower()][key] for key in ("type", "name", "version", "purl")}
-            components.append({"type": "application", "bom-ref": purl, "name": name, "version": pins[pin], "purl": purl,
-                               "pedigree": {"ancestors": [ancestor]}})
+    components = [images[-1], *_copied_components(copies, stages, pins)]
     for line in re.findall(r"apt-get install ([^&]+)", dockerfile):
         for item in line.split():
             if "=" in item and not item.startswith("-"):
