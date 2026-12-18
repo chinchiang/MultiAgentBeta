@@ -49,7 +49,27 @@ describe('App action confirm/prompt', () => {
     fireEvent.click(await screen.findByRole('button', { name: /核准案例並執行/ }));
     await waitFor(() => expect(calls.some(c => c.path.endsWith('/approve-cases'))).toBe(true));
     expect(confirm).toHaveBeenCalledOnce();
-    expect(calls.find(c => c.path.endsWith('/approve-cases'))?.body).toEqual({ receipt: run.gate_receipts!.cases });
+    expect(calls.find(c => c.path.endsWith('/approve-cases'))?.body).toEqual({ receipt: run.gate_receipts!.cases, oracle_checked: [] });
+  });
+
+  it('sends the model-designed cases whose oracle the operator checked with the approval', async () => {
+    const [first, second, third] = base.cases;
+    const cases = [{ ...first, designed_by: 'model' }, { ...second, designed_by: 'model' }, third];
+    const run = { ...base, status: 'awaiting_approval', cases } as Run;
+    const calls: { path: string; body: unknown }[] = [];
+    serveWith(run, calls);
+    const confirm = vi.fn(() => true);
+    render(<App confirm={confirm} prompt={() => null} />);
+    fireEvent.click(await screen.findByRole('tab', { name: /威脅與測試/ }));
+    // The operator sees what the oracle forbids before vouching for it; only model-designed cases ask.
+    expect(screen.getAllByText(/B-PRIVATE-CANARY/).length).toBeGreaterThan(0);
+    const boxes = screen.getAllByRole('checkbox', { name: /已檢查這個 oracle/ });
+    expect(boxes).toHaveLength(2);
+    fireEvent.click(boxes[0]);
+    fireEvent.click(screen.getByRole('button', { name: /核准案例並執行/ }));
+    await waitFor(() => expect(calls.some(c => c.path.endsWith('/approve-cases'))).toBe(true));
+    expect(String((confirm.mock.calls[0] as unknown[])[0])).toMatch(/1 個.*確認了 oracle/);
+    expect(calls.find(c => c.path.endsWith('/approve-cases'))?.body).toEqual({ receipt: run.gate_receipts!.cases, oracle_checked: [first.id] });
   });
 
   it('does not send approve-cases when the confirm is declined', async () => {

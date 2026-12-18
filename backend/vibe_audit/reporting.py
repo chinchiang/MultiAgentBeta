@@ -33,6 +33,7 @@ _REPORT_TEXT = {
         "counter": "  Challenger counterevidence: {text}",
         "missing": "  Challenger missing evidence: {text}",
         "retested": "  Retest {run}: {outcome}",
+        "unconfirmed": "  Retest {run}: the operator did not confirm the model-designed oracle of {cases}, so this pass resolves nothing",
     },
     "zh-Hant": {
         "run": "執行：{id}",
@@ -50,6 +51,7 @@ _REPORT_TEXT = {
         "counter": "  反證審查員的反證：{text}",
         "missing": "  反證審查員指出缺少的證據：{text}",
         "retested": "  複測 {run}：{outcome}",
+        "unconfirmed": "  複測 {run}：操作者沒有確認 {cases} 由模型設計的 oracle，這次通過不算修正",
     },
 }
 # Chinese labels for the codes a report shows, the same wording as the console. Unknown codes stay as they are.
@@ -94,6 +96,12 @@ _REPORT_LABELS_ZH = {
         "Results cover only executed cases and available evidence; unresolved gaps remain visible": "結果只涵蓋已執行的案例與現有證據；未解決的缺口會保持可見",
     },
 }
+
+
+def decisive_retest(entry: dict) -> bool:
+    """Whether a linked retest's outcome decides its finding's state: a fail always does; a pass only when the operator
+    confirmed every model-designed oracle among its cases."""
+    return entry.get("outcome") == "fail" or (entry.get("outcome") == "pass" and not entry.get("unconfirmed_oracles"))
 
 
 def report_markdown(run: dict, lang: str = "en") -> str:
@@ -157,6 +165,8 @@ def report_markdown(run: dict, lang: str = "en") -> str:
             *(text["counter"].format(text=safe(str(item["counterevidence"])[:1000])) for item in challenged if item.get("counterevidence")),
             *(text["missing"].format(text=safe(str(item["missing_evidence"])[:1000])) for item in challenged if item.get("missing_evidence")),
             *(text["retested"].format(run=safe(item.get("run_id")), outcome=safe(outcome(item.get("outcome")))) for item in finding.get("retests", [])),
+            *(text["unconfirmed"].format(run=safe(item.get("run_id")), cases=text["sep"].join(safe(str(c)) for c in item["unconfirmed_oracles"]))
+              for item in finding.get("retests", []) if item.get("unconfirmed_oracles")),
         ]
         for key in ("severity", "state", "title"):
             finding[key] = safe(finding[key])
@@ -256,7 +266,7 @@ def report_sarif(run: dict) -> dict:
         if f.get("retests"):
             result["properties"]["retests"] = [{"runId": item.get("run_id"), "outcome": item.get("outcome")} for item in f["retests"]]
         if f["state"] == "resolved_in_retest":
-            passed: dict = next((r for r in reversed(f["retests"]) if r.get("outcome") == "pass"), {})
+            passed: dict = next((r for r in reversed(f["retests"]) if r.get("outcome") == "pass" and decisive_retest(r)), {})
             result["suppressions"] = [{"kind": "external", "status": "accepted", "justification": sarif_text("Every linked retest case passed in run " + str(passed.get("run_id")))}]
         if f["state"] == "refuted":
             result["suppressions"] = [{"kind": "external", "status": "accepted", "justification": sarif_text("Refuted by the local operator citing black-box evidence " + ", ".join(map(str, f.get("counterevidence", []))))}]

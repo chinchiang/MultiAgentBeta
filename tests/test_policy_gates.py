@@ -182,6 +182,20 @@ def test_case_gate_names_each_refusal(run):
     broken(lambda r, c: c.update(observation_mode="guess"), "Observation mode is required")
     for count in (0, 21):
         broken(lambda r, c, count=count: c.update(repetitions=count), "Invalid repetition count")
+    # A model-designed deny_sensitive case passes only on an explicit denial: with 200 allowed, a canary the model picked
+    # from an unrelated page would read a leak of the protected data as a pass.
+    for statuses in ([200, 403], [400], [410], []):
+        broken(lambda r, c, statuses=statuses: (c.update(designed_by="model"), c["oracle"].update(allowed_statuses=statuses)),
+               "A model-designed deny_sensitive oracle may allow only the statuses 401, 403 and 404")
+    allowed = copy.deepcopy(run)
+    allowed["cases"][0].update(designed_by="model")
+    allowed["cases"][0]["oracle"].update(allowed_statuses=[401, 403, 404])
+    # The operator's own case keeps its statuses, and a canary_absent answer is a normal 200.
+    allowed["cases"][1]["oracle"].update(allowed_statuses=[200, 403])
+    allowed["cases"][2].update(designed_by="model", oracle={"kind": "canary_absent", "forbidden_text": ["CANARY"], "allowed_statuses": [200],
+                                                           "required_observations": ["http_response"], "expected_role": None})
+    reseal(allowed)
+    policy.case_gate(allowed)
     broken(lambda r, c: c.update(headers={"Authorization": "Bearer x"}), HEADER_RULE)
     broken(lambda r, c: c["preconditions"].append({"method": "GET", "path": "/orders/private", "headers": {"Cookie": "a=b"}}), HEADER_RULE)
     # A model-designed header needs the operator's vocabulary for that method and path; the demo manifest lists none.

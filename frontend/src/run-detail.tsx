@@ -79,6 +79,8 @@ function ReportMenu({ run }: { run: Run }) {
   );
 }
 export type RunAction = "start" | "cancel" | "resume" | "reconcile" | "approve-cases" | "delete";
+/** What an action sends besides its kind: an approval names the model-designed cases whose oracle the operator checked. */
+export type RunActionOptions = { oracleChecked?: string[] };
 export function RunDetail({
   run,
   tab,
@@ -91,7 +93,7 @@ export function RunDetail({
   run: Run;
   tab: string;
   setTab: (tab: string) => void;
-  action: (kind: RunAction) => Promise<void>;
+  action: (kind: RunAction, options?: RunActionOptions) => Promise<void>;
   busy: string;
   /** A new run, such as a retest. */
   onCreated?: (run: Run) => void;
@@ -99,6 +101,17 @@ export function RunDetail({
   onUpdated?: (run: Run) => void;
 }) {
   const [focusEvidence, setFocusEvidence] = useState("");
+  // The model-designed cases whose oracle the operator checked while reviewing the set awaiting approval.
+  const [oracleChecked, setOracleChecked] = useState<string[]>([]);
+  const awaitingApproval = run.status === "awaiting_approval";
+  const oracleCheck = (c: TestCase) =>
+    awaitingApproval && c.designed_by === "model"
+      ? {
+          checked: oracleChecked.includes(c.id),
+          toggle: () =>
+            setOracleChecked((ids) => (ids.includes(c.id) ? ids.filter((id) => id !== c.id) : [...ids, c.id])),
+        }
+      : undefined;
   const stageIndex = STAGES().findIndex(([id]) => id === run.stage);
   const findings = run.findings ?? [];
   const threats = run.threat_model?.threats ?? [];
@@ -168,7 +181,13 @@ export function RunDetail({
                 "模型設計的案例要經你核准後才會送往目標",
                 "Model-designed cases go to the target only after you approve them",
               )}
-              onClick={() => void action("approve-cases")}
+              onClick={() =>
+                void action("approve-cases", {
+                  oracleChecked: oracleChecked.filter((id) =>
+                    run.cases.some((c) => c.id === id && c.designed_by === "model"),
+                  ),
+                })
+              }
             >
               <Icon name="check" size={14} />
               {t("核准案例並執行", "Approve cases and run")}
@@ -524,6 +543,7 @@ export function RunDetail({
                           key={c.id}
                           testCase={c}
                           executions={run.executions.filter((e) => e.case_id === c.id)}
+                          oracleCheck={oracleCheck(c)}
                         />
                       ))}
                     {!run.cases.some((c) => c.threat_ids.includes(threat.id)) && (
@@ -555,7 +575,12 @@ export function RunDetail({
             {run.cases
               .filter((c) => !c.threat_ids.some((id) => threats.some((t) => t.id === id)))
               .map((c) => (
-                <CaseCard key={c.id} testCase={c} executions={run.executions.filter((e) => e.case_id === c.id)} />
+                <CaseCard
+                  key={c.id}
+                  testCase={c}
+                  executions={run.executions.filter((e) => e.case_id === c.id)}
+                  oracleCheck={oracleCheck(c)}
+                />
               ))}
           </>
         )}
@@ -674,7 +699,16 @@ export function RunDetail({
     </>
   );
 }
-function CaseCard({ testCase: c, executions }: { testCase: TestCase; executions: Record<string, unknown>[] }) {
+function CaseCard({
+  testCase: c,
+  executions,
+  oracleCheck,
+}: {
+  testCase: TestCase;
+  executions: Record<string, unknown>[];
+  /** Offered for a model-designed case awaiting approval: only a pass of an oracle the operator checked can resolve a finding in a retest. */
+  oracleCheck?: { checked: boolean; toggle: () => void };
+}) {
   return (
     <div className="case-card">
       <div className="case-top">
@@ -722,6 +756,7 @@ function CaseCard({ testCase: c, executions }: { testCase: TestCase; executions:
             body: c.body,
             designed_by: c.designed_by ?? "operator",
             required_observations: c.oracle.required_observations,
+            forbidden_text: c.oracle.forbidden_text,
             allowed_statuses: c.oracle.allowed_statuses,
             expected_role: c.oracle.expected_role,
             preconditions: c.preconditions,
@@ -733,6 +768,15 @@ function CaseCard({ testCase: c, executions }: { testCase: TestCase; executions:
           }}
         />
       </details>
+      {oracleCheck && (
+        <label className="oracle-check">
+          <input type="checkbox" checked={oracleCheck.checked} onChange={oracleCheck.toggle} />
+          {t(
+            "已檢查這個 oracle：禁止出現的文字與 positive control 確實代表受保護的資料，允許的狀態碼確實是拒絕",
+            "I checked this oracle: its forbidden text and positive controls stand for the protected data, and its allowed statuses are denials",
+          )}
+        </label>
+      )}
     </div>
   );
 }

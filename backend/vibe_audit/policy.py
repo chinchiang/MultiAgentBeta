@@ -20,6 +20,9 @@ AUTHORIZE_REFUSALS={
     "identity":"Identity is outside the sealed case scope",
 }
 
+# The only statuses a model-designed deny_sensitive oracle may accept: unauthenticated, forbidden, or hidden as absent.
+MODEL_DENIAL_STATUSES=frozenset({401,403,404})
+
 
 class PolicyError(RuntimeError):
     pass
@@ -144,6 +147,11 @@ class Policy:
                 raise PolicyError("Case needs an executable oracle and observation requirements")
             if oracle["kind"] in {"deny_sensitive","canary_absent"} and not oracle.get("forbidden_text"):
                 raise PolicyError("Content oracle requires explicit forbidden values")
+            # A model picks its own canary, perhaps from a page unrelated to the protected data; allowing only an explicit
+            # denial keeps a leak served with 200 from reading as a pass, whatever canary it picked.
+            if (case.get("designed_by")=="model" and oracle["kind"]=="deny_sensitive"
+                    and not (oracle.get("allowed_statuses") and set(oracle["allowed_statuses"])<=MODEL_DENIAL_STATUSES)):
+                raise PolicyError("A model-designed deny_sensitive oracle may allow only the statuses 401, 403 and 404")
             if case.get("side_effects") and not case.get("cleanup"):
                 raise PolicyError("State-changing test requires an explicit cleanup plan")
             if case.get("adapter") not in {"http","ai_http","demo","fixture","zap","schemathesis","playwright","promptfoo","pyrit"} or (run["mode"]=="live" and case["adapter"]=="demo"):

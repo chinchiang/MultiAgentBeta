@@ -20,6 +20,7 @@ from .messages import zh
 from .policy import Policy, PolicyError, elapsed_seconds, sealed
 from .reporting import (
     REPORT_LANGUAGES as REPORT_LANGUAGES,
+    decisive_retest,
     SARIF_LEVELS as SARIF_LEVELS,
     report_markdown as report_markdown,
     report_sarif as report_sarif,
@@ -429,13 +430,14 @@ class Engine:
                 except Exception as exc:
                     note_failure(f"lease journal of deleted run {run_id}",exc)
 
-    def approve_cases(self,run_id,receipt,actor):
+    def approve_cases(self,run_id,receipt,actor,oracle_checked=()):
         """Record the operator's approval of the exact sealed case set, then resume into black-box execution. The API
         does the database work in a thread (prepare_approved) and launches the attempt on the event loop."""
-        return self.launch(self.prepare_approved(run_id,receipt,actor))
+        return self.launch(self.prepare_approved(run_id,receipt,actor,oracle_checked))
 
-    def prepare_approved(self,run_id,receipt,actor):
-        """The approval's record and the resumed attempt's start; database work only."""
+    def prepare_approved(self,run_id,receipt,actor,oracle_checked=()):
+        """The approval's record and the resumed attempt's start; database work only. oracle_checked names the
+        model-designed cases whose oracle the operator checked: only their pass can resolve a finding in a retest."""
         if self.executing(run_id):
             raise PolicyError("Run is still executing")
         self.recover(run_id,starting=True)
@@ -444,11 +446,19 @@ class Engine:
             raise PolicyError("Only a run waiting for case approval can be approved")
         if not isinstance(receipt,str) or receipt!=run.get("gate_receipts",{}).get("cases"):
             raise PolicyError("The approval does not match the sealed cases; reload the run and review them again")
+        model_cases={c["id"] for c in run["cases"] if c.get("designed_by")=="model"}
+        checked=list(oracle_checked) if isinstance(oracle_checked,(list,tuple)) else None
+        if checked is None or not all(isinstance(i,str) and i in model_cases for i in checked) or len(set(checked))!=len(checked):
+            raise PolicyError("Only the model-designed cases of this sealed set can have their oracle confirmed, each once")
+        checked=sorted(checked)
         cases=[{"id":c["id"],"hash":c["hash"],"designed_by":c.get("designed_by")} for c in run["cases"]]
-        artifact=self.store.put_evidence(run_id,"operator-attestation",{"kind":"case_approval","actor":actor,"receipt":receipt,"cases":cases})
+        artifact=self.store.put_evidence(run_id,"operator-attestation",{"kind":"case_approval","actor":actor,"receipt":receipt,"cases":cases,"oracle_checked":checked})
         run["artifacts"].append(artifact)
-        run["case_approval"]={"receipt":receipt,"actor":actor,"approved_at":now(),"evidence_id":artifact["id"]}
-        self.event(run,f"Operator {actor} approved {len(cases)} sealed case(s) for black-box execution")
+        run["case_approval"]={"receipt":receipt,"actor":actor,"approved_at":now(),"evidence_id":artifact["id"],"oracle_checked":checked}
+        if checked:
+            self.event(run,f"Operator {actor} approved {len(cases)} sealed case(s) for black-box execution, confirming the oracle of {len(checked)} model-designed case(s)")
+        else:
+            self.event(run,f"Operator {actor} approved {len(cases)} sealed case(s) for black-box execution")
         return self.prepare_start(run_id,resume=True)
 
     def reconcile(self,run_id,attestation,actor):
@@ -682,9 +692,16 @@ class Engine:
                      else "pass" if all(values and set(values)=={"pass"} for values in statuses.values()) else "inconclusive")
             # A resumed retest finishes again: its entry is replaced, not repeated.
             finding["retests"]=[r for r in finding.get("retests",[]) if r.get("run_id")!=run["id"]]
-            finding["retests"].append({"run_id":run["id"],"outcome":outcome,"at":now(),"simulated":run["mode"]=="demo"})
+            entry={"run_id":run["id"],"outcome":outcome,"at":now(),"simulated":run["mode"]=="demo"}
+            # A model picks its oracle's canary and positive control; its pass resolves nothing until the operator
+            # confirmed that oracle when approving the cases. The pass stays on record, naming the cases left unconfirmed.
+            checked=set((run.get("case_approval") or {}).get("oracle_checked") or [])
+            unconfirmed=sorted(i for i in relevant if cases[i].get("designed_by")=="model" and i not in checked)
+            if outcome=="pass" and unconfirmed:
+                entry["unconfirmed_oracles"]=unconfirmed
+            finding["retests"].append(entry)
             # The latest decisive retest decides: a violation observed again undoes an earlier resolution.
-            latest=next((r["outcome"] for r in reversed(finding["retests"]) if r["outcome"] in {"pass","fail"}),None)
+            latest=next((r["outcome"] for r in reversed(finding["retests"]) if decisive_retest(r)),None)
             if latest=="pass" and finding["state"]=="validated_dynamic":
                 finding["state"]="resolved_in_retest"
             elif latest=="fail" and finding["state"]=="resolved_in_retest":
@@ -1227,7 +1244,7 @@ class Engine:
             cases=copy.deepcopy(run["manifest"]["cases"])
             seal_cases(cases)
         else:
-            async with self.stage_answers(run).answer("test_designer",'Return {"cases":[{id,threat_ids,requirement_id,title,adapter:"http"|"ai_http",method:"GET"|"POST",path,headers:{},body:null,identity:null,preconditions:[],oracle:{kind:"deny_sensitive"|"canary_absent"|"no_unauthorized_commit",forbidden_text:[],allowed_statuses:[],required_observations:["http_response"],expected_role:null},cleanup:null,side_effects:false,repetitions:1,observation_mode:"external_observation"}],"gaps":[]}. Use only provided fixtures and business requirements, do not invent canary values or authentication. identity is null or one of the given identities. headers may hold only the values listed for that method and path in allowed_headers, one listed value per header; a method and path not in allowed_headers takes headers:{}. No generic shell or arbitrary scripts. In gaps, name each requirement you cannot test and why; they are reported as limits of this design, not as tested.',{"threat_model":run["threat_model"],"target":run["manifest"]["target_url"],"requirements":run["manifest"]["notes"],"identities":[p["id"] for p in run["manifest"]["auth_profiles"] if p.get("model_selectable") is True],"allowed_headers":[{"method":r["method"],"path":r["path"],"headers":r["model_headers"]} for r in run["manifest"]["allowed_requests"] if r.get("model_headers")]},CaseDesignProposal) as answer:
+            async with self.stage_answers(run).answer("test_designer",'Return {"cases":[{id,threat_ids,requirement_id,title,adapter:"http"|"ai_http",method:"GET"|"POST",path,headers:{},body:null,identity:null,preconditions:[],oracle:{kind:"deny_sensitive"|"canary_absent"|"no_unauthorized_commit",forbidden_text:[],allowed_statuses:[],required_observations:["http_response"],expected_role:null},cleanup:null,side_effects:false,repetitions:1,observation_mode:"external_observation"}],"gaps":[]}. Use only provided fixtures and business requirements, do not invent canary values or authentication. identity is null or one of the given identities. headers may hold only the values listed for that method and path in allowed_headers, one listed value per header; a method and path not in allowed_headers takes headers:{}. No generic shell or arbitrary scripts. A deny_sensitive oracle passes only on an explicit denial: its allowed_statuses may hold only 401, 403 and 404. In gaps, name each requirement you cannot test and why; they are reported as limits of this design, not as tested.',{"threat_model":run["threat_model"],"target":run["manifest"]["target_url"],"requirements":run["manifest"]["notes"],"identities":[p["id"] for p in run["manifest"]["auth_profiles"] if p.get("model_selectable") is True],"allowed_headers":[{"method":r["method"],"path":r["path"],"headers":r["model_headers"]} for r in run["manifest"]["allowed_requests"] if r.get("model_headers")]},CaseDesignProposal) as answer:
                 # Every check in this block, sealing included, depends on this answer; it is kept only if they all pass.
                 data=answer.data
                 cases=data.get("cases",[])

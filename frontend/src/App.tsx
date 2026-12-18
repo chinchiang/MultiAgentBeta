@@ -4,7 +4,7 @@ import { CapabilitiesView } from "./capabilities";
 import { CreateForm } from "./create-form";
 import { setLang, t, useLang } from "./i18n";
 import { loadMessages } from "./messages";
-import { RunDetail, type RunAction } from "./run-detail";
+import { RunDetail, type RunAction, type RunActionOptions } from "./run-detail";
 import type { Capabilities, Run, RunInput, RunSummary, Session } from "./types";
 import { Icon, STATUS, date } from "./ui";
 
@@ -168,21 +168,22 @@ export default function App({
       setBusy("");
     }
   }
-  async function action(kind: RunAction) {
+  async function action(kind: RunAction, options: RunActionOptions = {}) {
     if (!selected) return;
     let body = {};
     if (kind === "approve-cases") {
       const count = selected.cases.filter((c) => c.designed_by === "model").length;
+      const checked = options.oracleChecked ?? [];
       if (
         !confirm(
           t(
-            `將送出 ${selected.cases.length} 個已封存案例，其中 ${count} 個由模型設計。請先在「追溯」分頁核對每個案例的方法、路徑、標頭、本文與身分；核准只適用於目前這組案例。`,
-            `This sends ${selected.cases.length} sealed cases, ${count} of them designed by a model. First check each case's method, path, headers, body and identity on the Trace tab; the approval covers only this set of cases.`,
+            `將送出 ${selected.cases.length} 個已封存案例，其中 ${count} 個由模型設計。請先在「追溯」分頁核對每個案例的方法、路徑、標頭、本文與身分；核准只適用於目前這組案例。模型設計的案例中有 ${checked.length} 個你確認了 oracle；沒確認的案例在複測中通過，也不會解除原本的發現。`,
+            `This sends ${selected.cases.length} sealed cases, ${count} of them designed by a model. First check each case's method, path, headers, body and identity on the Trace tab; the approval covers only this set of cases. You confirmed the oracle of ${checked.length} of the model-designed cases; one you did not confirm resolves no finding even when it passes in a retest.`,
           ),
         )
       )
         return;
-      body = { receipt: selected.gate_receipts?.cases ?? "" };
+      body = { receipt: selected.gate_receipts?.cases ?? "", oracle_checked: checked };
     }
     if (kind === "reconcile") {
       const attestation = prompt(

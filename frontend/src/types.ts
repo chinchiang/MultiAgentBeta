@@ -239,7 +239,13 @@ export interface Run {
   usage_unknown?: boolean;
   deployment_changed?: boolean;
   gate_receipts?: Record<string, string>;
-  case_approval?: { receipt: string; actor: string; approved_at: string; evidence_id: string };
+  case_approval?: {
+    receipt: string;
+    actor: string;
+    approved_at: string;
+    evidence_id: string;
+    oracle_checked?: string[];
+  };
 }
 export interface Capabilities {
   tools: { id: string; available: boolean; status: string; detail: string; detail_en?: string }[];
