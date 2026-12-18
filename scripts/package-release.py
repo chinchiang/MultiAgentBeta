@@ -228,14 +228,12 @@ def main():
             print(MANIFEST+" does not match the tree; regenerate with --manifest-only:\n  "+"\n  ".join(stale), file=sys.stderr)
             return 1
         print(MANIFEST+" matches "+str(len(deliverables()))+" files")
-    elif args.sbom:
-        bill = sbom()
-        args.sbom.write_bytes(bill)
-        print(json.dumps({"sbom": str(args.sbom), "components": len(json.loads(bill)["components"]), "sha256": hashlib.sha256(bill).hexdigest()}))
-    elif args.tools_sbom:
-        bill = tools_sbom()
-        args.tools_sbom.write_bytes(bill)
-        print(json.dumps({"sbom": str(args.tools_sbom), "components": len(json.loads(bill)["components"]), "sha256": hashlib.sha256(bill).hexdigest()}))
+    elif args.sbom or args.tools_sbom:
+        # One SBOM alone: the release's, or the tool image's.
+        path, build = (args.sbom, sbom) if args.sbom else (args.tools_sbom, tools_sbom)
+        bill = build()
+        path.write_bytes(bill)
+        print(json.dumps({"sbom": str(path), "components": len(json.loads(bill)["components"]), "sha256": hashlib.sha256(bill).hexdigest()}))
     elif args.manifest_only:
         names = deliverables()
         (ROOT/MANIFEST).write_bytes(render(names))

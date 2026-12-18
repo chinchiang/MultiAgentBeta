@@ -362,6 +362,20 @@ def test_a_release_is_built_packaged_and_attested_in_ci_from_its_tag():
     assert checkout["with"]["persist-credentials"] is False
 
 
+@pytest.mark.parametrize("option,build", [("--sbom", "sbom"), ("--tools-sbom", "tools_sbom")])
+def test_each_sbom_option_writes_that_sbom_alone_and_says_what_it_wrote(tmp_path, monkeypatch, option, build):
+    import subprocess
+    import sys
+    monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
+    target = tmp_path / "out.cdx.json"
+    done = subprocess.run([sys.executable, str(ROOT / "scripts" / "package-release.py"), option, str(target)],
+                          capture_output=True, text=True, check=True, cwd=ROOT)
+    bill = getattr(release(), build)()
+    assert target.read_bytes() == bill and sorted(path.name for path in tmp_path.iterdir()) == ["out.cdx.json"]
+    assert json.loads(done.stdout) == {"sbom": str(target), "components": len(json.loads(bill)["components"]),
+                                       "sha256": hashlib.sha256(bill).hexdigest()}
+
+
 def test_the_tool_image_installs_debian_packages_from_one_fixed_snapshot_at_exact_versions():
     dockerfile = (ROOT / "deploy" / "worker" / "Dockerfile.tools.locked").read_text(encoding="utf-8")
     joined = re.sub(r"\\\r?\n\s*", " ", dockerfile)
