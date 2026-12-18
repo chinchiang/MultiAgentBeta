@@ -549,6 +549,37 @@ async def test_threat_modeler_sees_provided_cases_without_their_headers_or_body(
     assert provided==[{k:case[k] for k in ("id","title","threat_ids","requirement_id","adapter","method","path","identity") if k in case}]
 
 
+async def test_threat_modeler_sees_each_finding_with_the_challenges_raised_against_it(engine,monkeypatch):
+    run=await finished_demo(engine)
+    proposal={k:v for k,v in run["threat_model"].items() if k not in {"hash","source_digest","deployment_id"}}
+    run.update(mode="live",status="running",stage="threat_model")
+    run["manifest"].update(mode="live")
+    run["manifest_hash"]=digest(run["manifest"])
+    first,second,third=(f["id"] for f in run["findings"])
+    run["challenges"]=[{"finding_id":first,"counterevidence":"the handler checks the tenant","missing_evidence":""},
+                       {"finding_id":first,"counterevidence":"","missing_evidence":"no request shows the export"},
+                       {"finding_id":third,"counterevidence":"","missing_evidence":"the line is test code"}]
+    findings=copy.deepcopy(run["findings"])
+    seen=[]
+    def answer(profile,messages,schema):
+        seen.append(asked(messages))
+        return answer_with(proposal)
+    engine.model_port=FakePort(answer=answer)
+    arm_attempt(engine,run)
+    monkeypatch.setattr(engine,"fitted_source",lambda run,source,payload,label:{"files":[]})
+    monkeypatch.setattr(engine.policy,"threat_gate",lambda run:None)
+    await engine._threat_model(run)
+    instruction,payload=seen[0]
+    # The challenges reach the threat model, so a case can settle what one model questioned; they settle nothing themselves.
+    by_id={f["id"]:f for f in payload["findings"]}
+    assert by_id[first]["challenges"]==[{"counterevidence":"the handler checks the tenant","missing_evidence":""},
+                                        {"counterevidence":"","missing_evidence":"no request shows the export"}]
+    assert "challenges" not in by_id[second]
+    assert by_id[third]["challenges"]==[{"counterevidence":"","missing_evidence":"the line is test code"}]
+    assert "A challenge is counter-evidence from one model, not a verdict" in instruction
+    assert run["findings"]==findings
+
+
 async def test_time_budget_counts_active_time_across_resume_and_restart(engine,tmp_path):
     run=await finished_demo(engine)
     budget=run["manifest"]["budget"]["max_seconds"]

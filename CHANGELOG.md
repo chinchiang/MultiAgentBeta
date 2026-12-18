@@ -11,6 +11,7 @@
 - CI 加上 pip-audit、涵蓋率報告與前端 Prettier 格式檢查；ruff 加入 S、UP、SIM 規則。
 
 ### 變更
+- challenger 的質疑隨所質疑的發現送給 threat_modeler：原本質疑只成為報告註記，沒有任何下游用到。threat_modeler 的指示寫明質疑是單一模型的反證、不是判定，不得因此刪除或降級發現，有疑問的發現應寫成案例能實測的威脅，由黑箱執行的結果定案。質疑本身仍不改變發現狀態、不影響任何閘門。
 - `requirements.lock.txt` 拆成兩份：它只留產品執行期需要的套件（`pyproject.toml` `dependencies` 的閉包，87 個），pytest、mypy、ruff、hypothesis、coverage 等 15 個測試與 lint 工具移到新的 `requirements.dev.lock.txt`。`setup.sh`／`setup.ps1` 只裝前者，所以操作者的環境不再裝開發工具；跑測試的 CI job、`dev-env.sh` 與 SessionStart hook 兩份一起裝。`tests/test_supply_chain.py` 檢查兩份的分界與各 workflow 裝的是哪一份。
 - CI 新增 advisories job：每次 push 與 pull request 都以 `scripts/dependency-drift.py --advisories` 對全部鎖定檔查 OSV，包含 `frontend/package-lock.json` 與工具映像的 `deploy/worker/locks`；原本這兩處只有每週的 dependency-drift 報告會查。`--advisories` 只查 OSV、不查最新版本；連線失敗或 5xx 時最多重試 3 次。pip-audit 也一併掃 `requirements.dev.lock.txt`。
 - pull request 的突變測試閘門（`mutation-pr.yml`）預設開啟，repository variable `VIBEAUDIT_MUTATION=false` 才關閉；每週完整執行維持選用。
@@ -78,6 +79,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - CI gained pip-audit, a coverage report and a Prettier format check for the console; ruff gained the S, UP and SIM rules.
 
 ### Changed
+- A challenger's challenges go with the finding they question to the threat_modeler: they used to end up only as report notes that nothing downstream read. The threat_modeler is told that a challenge is counter-evidence from one model, not a verdict, that it must not drop or downgrade a finding for it, and that a questioned finding is to be written as a threat a case can test, so the black-box execution settles it. A challenge still changes no finding's state and no gate.
 - `requirements.lock.txt` is split in two: it keeps only what the product runs (the closure of `pyproject.toml`'s `dependencies`, 87 pins), and the 15 test and lint tools (pytest, mypy, ruff, hypothesis, coverage and the like) move to the new `requirements.dev.lock.txt`. `setup.sh`/`setup.ps1` install the first only, so an operator's environment no longer gets the development tools; the CI jobs that run tests, `dev-env.sh` and the SessionStart hook install both. `tests/test_supply_chain.py` keeps the two apart and checks which one each workflow installs.
 - A new advisories job in CI checks every lock file against OSV on every push and pull request with `scripts/dependency-drift.py --advisories`, `frontend/package-lock.json` and the tool image's `deploy/worker/locks` included; those two were checked only by the weekly dependency-drift report. `--advisories` asks OSV only, without the latest releases, and asks again up to 3 times after a dropped connection or a 5xx. pip-audit now scans `requirements.dev.lock.txt` too.
 - The pull-request mutation gate (`mutation-pr.yml`) is on by default and turns off only with the repository variable `VIBEAUDIT_MUTATION=false`; the weekly full run stays opt-in.
