@@ -415,11 +415,27 @@ def test_the_tool_image_sbom_reads_the_dockerfile_however_its_lines_are_written(
     assert tool_sbom_with(tmp_path, lambda text: re.sub(r"^(FROM \S+python@\S+)$", r"\1  ", text, flags=re.M)) == expected
     # The last FROM is the image whether or not it names its stage.
     assert tool_sbom_with(tmp_path, lambda text: re.sub(r"^(FROM \S+python@\S+)$", r"\1 AS tools", text, flags=re.M)) == expected
+    # Docker reads instructions in any case, indented, and FROM with a --platform flag: each still names the same image.
+    for edit in (lambda text: re.sub(r"^FROM (\S+python@)", r"FROM --platform=linux/amd64 \1", text, flags=re.M),
+                 lambda text: re.sub(r"^FROM (\S+python@)", r"from \1", text, flags=re.M),
+                 lambda text: re.sub(r"^FROM (\S+python@)", r"  FROM \1", text, flags=re.M),
+                 lambda text: text.replace("COPY --from=node /usr/local/bin/node", "copy --from=node /usr/local/bin/node")):
+        assert tool_sbom_with(tmp_path, edit) == expected
 
 
 def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
     with pytest.raises(ValueError, match="NPM_VERSION"):
         tool_sbom_with(tmp_path, lambda text: text.replace("ARG NPM_VERSION=11.17.0\n", ""))
+    # An ARG before the first FROM is out of the final stage's scope, so the build's version check could not read it.
+    with pytest.raises(ValueError, match="NPM_VERSION"):
+        tool_sbom_with(tmp_path, lambda text: "ARG NPM_VERSION=11.17.0\n" + text.replace("ARG NPM_VERSION=11.17.0\n", ""))
+    # A FROM or a COPY --from it cannot read is refused rather than skipped, so no stage passes for the image unseen.
+    with pytest.raises(ValueError, match="cannot read the FROM"):
+        tool_sbom_with(tmp_path, lambda text: re.sub(r"^(FROM \S+python@\S+)$", r"\1 AS", text, flags=re.M))
+    with pytest.raises(ValueError, match="JSON form"):
+        tool_sbom_with(tmp_path, lambda text: text.replace(NPM_COPY, 'COPY --from=node ["/usr/local/lib/node_modules/npm", "/usr/local/lib/node_modules/npm"]\n'))
+    with pytest.raises(ValueError, match="stage 0"):
+        tool_sbom_with(tmp_path, lambda text: text.replace(NPM_COPY, NPM_COPY.replace("--from=node", "--from=0")))
     # A FROM by tag would let the SBOM take another stage for the image, or name an image that a rebuild can change.
     with pytest.raises(ValueError, match="python:3.12-slim is not pinned by digest"):
         tool_sbom_with(tmp_path, lambda text: re.sub(r"^FROM \S+python@\S+$", "FROM python:3.12-slim", text, flags=re.M))
