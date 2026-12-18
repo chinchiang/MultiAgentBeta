@@ -70,6 +70,11 @@ def test_both_python_locks_stay_byte_for_byte_hash_lock_output():
         assert "".join(entries) == text, name
 
 
+def workflow_trigger(workflow):
+    """A workflow's triggers: PyYAML reads the bare key on as True."""
+    return workflow.get("on", workflow.get(True))
+
+
 def steps(workflow):
     jobs = yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))["jobs"]
     return {job: [step.get("run", "") for step in body["steps"]] for job, body in jobs.items()}
@@ -107,8 +112,7 @@ def test_every_lock_file_is_checked_against_osv_on_every_pull_request():
     assert set(module.LOCKS) == python
     assert {path.relative_to(ROOT).as_posix() for path in module.PACKAGE_LOCKS} == npm
     workflow = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
-    # PyYAML reads the bare key `on` as True.
-    triggers = workflow.get("on", workflow.get(True))
+    triggers = workflow_trigger(workflow)
     assert "pull_request" in triggers and "push" in triggers
     assert any("dependency-drift.py --advisories" in run and "pipefail" in run for run in steps("ci.yml")["advisories"])
 
@@ -236,10 +240,11 @@ TOOL_IMAGE_INPUTS = ("deploy/worker/Dockerfile.tools.locked", "deploy/worker/loc
                      "deploy/worker/locks/python-requirements.txt", "deploy/worker/locks/python-build-requirements.txt")
 
 
-def test_the_release_archive_carries_its_sbom_and_one_beside_it(tmp_path, monkeypatch):
+@pytest.fixture
+def packaged(tmp_path, monkeypatch):
+    """A release packaged from a small git repository holding what the SBOMs are read from: (module, repo, result)."""
     import shutil
     import subprocess
-    import zipfile
     monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
     module = release()
     repo = tmp_path / "repo"
@@ -250,7 +255,12 @@ def test_the_release_archive_carries_its_sbom_and_one_beside_it(tmp_path, monkey
     (repo / "frontend" / "dist" / "index.html").write_text("<html>")
     subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
     subprocess.run(["git", "add", "."], cwd=repo, check=True)
-    result = module.package(repo)
+    return module, repo, module.package(repo)
+
+
+def test_the_release_archive_carries_its_sbom_and_one_beside_it(tmp_path, packaged):
+    import zipfile
+    module, repo, result = packaged
     beside = (tmp_path / f"vibe-audit-{module.VERSION}.cdx.json").read_bytes()
     with zipfile.ZipFile(result["archive"]) as archive:
         assert archive.read("vibe-audit/sbom.cdx.json") == beside == module.sbom(repo)
@@ -303,21 +313,9 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     assert module.tools_sbom() == module.tools_sbom() and bill["serialNumber"] != json.loads(module.sbom())["serialNumber"]
 
 
-def test_the_release_archive_carries_the_tool_image_sbom_and_one_checksum_list(tmp_path, monkeypatch):
-    import shutil
-    import subprocess
+def test_the_release_archive_carries_the_tool_image_sbom_and_one_checksum_list(tmp_path, packaged):
     import zipfile
-    monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
-    module = release()
-    repo = tmp_path / "repo"
-    for name in ("pyproject.toml", "requirements.lock.txt", "frontend/package-lock.json", "docs/VALIDATION.md", *TOOL_IMAGE_INPUTS):
-        (repo / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / name, repo / name)
-    (repo / "frontend" / "dist").mkdir(parents=True)
-    (repo / "frontend" / "dist" / "index.html").write_text("<html>")
-    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
-    subprocess.run(["git", "add", "."], cwd=repo, check=True)
-    result = module.package(repo)
+    module, repo, result = packaged
     tools = (tmp_path / f"vibe-audit-{module.VERSION}-tools.cdx.json").read_bytes()
     with zipfile.ZipFile(result["archive"]) as archive:
         assert archive.read("vibe-audit/tools-sbom.cdx.json") == tools == module.tools_sbom(repo)
@@ -326,11 +324,6 @@ def test_the_release_archive_carries_the_tool_image_sbom_and_one_checksum_list(t
     published = [f"vibe-audit-{module.VERSION}.zip", f"vibe-audit-{module.VERSION}.cdx.json", f"vibe-audit-{module.VERSION}-tools.cdx.json"]
     assert sums == "".join(hashlib.sha256((tmp_path / name).read_bytes()).hexdigest() + "  " + name + "\n" for name in published)
     assert result["tools_sbom"] == str(tmp_path / published[2]) and result["checksums"] == str(tmp_path / f"vibe-audit-{module.VERSION}.SHA256SUMS")
-
-
-def workflow_trigger(workflow):
-    # YAML 1.1 reads the key on as True.
-    return workflow.get("on", workflow.get(True))
 
 
 def test_every_workflow_pins_each_action_to_a_commit():
