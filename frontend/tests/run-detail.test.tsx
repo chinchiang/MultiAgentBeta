@@ -35,6 +35,16 @@ describe('RunDetail', () => {
     expect(screen.getByRole('tab', { name: '總覽與模型' }).getAttribute('aria-selected')).toBe('true');
   });
 
+  it("names the reviewer that read none of the commander's focus", () => {
+    const [first, second, third] = run.reviews;
+    const reviews = [{ ...first, simulated: false, commander_focus: true }, { ...second, simulated: false, commander_focus: true },
+                     { ...third, simulated: false, commander_focus: false }];
+    detail({ run: { ...run, reviews } as Run });
+    const rows = [...document.querySelectorAll('.agent-row')].filter(row => row.textContent!.includes('未看 commander 的 focus'));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain(third.agent_id);
+  });
+
   it('offers the actions the status allows and asks for the tab the operator clicks', () => {
     const setTab = vi.fn();
     const action = vi.fn().mockResolvedValue(undefined);

@@ -391,6 +391,9 @@ export function RunDetail({
                                       ` · answered by fallback ${review.answered_by}`,
                                     )
                                   : ""}
+                                {review.commander_focus === false && !review.simulated
+                                  ? t(" · 未看 commander 的 focus", " · read none of the commander's focus")
+                                  : ""}
                               </small>
                             </>
                           ) : (
