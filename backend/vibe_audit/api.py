@@ -361,11 +361,15 @@ def _run_routes(api,console):
         try:
             body=await request.json()
             receipt=body["receipt"] if isinstance(body,dict) else None
+            # The model-designed cases whose oracle the operator checked; the engine checks each names one of them.
+            oracle_checked=body.get("oracle_checked",[]) if isinstance(body,dict) else []
         except (KeyError,TypeError,ValueError):
             receipt=None
         if not isinstance(receipt,str):
             raise HTTPException(422,"Approve with the receipt of the cases you reviewed")
-        return await console.engine.begin(console.engine.prepare_approved,run_id,receipt,request.state.actor)
+        if not isinstance(oracle_checked,list):
+            raise HTTPException(422,"oracle_checked lists the IDs of the model-designed cases whose oracle you checked")
+        return await console.engine.begin(console.engine.prepare_approved,run_id,receipt,request.state.actor,oracle_checked)
 
     @api.get("/runs/{run_id}/events")
     async def events(run_id:str,request:Request):

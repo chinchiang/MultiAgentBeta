@@ -19,12 +19,12 @@
 | GET | /runs/{id} | 狀態、用量、缺口與發現 |
 | POST | /runs/{id}/start, /cancel, /resume | 生命週期轉換；對 awaiting_approval 的 run 呼叫 /cancel 即退回模型設計的案例（狀態改為 cancelled，不送出任何請求；之後 resume 會重新交付審視） |
 | POST | /runs/{id}/delete | 永久刪除一個 run 與它的工作、事件、追溯、證據檔及已結束的租約紀錄；進行中的 run 或仍有複測指向它的 run 回 409 |
-| POST | /runs/{id}/approve-cases | 操作者核准確切的封存案例集（{receipt}：run 的 gate_receipts.cases），記錄為 operator-attestation 證據後恢復進入黑箱執行 |
+| POST | /runs/{id}/approve-cases | 操作者核准確切的封存案例集（{receipt}：run 的 gate_receipts.cases；選填 oracle_checked：操作者確認過 oracle 的模型設計案例 ID，每個只能列一次），記錄為 operator-attestation 證據後恢復進入黑箱執行 |
 | GET | /runs/{id}/events | SSE 進度事件 |
 | GET | /runs/{id}/trace | 持久化的實體、連結與歷史 |
 | GET | /runs/{id}/evidence/{artifact_id} | 綁定於 run、經雜湊驗證的信封 |
 | GET | /runs/{id}/report?format=json or markdown or sarif&lang=en or zh-Hant | 經驗證的匯出；lang 只影響 Markdown 報告的用語（預設 en），JSON 與 SARIF 不變 |
-| POST | /runs/{id}/retest | 建立連結到原始發現的新 run（trace 記錄 `retests` 連結，Markdown 與 SARIF 會標註父項）。只複製測試所選發現之威脅的上層案例（所選發現都沒有威脅連結時複製全部）。複測完成後，每個上層發現都會新增一筆 `retests`（pass/fail/inconclusive/untraced）；validated_dynamic 的發現只有在測試其威脅的每個案例都執行且 pass 時，才會變成 resolved_in_retest；之後的複測再次觀測到違規時，會回到 validated_dynamic |
+| POST | /runs/{id}/retest | 建立連結到原始發現的新 run（trace 記錄 `retests` 連結，Markdown 與 SARIF 會標註父項）。只複製測試所選發現之威脅的上層案例（所選發現都沒有威脅連結時複製全部）。複測完成後，每個上層發現都會新增一筆 `retests`（pass/fail/inconclusive/untraced）；validated_dynamic 的發現只有在測試其威脅的每個案例都執行且 pass，而且其中模型設計的案例都在核准時確認過 oracle 時，才會變成 resolved_in_retest（未確認的列在該筆 `retests` 的 `unconfirmed_oracles`）；之後的複測再次觀測到違規時，會回到 validated_dynamic |
 | POST | /runs/{id}/reconcile | 操作者對 worker 清理的證明；關閉處於 cancelling 狀態的 run，該 run 仍不可恢復（unresumable） |
 | POST | /runs/{id}/findings/{finding_id}/decision | 以證據為依據的 refuted／inconclusive 決策：被引用的黑箱執行必須測試該發現的威脅（若該發現沒有威脅連結，由操作者命名這些威脅）；要駁回（refute）需要一次 pass，且該 run 中這些威脅沒有任何失敗；validated_dynamic 狀態的發現只能透過已連結的 retest 清除 |
 | GET | /openapi.json | 位於 /api/openapi.json 的 OpenAPI schema（需要 session 與 CSRF token；不提供互動式文件頁面） |
@@ -94,12 +94,12 @@ All routes start with /api; with a session, an unknown /api path is a JSON 404. 
 | GET | /runs/{id} | State, usage, gaps and findings |
 | POST | /runs/{id}/start, /cancel, /resume | Lifecycle transitions; /cancel on an awaiting_approval run declines its model-designed cases (status cancelled, nothing sent; a resume brings them back for review) |
 | POST | /runs/{id}/delete | Permanently deletes one run with its jobs, events, trace, evidence files and ended lease records; a run in flight, or one that retests still point to, answers 409 |
-| POST | /runs/{id}/approve-cases | Operator approval of the exact sealed case set ({receipt}: the run's gate_receipts.cases), recorded as an operator-attestation artifact; then resumes into black-box execution |
+| POST | /runs/{id}/approve-cases | Operator approval of the exact sealed case set ({receipt}: the run's gate_receipts.cases; optional oracle_checked: the IDs of the model-designed cases whose oracle the operator checked, each once), recorded as an operator-attestation artifact; then resumes into black-box execution |
 | GET | /runs/{id}/events | SSE progress events |
 | GET | /runs/{id}/trace | Persisted entities, links and history |
 | GET | /runs/{id}/evidence/{artifact_id} | Run-bound, hash-verified envelope |
 | GET | /runs/{id}/report?format=json or markdown or sarif&lang=en or zh-Hant | Verified export; lang changes only the Markdown report's wording (default en), JSON and SARIF stay the same |
-| POST | /runs/{id}/retest | New run linked to original findings (trace `retests` links, Markdown and SARIF note the parent). Only the parent cases testing the selected findings' threats are copied (all cases when none of them has threat links). When the retest finishes, each parent finding gets a `retests` entry (pass/fail/inconclusive/untraced); a validated_dynamic finding becomes resolved_in_retest only when every case testing its threats ran and passed, and returns to validated_dynamic when a later retest observes the violation again |
+| POST | /runs/{id}/retest | New run linked to original findings (trace `retests` links, Markdown and SARIF note the parent). Only the parent cases testing the selected findings' threats are copied (all cases when none of them has threat links). When the retest finishes, each parent finding gets a `retests` entry (pass/fail/inconclusive/untraced); a validated_dynamic finding becomes resolved_in_retest only when every case testing its threats ran and passed and the approval confirmed the oracle of each model-designed one among them (the others are listed in that `retests` entry's `unconfirmed_oracles`), and returns to validated_dynamic when a later retest observes the violation again |
 | POST | /runs/{id}/reconcile | Operator attestation of worker cleanup; closes a cancelling run, which stays unresumable |
 | POST | /runs/{id}/findings/{finding_id}/decision | Evidence-backed refuted/inconclusive decision: cited black-box executions must test the finding's threats (the operator names them for a finding without threat links); refuting needs a pass and no failure of those threats in the run; a validated_dynamic finding is cleared only by a linked retest |
 | GET | /openapi.json | OpenAPI schema at /api/openapi.json (session and CSRF token required; no interactive docs page) |

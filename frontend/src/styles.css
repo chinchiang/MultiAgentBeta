@@ -1238,6 +1238,17 @@ main {
 .case-oracle > span:last-child {
   margin-left: 0;
 }
+.oracle-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 10px;
+  font-size: 10px;
+  color: #c9dce8;
+}
+.oracle-check input {
+  margin-top: 2px;
+}
 .text-details {
   margin-top: 15px;
   font-size: 11px;

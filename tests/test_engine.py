@@ -2357,11 +2357,37 @@ async def test_paused_run_records_approval_and_resumes(engine,monkeypatch):
     evidence=engine.store.evidence(stored["artifacts"][-1],run["id"])
     assert evidence["producer"]=="operator-attestation" and evidence["content"]["kind"]=="case_approval"
     assert [c["hash"] for c in evidence["content"]["cases"]]==[c["hash"] for c in stored["cases"]]
+    assert stored["case_approval"]["oracle_checked"]==[] and evidence["content"]["oracle_checked"]==[]
     assert resumed==[(run["id"],True)]
     stored["status"]="blocked"
     engine.store.save(stored)
     with pytest.raises(PolicyError,match="waiting for case approval"):
         engine.approve_cases(run["id"],receipt,"local_operator:abc")
+
+
+async def test_an_approval_names_the_model_designed_oracles_the_operator_checked(engine,monkeypatch):
+    run=await live_post_case(engine,adapter="http",provenance="model")
+    as_get_case(run)
+    operator_case={**copy.deepcopy(run["cases"][0]),"id":"C-OP","designed_by":None}
+    operator_case["hash"]=sealed(operator_case)
+    run["cases"].append(operator_case)
+    run.pop("case_approval")
+    run.update(status="awaiting_approval",gate_receipts={**run["gate_receipts"],"cases":digest([c["hash"] for c in run["cases"]])})
+    engine.store.save(run)
+    monkeypatch.setattr(engine,"prepare_start",lambda run_id,resume=False:{"id":run_id})
+    monkeypatch.setattr(engine,"launch",lambda run:run)
+    receipt=run["gate_receipts"]["cases"]
+    model_id=run["cases"][0]["id"]
+    # Only a model-designed case of this sealed set has an oracle the operator confirms; nothing is recorded otherwise.
+    for checked in (["C-OP"],["C-MISSING"],[model_id,model_id],"C-OP",[1]):
+        with pytest.raises(PolicyError,match="Only the model-designed cases of this sealed set"):
+            engine.approve_cases(run["id"],receipt,"local_operator:abc",oracle_checked=checked)
+        assert "case_approval" not in engine.store.get(run["id"])
+    engine.approve_cases(run["id"],receipt,"local_operator:abc",oracle_checked=[model_id])
+    stored=engine.store.get(run["id"])
+    assert stored["case_approval"]["oracle_checked"]==[model_id]
+    assert engine.store.evidence(stored["artifacts"][-1],run["id"])["content"]["oracle_checked"]==[model_id]
+    assert stored["events"][-1]["message"]=="Operator local_operator:abc approved 2 sealed case(s) for black-box execution, confirming the oracle of 1 model-designed case(s)"
 
 
 def live_threat_model(threat_ids):
@@ -2794,6 +2820,7 @@ def test_operator_decisions_name_the_session_that_acted(tmp_path,monkeypatch):
         monkeypatch.setattr(engine,"launch",lambda run:run)
         assert client.post(f"/api/runs/{run['id']}/approve-cases",json={}).status_code==422
         assert client.post(f"/api/runs/{run['id']}/approve-cases",json={"receipt":"r0"}).status_code==409
+        assert client.post(f"/api/runs/{run['id']}/approve-cases",json={"receipt":"r1","oracle_checked":"C-1"}).status_code==422
         assert client.post(f"/api/runs/{run['id']}/approve-cases",json={"receipt":"r1"}).status_code==200
         assert engine.store.get(run["id"])["case_approval"]["actor"]==actor and calls==[(run["id"],True)]
 
@@ -2881,6 +2908,35 @@ async def test_a_linked_retest_writes_its_outcome_back_and_only_a_full_pass_reso
     assert finding()["state"]=="resolved_in_retest"
     engine.record_retest({**failed,"id":"fourth-retest"})
     assert finding()["state"]=="validated_dynamic" and finding()["retests"][-1]["outcome"]=="fail"
+
+
+async def test_a_retest_pass_resolves_only_through_oracles_the_operator_confirmed(engine):
+    parent=await finished_demo(engine)
+    observed=next(f for f in parent["findings"] if f["state"]=="validated_dynamic")
+    retest=engine.create(RunInput(name="Demo retest",mode="demo",parent_run_id=parent["id"],parent_finding_ids=[observed["id"]]))
+    engine.start(retest["id"]);await engine.tasks[retest["id"]]
+    def finding():
+        return next(f for f in engine.store.get(parent["id"])["findings"] if f["id"]==observed["id"])
+    failed=engine.store.get(retest["id"])
+    relevant=sorted(c["id"] for c in failed["cases"] if set(c["threat_ids"])&set(observed["threat_ids"]))
+    # The same full pass, but a model designed the cases' oracles and the operator confirmed none of them.
+    model_cases=[{**c,"designed_by":"model"} for c in failed["cases"]]
+    unconfirmed={**failed,"id":"unconfirmed-retest","cases":model_cases,"executions":[{**e,"status":"pass"} for e in failed["executions"]],
+                 "case_approval":{"receipt":"r","actor":"local_operator:abc","oracle_checked":relevant[:1]}}
+    engine.record_retest(unconfirmed)
+    entry=finding()["retests"][-1]
+    assert entry["outcome"]=="pass" and entry["unconfirmed_oracles"]==relevant[1:]
+    assert finding()["state"]=="validated_dynamic"
+    sarif=report_sarif(engine.store.get(parent["id"]))["runs"][0]["results"]
+    assert not any(r.get("suppressions") for r in sarif)
+    assert f"Retest unconfirmed-retest: the operator did not confirm the model-designed oracle of {relevant[1]}, so this pass resolves nothing" in report_markdown(engine.store.get(parent["id"]))
+    # Once the operator confirmed every oracle, the next full pass resolves the finding, and only it is cited.
+    engine.record_retest({**unconfirmed,"id":"confirmed-retest","case_approval":{**unconfirmed["case_approval"],"oracle_checked":relevant}})
+    assert finding()["state"]=="resolved_in_retest" and "unconfirmed_oracles" not in finding()["retests"][-1]
+    engine.record_retest({**unconfirmed,"id":"later-unconfirmed-retest"})
+    assert finding()["state"]=="resolved_in_retest"
+    suppressed=next(r for r in report_sarif(engine.store.get(parent["id"]))["runs"][0]["results"] if r.get("suppressions"))
+    assert "confirmed-retest" in suppressed["suppressions"][0]["justification"]
 
 
 def test_retested_findings_need_their_parent_run():
