@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import re
+import shutil
 import tomllib
 import urllib.error
 from importlib import metadata
@@ -235,6 +236,10 @@ def test_the_release_sbom_lists_what_the_release_runs_with_the_locks_hashes(monk
     assert dated["metadata"]["timestamp"] == "2025-12-17T00:00:00Z" and dated["serialNumber"] != bill["serialNumber"]
 
 
+# The node and npm versions Dockerfile.tools.locked pins for what it copies from the node stage, written out here so a
+# change there shows in these tests.
+NODE_VERSION = "24.19.0"
+NPM_VERSION = "11.17.0"
 # What the tool image's SBOM is read from.
 TOOL_IMAGE_INPUTS = ("deploy/worker/Dockerfile.tools.locked", "deploy/worker/locks/package-lock.json",
                      "deploy/worker/locks/python-requirements.txt", "deploy/worker/locks/python-build-requirements.txt")
@@ -243,7 +248,6 @@ TOOL_IMAGE_INPUTS = ("deploy/worker/Dockerfile.tools.locked", "deploy/worker/loc
 @pytest.fixture
 def packaged(tmp_path, monkeypatch):
     """A release packaged from a small git repository holding what the SBOMs are read from: (module, repo, result)."""
-    import shutil
     import subprocess
     monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
     module = release()
@@ -291,7 +295,7 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
                  if path and "linux" in info.get("os", ["linux"])}
     # A version nested under several packages is one package, listed once. The npm CLI copied from the node stage is
     # not one of the lock's packages.
-    from_lock = [c for c in kinds["pkg:npm"] if c["purl"] != "pkg:npm/npm@11.17.0"]
+    from_lock = [c for c in kinds["pkg:npm"] if c["purl"] != f"pkg:npm/npm@{NPM_VERSION}"]
     assert sorted((c["name"], c["version"]) for c in from_lock) == sorted(installed)
     npm = {c["purl"] for c in from_lock}
     assert "pkg:npm/%40esbuild/linux-x64@0.28.2" in npm
@@ -311,7 +315,7 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     ]
     node_stage = "pkg:oci/node@sha256%3Aa9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df?repository_url=public.ecr.aws/docker/library/node"
     copied = {c["purl"]: c for c in bill["components"] if c.get("pedigree")}
-    assert sorted(copied) == ["pkg:generic/node@24.19.0", "pkg:npm/npm@11.17.0"]
+    assert sorted(copied) == [f"pkg:generic/node@{NODE_VERSION}", f"pkg:npm/npm@{NPM_VERSION}"]
     assert all([a["purl"] for a in c["pedigree"]["ancestors"]] == [node_stage] for c in copied.values())
     [graph] = bill["dependencies"]
     assert graph["ref"] == image["bom-ref"] and sorted(graph["dependsOn"]) == sorted(c["bom-ref"] for c in bill["components"])
@@ -388,7 +392,6 @@ def test_each_sbom_option_writes_that_sbom_alone_and_says_what_it_wrote(tmp_path
 
 def tool_sbom_with(tmp_path, edit):
     """The tool image SBOM read from a copy of its inputs whose Dockerfile edit(text) changed."""
-    import shutil
     for name in TOOL_IMAGE_INPUTS:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, tmp_path / name)
@@ -425,10 +428,10 @@ def test_the_tool_image_sbom_reads_the_dockerfile_however_its_lines_are_written(
 
 def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
     with pytest.raises(ValueError, match="NPM_VERSION"):
-        tool_sbom_with(tmp_path, lambda text: text.replace("ARG NPM_VERSION=11.17.0\n", ""))
+        tool_sbom_with(tmp_path, lambda text: text.replace(f"ARG NPM_VERSION={NPM_VERSION}\n", ""))
     # An ARG before the first FROM is out of the final stage's scope, so the build's version check could not read it.
     with pytest.raises(ValueError, match="NPM_VERSION"):
-        tool_sbom_with(tmp_path, lambda text: "ARG NPM_VERSION=11.17.0\n" + text.replace("ARG NPM_VERSION=11.17.0\n", ""))
+        tool_sbom_with(tmp_path, lambda text: f"ARG NPM_VERSION={NPM_VERSION}\n" + text.replace(f"ARG NPM_VERSION={NPM_VERSION}\n", ""))
     # A FROM or a COPY --from it cannot read is refused rather than skipped, so no stage passes for the image unseen.
     with pytest.raises(ValueError, match="cannot read the FROM"):
         tool_sbom_with(tmp_path, lambda text: re.sub(r"^(FROM \S+python@\S+)$", r"\1 AS", text, flags=re.M))
@@ -444,7 +447,7 @@ def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
 def test_the_tool_image_build_fails_unless_node_and_npm_are_the_versions_its_sbom_lists():
     dockerfile = (ROOT / "deploy" / "worker" / "Dockerfile.tools.locked").read_text(encoding="utf-8")
     final = dockerfile[dockerfile.rindex("\nFROM "):]
-    assert re.findall(r"^ARG (NODE_VERSION|NPM_VERSION)=(\S+)$", final, re.M) == [("NODE_VERSION", "24.19.0"), ("NPM_VERSION", "11.17.0")]
+    assert re.findall(r"^ARG (NODE_VERSION|NPM_VERSION)=(\S+)$", final, re.M) == [("NODE_VERSION", NODE_VERSION), ("NPM_VERSION", NPM_VERSION)]
     assert 'test "$(node --version)" = "v$NODE_VERSION"' in final and 'test "$(npm --version)" = "$NPM_VERSION"' in final
 
 
