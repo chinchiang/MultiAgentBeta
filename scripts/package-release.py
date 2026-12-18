@@ -133,18 +133,43 @@ _COPIED_FROM_STAGE = {"/usr/local/bin/node": _Copied("node", "pkg:generic/node@"
                       "/usr/local/lib/node_modules/npm": _Copied("npm", "pkg:npm/npm@", "NPM_VERSION")}
 
 
+class _Arg(NamedTuple):
+    """An ARG of the Dockerfile: the index of the stage it is in (-1 before the first FROM), its name and its value."""
+    stage_index: int
+    name: str
+    value: str
+
+
+class _CopyFrom(NamedTuple):
+    """A COPY --from: the line as written, the stage it copies from, and the words after the instruction."""
+    line: str
+    stage: str
+    words: list
+
+
+def _operands(words):
+    """An instruction's words that are not flags such as --platform or --chown."""
+    return [word for word in words if not word.startswith("--")]
+
+
+def _unquoted(value):
+    """An ARG's value as Docker reads it: without the quotes around it."""
+    return value[1:-1] if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'" else value
+
+
 def _copied_components(copies, stages, pins):
-    """The components COPY --from brings into the image: copies holds each such COPY as (line, stage, words), stages the
-    image of each named stage, pins the final stage's ARGs. A COPY this cannot read, or a path it cannot name, is refused."""
+    """The components COPY --from brings into the image, from each _CopyFrom in copies; stages holds the image of each
+    named stage and pins the final stage's ARGs. A COPY this cannot read, or a path it cannot name, is refused."""
     components = []
-    for line, stage, words in copies:
+    for copy_from in copies:
+        stage = copy_from.stage
         if stage.isdigit():
-            raise ValueError(f"Dockerfile.tools.locked: {line!r} copies from stage {stage} by index; name the stage with FROM ... AS")
+            raise ValueError(f"Dockerfile.tools.locked: {copy_from.line!r} copies from stage {stage} by index; name the stage with FROM ... AS")
         if stage.lower() not in stages:
             raise ValueError(f"Dockerfile.tools.locked copies from {stage}, which no FROM ... AS names")
-        operands = [word for word in words if not word.startswith("--")]
+        operands = _operands(copy_from.words)
         if operands and operands[0].startswith("["):
-            raise ValueError(f"Dockerfile.tools.locked: {line!r} uses the JSON form of COPY, which the tool image's SBOM cannot read")
+            raise ValueError(f"Dockerfile.tools.locked: {copy_from.line!r} uses the JSON form of COPY, which the tool image's SBOM cannot read")
         # Every operand but the last is a source; the last is the destination.
         for path in operands[:-1]:
             if path not in _COPIED_FROM_STAGE:
@@ -174,7 +199,7 @@ def _tool_image_components(root):
         words = rest[0].split() if rest else []
         if instruction.upper() == "FROM":
             # FROM [--platform=...] <image> [AS <stage>]
-            operands = [word for word in words if not word.startswith("--")]
+            operands = _operands(words)
             if not (len(operands) == 1 or (len(operands) == 3 and operands[1].upper() == "AS")):
                 raise ValueError(f"Dockerfile.tools.locked: cannot read the FROM in {line!r}")
             if operands[0].lower() in stages:
@@ -190,19 +215,18 @@ def _tool_image_components(root):
             if len(operands) == 3:
                 stages[operands[2].lower()] = images[-1]
         elif instruction.upper() == "ARG":
-            # Scoped to the stage it is in: an ARG before the first FROM is not visible to a RUN.
-            args.extend((len(images) - 1, word.split("=", 1)) for word in words if "=" in word)
+            # Scoped to the stage it is in: an ARG before the first FROM is not visible to a RUN. Docker drops the quotes
+            # around a value; so does the version the SBOM records.
+            for name, value in (word.split("=", 1) for word in words if "=" in word):
+                args.append(_Arg(len(images) - 1, name, _unquoted(value)))
         elif instruction.upper() == "COPY":
             stage = next((word.split("=", 1)[1] for word in words if word.lower().startswith("--from=")), None)
             if stage is not None:
-                copies.append((line, stage, words))
-    # Docker drops the quotes around an ARG's value; so does the version the SBOM records.
-    args = [(stage, (name, value[1:-1] if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'" else value))
-            for stage, (name, value) in args]
+                copies.append(_CopyFrom(line, stage, words))
     if not images:
         raise ValueError("Dockerfile.tools.locked has no FROM")
     # The last FROM is the image itself, named or not; an earlier stage is in it only as far as files are copied from it.
-    pins = {name: value for stage, (name, value) in args if stage == len(images) - 1}
+    pins = {arg.name: arg.value for arg in args if arg.stage_index == len(images) - 1}
     components = [images[-1], *_copied_components(copies, stages, pins)]
     for line in re.findall(r"apt-get install ([^&]+)", dockerfile):
         for item in line.split():
