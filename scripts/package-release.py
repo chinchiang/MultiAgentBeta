@@ -138,7 +138,7 @@ def _tool_image_components(root):
     return components
 
 
-def _bill(component, components, depends):
+def _cyclonedx_document(component, components, depends):
     """A CycloneDX 1.6 document as bytes, its serial number derived from its content."""
     metadata = {"component": component,
                 "tools": {"components": [{"type": "application", "name": "scripts/package-release.py", "version": VERSION}]}}
@@ -158,7 +158,7 @@ def tools_sbom(root=ROOT):
     component = {"type": "container", "bom-ref": image, "name": "vibeaudit-tools", "version": VERSION, "purl": image,
                  "description": "Built by the operator from deploy/worker/Dockerfile.tools.locked"}
     # The image holds every component; the locks do not say which of them the tools import directly.
-    return _bill(component, components, sorted(c["bom-ref"] for c in components))
+    return _cyclonedx_document(component, components, sorted(c["bom-ref"] for c in components))
 
 
 def sbom(root=ROOT):
@@ -171,7 +171,7 @@ def sbom(root=ROOT):
                      | {c["bom-ref"] for c in npm if c["name"] in lock.get("dependencies", {})})
     component = {"type": "application", "bom-ref": project, "name": "vibe-audit", "version": VERSION,
                  "licenses": [{"license": {"id": "Apache-2.0"}}], "purl": project}
-    return _bill(component, python + npm, depends)
+    return _cyclonedx_document(component, python + npm, depends)
 
 
 def _project_dependencies(root):
