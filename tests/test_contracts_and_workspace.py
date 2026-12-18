@@ -130,6 +130,58 @@ def test_scanner_staging_keeps_build_output_holding_source_apart_from_what_it_sk
     assert discard_staging(record,tmp_path/"private")
 
 
+def test_scanner_staging_keeps_a_second_copy_without_the_secret_files(tmp_path):
+    # semgrep and OSV read the copy without them: a scanner the repository subverts can only carry out what it reads.
+    source=tmp_path/"source"
+    files={"app.py":"value = input()\n","requirements.txt":"requests==2.0\n",".env":"DB_PASSWORD=synthetic\n",
+           "keys/id_rsa":"KEY","certs/server.pem":"PEM","credentials/db.json":"{}",".aws/config":"[default]\n",
+           "config/settings.py":"DEBUG = False\n"}
+    for relative,content in files.items():
+        (source/relative).parent.mkdir(parents=True,exist_ok=True)
+        (source/relative).write_text(content)
+    private=tmp_path/"private"
+    record=stage_source(str(source),private)
+    full,public=Path(record["path"]),Path(record["public_path"])
+    assert public.parent==full.parent==private.absolute() and public!=full
+    secret={".env","keys/id_rsa","certs/server.pem","credentials/db.json",".aws/config"}
+    assert sorted(record["withheld"])==sorted(secret)
+    staged=lambda root:sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
+    assert staged(full)==sorted(files)
+    assert staged(public)==sorted(set(files)-secret)
+    assert all((public/name).read_bytes()==(full/name).read_bytes() for name in staged(public))
+    if os.name=="posix":
+        assert public.stat().st_mode & 0o777==0o755
+    assert verify_staging(record)
+    # Either copy changed, a secret file put into the one without them, or a record without that copy: not verified.
+    (public/".env").write_text("DB_PASSWORD=synthetic\n")
+    assert not verify_staging(record)
+    (public/".env").unlink()
+    assert verify_staging(record)
+    assert not verify_staging({k:v for k,v in record.items() if k!="public_path"})
+    assert discard_staging(record,private)
+    assert not full.exists() and not public.exists()
+
+
+def test_a_failed_intake_leaves_neither_copy_behind(tmp_path):
+    source=tmp_path/"source"
+    source.mkdir()
+    for index in range(3):
+        (source/f"f{index}.py").write_text("x = 1\n")
+    private=tmp_path/"private"
+    with pytest.raises(ValueError,match="bounded snapshot limits"):
+        stage_source(str(source),private,max_files=2)
+    assert list(private.iterdir())==[]
+
+
+@pytest.mark.parametrize("relative,secret",[
+    (".env",True),(".env.production",True),("keys/id_rsa",True),("certs/server.pem",True),("credentials/db.json",True),
+    (".aws/config",True),("home/.ssh/known_hosts",True),("app/secrets.yaml",True),
+    ("app.py",False),("config/settings.py",False),("docs/environment.md",False),("src/credential_helper.ts",False)])
+def test_what_the_scanners_without_a_use_for_secrets_do_not_see(relative,secret):
+    from vibe_audit.snapshot import secret_relative_path
+    assert secret_relative_path(relative) is secret
+
+
 def test_scanner_staging_root_is_private_and_copy_is_discarded(tmp_path):
     source=tmp_path/"source"
     (source/"pkg").mkdir(parents=True)

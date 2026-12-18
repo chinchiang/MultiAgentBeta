@@ -848,6 +848,11 @@ class Engine:
         if not pending:
             return
         from .staging import stage_source,verify_staging
+        if run["staging"].get("discarded") is not True and not run["staging"].get("public_path"):
+            # Staged before the copy without secret files existed: staged again, so semgrep and OSV never get the full one.
+            self.discard_staging_copy(run)
+            if run["staging"].get("discarded") is not True:
+                raise PolicyError("Scanner snapshot integrity mismatch")
         if run["staging"].get("discarded") is True:
             # The previous attempt dropped its copy; the new one must match the frozen intake exactly.
             try:
@@ -870,7 +875,10 @@ class Engine:
             self.check_active(run)
             async def lease_hook(*args,**kwargs):
                 self.check_active(run)
-            result=await runtime.run_scanner(tool,run["staging"]["path"],manifest=manifest,cancel_event=self.cancel_flags[run["id"]],lease_hook=lease_hook)
+            # Only gitleaks, which looks for secrets, reads the copy that holds the secret files; semgrep and OSV read the
+            # one without them, so a scanner the repository subverts has fewer secrets to spell out in what it reports.
+            copy=run["staging"]["path"] if tool=="gitleaks" else run["staging"]["public_path"]
+            result=await runtime.run_scanner(tool,copy,manifest=manifest,cancel_event=self.cancel_flags[run["id"]],lease_hook=lease_hook)
             result["scanner_id"]=tool
             # The container chose each file and line it reports; only a place that exists in the staged copy is imported,
             # as for a reviewer's citation, so an unbounded line number cannot carry staged secret files out.
