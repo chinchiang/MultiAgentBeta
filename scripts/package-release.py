@@ -169,13 +169,17 @@ def _tool_image_components(root):
     dockerfile = re.sub(r"\\\r?\n\s*", " ", (root/"deploy"/"worker"/"Dockerfile.tools.locked").read_text(encoding="utf-8"))
     images, stages, args, copies = [], {}, [], []
     for line in (raw.strip() for raw in dockerfile.splitlines()):
-        instruction, _, rest = line.partition(" ")
-        words = rest.split()
+        # Any whitespace, a tab as well as a space, separates an instruction from its arguments.
+        instruction, *rest = line.split(None, 1) or [""]
+        words = rest[0].split() if rest else []
         if instruction.upper() == "FROM":
             # FROM [--platform=...] <image> [AS <stage>]
             operands = [word for word in words if not word.startswith("--")]
             if not (len(operands) == 1 or (len(operands) == 3 and operands[1].upper() == "AS")):
                 raise ValueError(f"Dockerfile.tools.locked: cannot read the FROM in {line!r}")
+            if operands[0].lower() in stages:
+                raise ValueError(f"Dockerfile.tools.locked: FROM {operands[0]} builds on the earlier stage {operands[0]}; "
+                                 "the tool image's SBOM reads only FROM an image pinned by digest")
             pinned = re.fullmatch(r"(\S+)/([^/@\s]+)@sha256:([0-9a-f]{64})", operands[0])
             if not pinned:
                 raise ValueError(f"Dockerfile.tools.locked: FROM {operands[0]} is not pinned by digest")
@@ -192,6 +196,9 @@ def _tool_image_components(root):
             stage = next((word.split("=", 1)[1] for word in words if word.lower().startswith("--from=")), None)
             if stage is not None:
                 copies.append((line, stage, words))
+    # Docker drops the quotes around an ARG's value; so does the version the SBOM records.
+    args = [(stage, (name, value[1:-1] if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'" else value))
+            for stage, (name, value) in args]
     if not images:
         raise ValueError("Dockerfile.tools.locked has no FROM")
     # The last FROM is the image itself, named or not; an earlier stage is in it only as far as files are copied from it.

@@ -422,7 +422,13 @@ def test_the_tool_image_sbom_reads_the_dockerfile_however_its_lines_are_written(
     for edit in (lambda text: re.sub(r"^FROM (\S+python@)", r"FROM --platform=linux/amd64 \1", text, flags=re.M),
                  lambda text: re.sub(r"^FROM (\S+python@)", r"from \1", text, flags=re.M),
                  lambda text: re.sub(r"^FROM (\S+python@)", r"  FROM \1", text, flags=re.M),
-                 lambda text: text.replace("COPY --from=node /usr/local/bin/node", "copy --from=node /usr/local/bin/node")):
+                 lambda text: text.replace("COPY --from=node /usr/local/bin/node", "copy --from=node /usr/local/bin/node"),
+                 # A tab separates an instruction from its arguments as well as a space does.
+                 lambda text: re.sub(r"^FROM (\S+python@)", "FROM\t\\1", text, flags=re.M),
+                 lambda text: text.replace("COPY --from=node /usr/local/bin/node", "COPY\t--from=node\t/usr/local/bin/node"),
+                 # Docker drops the quotes around an ARG's value, so the version is the same.
+                 lambda text: text.replace(f"ARG NPM_VERSION={NPM_VERSION}", f'ARG NPM_VERSION="{NPM_VERSION}"'),
+                 lambda text: text.replace(f"ARG NODE_VERSION={NODE_VERSION}", f"ARG NODE_VERSION='{NODE_VERSION}'")):
         assert tool_sbom_with(tmp_path, edit) == expected
 
 
@@ -440,6 +446,9 @@ def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
     with pytest.raises(ValueError, match="stage 0"):
         tool_sbom_with(tmp_path, lambda text: text.replace(NPM_COPY, NPM_COPY.replace("--from=node", "--from=0")))
     # A FROM by tag would let the SBOM take another stage for the image, or name an image that a rebuild can change.
+    # A FROM that builds on an earlier stage is no image of its own; the error says so instead of calling it unpinned.
+    with pytest.raises(ValueError, match="FROM node builds on the earlier stage node"):
+        tool_sbom_with(tmp_path, lambda text: re.sub(r"^FROM \S+python@\S+$", "FROM node AS again", text, flags=re.M))
     with pytest.raises(ValueError, match="python:3.12-slim is not pinned by digest"):
         tool_sbom_with(tmp_path, lambda text: re.sub(r"^FROM \S+python@\S+$", "FROM python:3.12-slim", text, flags=re.M))
 
