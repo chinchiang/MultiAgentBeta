@@ -45,10 +45,11 @@ jobs:
       # The commit time stamps both SBOMs, so the same tag gives the same SBOM bytes.
       - name: Package the release
         run: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python scripts/package-release.py
+      # SHA256SUMS covers the archive, so the archive's own .zip.sha256 stays behind.
       - name: Collect what is published
         run: |
           mkdir release
-          mv ../vibe-audit-*.zip ../vibe-audit-*.zip.sha256 ../vibe-audit-*.cdx.json ../vibe-audit-*.SHA256SUMS release/
+          mv ../vibe-audit-*.zip ../vibe-audit-*.cdx.json ../vibe-audit-*.SHA256SUMS release/
           (cd release && sha256sum -c vibe-audit-*.SHA256SUMS)
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

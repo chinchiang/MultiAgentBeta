@@ -279,7 +279,7 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     kinds = {}
     for component in bill["components"]:
         kinds.setdefault(component["purl"].split("/", 1)[0], []).append(component)
-    assert set(kinds) == {"pkg:pypi", "pkg:npm", "pkg:deb", "pkg:oci"}
+    assert set(kinds) == {"pkg:pypi", "pkg:npm", "pkg:deb", "pkg:oci", "pkg:generic"}
     # Every pin of both Python locks the Dockerfile installs, with each hash pip accepts for it.
     locks = "deploy/worker/locks/"
     pins = {**python_pins(locks + "python-build-requirements.txt"), **python_pins(locks + "python-requirements.txt")}
@@ -289,23 +289,30 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     packages = json.loads((ROOT / "deploy" / "worker" / "locks" / "package-lock.json").read_text(encoding="utf-8"))["packages"]
     installed = {(path.rsplit("node_modules/", 1)[-1], info["version"]): info for path, info in packages.items()
                  if path and "linux" in info.get("os", ["linux"])}
-    # A version nested under several packages is one package, listed once.
-    assert sorted((c["name"], c["version"]) for c in kinds["pkg:npm"]) == sorted(installed)
-    npm = {c["purl"] for c in kinds["pkg:npm"]}
+    # A version nested under several packages is one package, listed once. The npm CLI copied from the node stage is
+    # not one of the lock's packages.
+    from_lock = [c for c in kinds["pkg:npm"] if c["purl"] != "pkg:npm/npm@11.17.0"]
+    assert sorted((c["name"], c["version"]) for c in from_lock) == sorted(installed)
+    npm = {c["purl"] for c in from_lock}
     assert "pkg:npm/%40esbuild/linux-x64@0.28.2" in npm
     assert not {"pkg:npm/%40esbuild/darwin-arm64@0.28.2", "pkg:npm/%40esbuild/win32-x64@0.28.2", "pkg:npm/%40esbuild/android-arm@0.28.2"} & npm
     assert all(c["hashes"] == [{"alg": "SHA-512", "content": base64.b64decode(installed[c["name"], c["version"]]["integrity"][7:]).hex()}]
-               for c in kinds["pkg:npm"] if installed[c["name"], c["version"]].get("integrity", "").startswith("sha512-"))
+               for c in from_lock if installed[c["name"], c["version"]].get("integrity", "").startswith("sha512-"))
     # The Debian packages at the versions apt-get installs, and both images the Dockerfile builds FROM, by digest: written
     # out here as Dockerfile.tools.locked pins them, so a change there or in how they are named shows here.
     assert sorted(c["purl"] for c in kinds["pkg:deb"]) == [
         "pkg:deb/debian/libltdl7@2.4.7-7~deb12u1?distro=bookworm",
         "pkg:deb/debian/libodbc2@2.3.11-2%2Bdeb12u1?distro=bookworm",
     ]
-    assert sorted(c["purl"] for c in kinds["pkg:oci"]) == [
-        "pkg:oci/node@sha256%3Aa9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df?repository_url=public.ecr.aws/docker/library/node",
+    # The image is built FROM python; the node stage is only where node and npm are copied from, so the SBOM lists those
+    # two at the versions the Dockerfile pins and names the stage's image as their ancestor, not as part of the image.
+    assert [c["purl"] for c in kinds["pkg:oci"]] == [
         "pkg:oci/python@sha256%3A392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e?repository_url=public.ecr.aws/docker/library/python",
     ]
+    node_stage = "pkg:oci/node@sha256%3Aa9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df?repository_url=public.ecr.aws/docker/library/node"
+    copied = {c["purl"]: c for c in bill["components"] if c.get("pedigree")}
+    assert sorted(copied) == ["pkg:generic/node@24.19.0", "pkg:npm/npm@11.17.0"]
+    assert all([a["purl"] for a in c["pedigree"]["ancestors"]] == [node_stage] for c in copied.values())
     [graph] = bill["dependencies"]
     assert graph["ref"] == image["bom-ref"] and sorted(graph["dependsOn"]) == sorted(c["bom-ref"] for c in bill["components"])
     assert len({c["bom-ref"] for c in bill["components"]}) == len(bill["components"])
@@ -355,6 +362,9 @@ def test_a_release_is_built_packaged_and_attested_in_ci_from_its_tag():
     published = first(r"gh release create", runs)
     assert max(checks) < packaged < attested < published
     assert job["steps"][attested]["with"] == {"subject-path": "release/*"}
+    # What is attested and published: the archive, both SBOMs and the one checksum list that covers them.
+    collected = next(run for run in runs if "mkdir release" in run)
+    assert re.findall(r"\.\./(\S+)", collected) == ["vibe-audit-*.zip", "vibe-audit-*.cdx.json", "vibe-audit-*.SHA256SUMS"]
     assert "--draft" in runs[published] and "--verify-tag" in runs[published] and "release/*" in runs[published]
     # The tag reaches a shell only as an environment variable, never spliced into the script.
     assert "${{ github.ref_name }}" not in text and "${{ github.event" not in text
@@ -374,6 +384,28 @@ def test_each_sbom_option_writes_that_sbom_alone_and_says_what_it_wrote(tmp_path
     assert target.read_bytes() == bill and sorted(path.name for path in tmp_path.iterdir()) == ["out.cdx.json"]
     assert json.loads(done.stdout) == {"sbom": str(target), "components": len(json.loads(bill)["components"]),
                                        "sha256": hashlib.sha256(bill).hexdigest()}
+
+
+def test_the_tool_image_sbom_refuses_a_file_copied_from_a_stage_it_cannot_name(tmp_path):
+    import shutil
+    module = release()
+    for name in TOOL_IMAGE_INPUTS:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, tmp_path / name)
+    dockerfile = tmp_path / "deploy" / "worker" / "Dockerfile.tools.locked"
+    text = dockerfile.read_text(encoding="utf-8")
+    copy = "COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm\n"
+    dockerfile.write_text(text.replace(copy, copy + "COPY --from=node /usr/local/bin/corepack /usr/local/bin/corepack\n"), encoding="utf-8")
+    # Copied in but not listed would be an SBOM that misses what the image holds.
+    with pytest.raises(ValueError, match="/usr/local/bin/corepack"):
+        module.tools_sbom(tmp_path)
+
+
+def test_the_tool_image_build_fails_unless_node_and_npm_are_the_versions_its_sbom_lists():
+    dockerfile = (ROOT / "deploy" / "worker" / "Dockerfile.tools.locked").read_text(encoding="utf-8")
+    final = dockerfile[dockerfile.rindex("\nFROM "):]
+    assert re.findall(r"^ARG (NODE_VERSION|NPM_VERSION)=(\S+)$", final, re.M) == [("NODE_VERSION", "24.19.0"), ("NPM_VERSION", "11.17.0")]
+    assert 'test "$(node --version)" = "v$NODE_VERSION"' in final and 'test "$(npm --version)" = "$NPM_VERSION"' in final
 
 
 def test_the_tool_image_installs_debian_packages_from_one_fixed_snapshot_at_exact_versions():

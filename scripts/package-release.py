@@ -15,8 +15,9 @@ operator's models are not in it: the images are built from deploy/ by the operat
 The tool image (deploy/worker/Dockerfile.tools.locked) has an SBOM of its own, read the same way from what its Dockerfile
 installs: both Python locks of deploy/worker/locks with their hashes, every package of its npm lock that npm ci installs
 on Linux (one limited to another operating system is left out; the CPU and libc variants all stay, as the building
-machine's architecture is not known here), the Debian packages at the versions apt-get names and both base images by digest. The base images' own operating
-system packages are not in it, and the image the operator builds is not scanned: this is what the locks say it holds.
+machine's architecture is not known here), the Debian packages at the versions apt-get names, the base image by digest, and the node and npm copied from the
+node build stage at the versions its ARGs pin (the build checks them; npm's bundled dependencies are not listed). The
+base image's own operating system packages are not in it, and the image the operator builds is not scanned: this is what the locks say it holds.
 The worker and scanner images have none. SHA256SUMS names the archive and both SBOMs; .github/workflows/release.yml
 builds them from a version tag and attests their provenance.
 """
@@ -118,14 +119,31 @@ def _tool_npm_components(root):
     return _npm_components(root/"deploy"/"worker"/"locks"/"package-lock.json", shipped_only=False, os_name="linux")
 
 
+# What the tool image copies from a build stage, by the path COPY --from names: the component it is and the ARG that pins
+# its version, which the build checks against the copied binary (Dockerfile.tools.locked).
+_COPIED_FROM_STAGE = {"/usr/local/bin/node": ("node", "pkg:generic/node@", "NODE_VERSION"),
+                      "/usr/local/lib/node_modules/npm": ("npm", "pkg:npm/npm@", "NPM_VERSION")}
+
+
 def _tool_image_components(root):
-    """The Debian packages apt-get installs at their pinned versions, and the base images by digest."""
+    """The base image by digest; what is copied from a build stage, at the version the Dockerfile pins, with that stage's
+    image as its ancestor; and the Debian packages apt-get installs at their pinned versions."""
     dockerfile = re.sub(r"\\\r?\n\s*", " ", (root/"deploy"/"worker"/"Dockerfile.tools.locked").read_text(encoding="utf-8"))
-    components = []
-    for registry, name, digest in re.findall(r"^FROM (\S+)/([^/@\s]+)@sha256:([0-9a-f]{64})", dockerfile, re.M):
+    images = {}
+    for registry, name, digest, stage in re.findall(r"^FROM (\S+)/([^/@\s]+)@sha256:([0-9a-f]{64})(?: AS (\S+))?$", dockerfile, re.M):
         purl = f"pkg:oci/{name}@sha256%3A{digest}?repository_url={registry}/{name}"
-        components.append({"type": "container", "bom-ref": purl, "name": name, "version": "sha256:" + digest, "purl": purl,
-                           "hashes": [{"alg": "SHA-256", "content": digest}]})
+        images[stage or None] = {"type": "container", "bom-ref": purl, "name": name, "version": "sha256:" + digest, "purl": purl,
+                                 "hashes": [{"alg": "SHA-256", "content": digest}]}
+    # The last FROM is the image itself; an earlier stage is in it only as far as files are copied from it.
+    components = [images.pop(None)]
+    pins = dict(re.findall(r"^ARG ([A-Z_]+)=(\S+)$", dockerfile, re.M))
+    for stage, path in re.findall(r"^COPY --from=(\S+) (\S+) ", dockerfile, re.M):
+        if path not in _COPIED_FROM_STAGE:
+            raise ValueError(f"Dockerfile.tools.locked copies {path} from {stage}; the tool image's SBOM does not know what it is")
+        name, prefix, pin = _COPIED_FROM_STAGE[path]
+        ancestor = {key: images[stage][key] for key in ("type", "name", "version", "purl")}
+        components.append({"type": "application", "bom-ref": prefix + pins[pin], "name": name, "version": pins[pin],
+                           "purl": prefix + pins[pin], "pedigree": {"ancestors": [ancestor]}})
     for line in re.findall(r"apt-get install ([^&]+)", dockerfile):
         for item in line.split():
             if "=" in item and not item.startswith("-"):
