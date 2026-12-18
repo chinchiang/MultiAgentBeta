@@ -66,10 +66,9 @@ def check(root=ROOT):
     return sorted({line.split("  ", 1)[1] for line in old ^ new}, key=PureWindowsPath)
 
 
-def _python_components(root, lock=None):
-    """The pins of a hash-checked Python lock; by default the product's, requirements.lock.txt, which holds exactly what
-    pyproject's dependencies need."""
-    text = (lock or root/"requirements.lock.txt").read_text(encoding="ascii")
+def _python_components(lock):
+    """The pins of a hash-checked Python lock, each with every hash pip accepts for it."""
+    text = lock.read_text(encoding="ascii")
     components = []
     for entry in re.findall(r"^[A-Za-z0-9][^\r\n]*(?:\r?\n {4}[^\r\n]*)*", text, re.M):
         name, version = re.match(r"([A-Za-z0-9][A-Za-z0-9._-]*)==([^ ;\\\r\n]+)", entry).groups()
@@ -81,11 +80,10 @@ def _python_components(root, lock=None):
     return components
 
 
-def _npm_components(root, lock=None, shipped_only=True, os_name=None):
-    """The packages of an npm lock; by default the ones the built console is made of, the console lock's packages that
-    are not development dependencies. Given os_name, a package the lock limits to other operating systems is left out,
-    as npm skips it there."""
-    packages = json.loads((lock or root/"frontend"/"package-lock.json").read_text(encoding="utf-8"))["packages"]
+def _npm_components(lock, shipped_only=True, os_name=None):
+    """The packages of an npm lock; with shipped_only, only those that are not development dependencies. Given os_name, a
+    package the lock limits to other operating systems is left out, as npm skips it there."""
+    packages = json.loads(lock.read_text(encoding="utf-8"))["packages"]
     components = []
     for path, info in sorted(packages.items()):
         if not path or (shipped_only and (info.get("dev") or info.get("devOptional"))):
@@ -110,14 +108,14 @@ def _npm_components(root, lock=None, shipped_only=True, os_name=None):
 def _tool_python_components(root):
     """Both Python locks the tool image installs: its build backend first, then the tools."""
     locks = root/"deploy"/"worker"/"locks"
-    return _python_components(root, locks/"python-build-requirements.txt") + _python_components(root, locks/"python-requirements.txt")
+    return _python_components(locks/"python-build-requirements.txt") + _python_components(locks/"python-requirements.txt")
 
 
 def _tool_npm_components(root):
     """The tool image's npm packages: npm ci installs every package of its lock, development ones included, except one
     the lock limits to an operating system other than Linux. A package limited to a CPU or libc stays listed, though npm
     installs only the variant that matches the machine building the image."""
-    return _npm_components(root, root/"deploy"/"worker"/"locks"/"package-lock.json", shipped_only=False, os_name="linux")
+    return _npm_components(root/"deploy"/"worker"/"locks"/"package-lock.json", shipped_only=False, os_name="linux")
 
 
 def _tool_image_components(root):
@@ -164,7 +162,8 @@ def tools_sbom(root=ROOT):
 def sbom(root=ROOT):
     """The release's CycloneDX 1.6 SBOM as bytes: reproducible from the lock files, its serial number derived from them."""
     project = "pkg:generic/vibe-audit@" + VERSION
-    python, npm = _python_components(root), _npm_components(root)
+    # The product's lock holds exactly what pyproject's dependencies need; the console ships its lock's non-development packages.
+    python, npm = _python_components(root/"requirements.lock.txt"), _npm_components(root/"frontend"/"package-lock.json")
     lock = json.loads((root/"frontend"/"package-lock.json").read_text(encoding="utf-8"))["packages"][""]
     direct = [re.split(r"[\[=<>!~ ]", spec, maxsplit=1)[0] for spec in _project_dependencies(root)]
     depends = sorted({c["bom-ref"] for c in python if re.sub(r"[-_.]+", "-", c["name"]).lower() in {re.sub(r"[-_.]+", "-", d).lower() for d in direct}}
