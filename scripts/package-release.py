@@ -126,41 +126,58 @@ _COPIED_FROM_STAGE = {"/usr/local/bin/node": ("node", "pkg:generic/node@", "NODE
 
 
 def _tool_image_components(root):
-    """The base image by digest; what is copied from a build stage, at the version the Dockerfile pins, with that stage's
-    image as its ancestor; and the Debian packages apt-get installs at their pinned versions."""
+    """The base image by digest; what is copied from a build stage, at the version the final stage's ARGs pin, with that
+    stage's image as its ancestor; and the Debian packages apt-get installs at their pinned versions. Every FROM and
+    COPY --from is read, in any case and indentation; one it cannot read is refused rather than skipped, so no stage
+    passes for the image and nothing copied in goes unlisted."""
     dockerfile = re.sub(r"\\\r?\n\s*", " ", (root/"deploy"/"worker"/"Dockerfile.tools.locked").read_text(encoding="utf-8"))
-    images, stages = [], {}
-    for reference, stage in re.findall(r"^FROM[ \t]+(\S+)(?:[ \t]+[Aa][Ss][ \t]+(\S+))?[ \t\r]*$", dockerfile, re.M):
-        pinned = re.fullmatch(r"(\S+)/([^/@\s]+)@sha256:([0-9a-f]{64})", reference)
-        if not pinned:
-            raise ValueError(f"Dockerfile.tools.locked: FROM {reference} is not pinned by digest")
-        registry, name, digest = pinned.groups()
-        purl = f"pkg:oci/{name}@sha256%3A{digest}?repository_url={registry}/{name}"
-        images.append({"type": "container", "bom-ref": purl, "name": name, "version": "sha256:" + digest, "purl": purl,
-                       "hashes": [{"alg": "SHA-256", "content": digest}]})
-        if stage:
-            stages[stage] = images[-1]
+    images, stages, args, copies = [], {}, [], []
+    for line in (raw.strip() for raw in dockerfile.splitlines()):
+        instruction, _, rest = line.partition(" ")
+        words = rest.split()
+        if instruction.upper() == "FROM":
+            # FROM [--platform=...] <image> [AS <stage>]
+            operands = [word for word in words if not word.startswith("--")]
+            if not (len(operands) == 1 or (len(operands) == 3 and operands[1].upper() == "AS")):
+                raise ValueError(f"Dockerfile.tools.locked: cannot read the FROM in {line!r}")
+            pinned = re.fullmatch(r"(\S+)/([^/@\s]+)@sha256:([0-9a-f]{64})", operands[0])
+            if not pinned:
+                raise ValueError(f"Dockerfile.tools.locked: FROM {operands[0]} is not pinned by digest")
+            registry, name, digest = pinned.groups()
+            purl = f"pkg:oci/{name}@sha256%3A{digest}?repository_url={registry}/{name}"
+            images.append({"type": "container", "bom-ref": purl, "name": name, "version": "sha256:" + digest, "purl": purl,
+                           "hashes": [{"alg": "SHA-256", "content": digest}]})
+            if len(operands) == 3:
+                stages[operands[2].lower()] = images[-1]
+        elif instruction.upper() == "ARG":
+            # Scoped to the stage it is in: an ARG before the first FROM is not visible to a RUN.
+            args.extend((len(images) - 1, word.split("=", 1)) for word in words if "=" in word)
+        elif instruction.upper() == "COPY":
+            stage = next((word.split("=", 1)[1] for word in words if word.lower().startswith("--from=")), None)
+            if stage is not None:
+                copies.append((line, stage, words))
     if not images:
         raise ValueError("Dockerfile.tools.locked has no FROM")
     # The last FROM is the image itself, named or not; an earlier stage is in it only as far as files are copied from it.
     components = [images[-1]]
-    pins = dict(re.findall(r"^ARG[ \t]+([A-Za-z_][A-Za-z0-9_]*)=(\S+)", dockerfile, re.M))
-    for line in re.findall(r"^COPY[ \t]+(.*)$", dockerfile, re.M):
-        words = line.split()
-        stage = next((word.split("=", 1)[1] for word in words if word.startswith("--from=")), None)
-        if stage is None:
-            continue
-        if stage not in stages:
+    pins = {name: value for stage, (name, value) in args if stage == len(images) - 1}
+    for line, stage, words in copies:
+        if stage.isdigit():
+            raise ValueError(f"Dockerfile.tools.locked: {line!r} copies from stage {stage} by index; name the stage with FROM ... AS")
+        if stage.lower() not in stages:
             raise ValueError(f"Dockerfile.tools.locked copies from {stage}, which no FROM ... AS names")
-        # Every word but the last that is not a flag is a source; the last is the destination.
-        for path in [word for word in words if not word.startswith("--")][:-1]:
+        operands = [word for word in words if not word.startswith("--")]
+        if operands and operands[0].startswith("["):
+            raise ValueError(f"Dockerfile.tools.locked: {line!r} uses the JSON form of COPY, which the tool image's SBOM cannot read")
+        # Every operand but the last is a source; the last is the destination.
+        for path in operands[:-1]:
             if path not in _COPIED_FROM_STAGE:
                 raise ValueError(f"Dockerfile.tools.locked copies {path} from {stage}; the tool image's SBOM does not know what it is")
             name, prefix, pin = _COPIED_FROM_STAGE[path]
             if pin not in pins:
-                raise ValueError(f"Dockerfile.tools.locked has no ARG {pin}, which pins the {name} it copies from {stage}")
+                raise ValueError(f"Dockerfile.tools.locked has no ARG {pin} in its final stage, which pins the {name} it copies from {stage}")
             purl = prefix + pins[pin]
-            ancestor = {key: stages[stage][key] for key in ("type", "name", "version", "purl")}
+            ancestor = {key: stages[stage.lower()][key] for key in ("type", "name", "version", "purl")}
             components.append({"type": "application", "bom-ref": purl, "name": name, "version": pins[pin], "purl": purl,
                                "pedigree": {"ancestors": [ancestor]}})
     for line in re.findall(r"apt-get install ([^&]+)", dockerfile):
