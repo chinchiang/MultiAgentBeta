@@ -553,8 +553,8 @@ threats:
       上游的 semgrep 與 ZAP 映像以 digest 拉取與查詢，不再用可被重新推送的 tag（scripts/provision-runtime.py）。2026-12-17 起
       工具映像的 apt 改讀基底映像建置當天的 Debian snapshot（snapshot.debian.org，仍以 archive keyring 驗證簽章），並逐一釘版本
       （Dockerfile.tools.locked；tests/test_supply_chain.py）；發行檔附 CycloneDX 1.6 SBOM，由鎖定檔產生、可重現（scripts/package-release.py）。2026-12-18 起工具映像另附 SBOM，同樣由
-      Dockerfile.tools.locked 與 deploy/worker/locks 產生（兩份 Python 鎖定檔、npm 鎖定檔中 Linux 上會安裝的每個套件、釘版的 apt 套件與兩個基底映像的
-      digest），不含基底映像本身的作業系統套件，也不是掃描操作者實際建出的映像；發行改由 .github/workflows/release.yml 在推上 v* tag 時於
+      Dockerfile.tools.locked 與 deploy/worker/locks 產生（兩份 Python 鎖定檔、npm 鎖定檔中 Linux 上會安裝的每個套件、釘版的 apt 套件、基底映像（python）的 digest，
+      以及從 node build stage 複製進來的 node 與 npm，版本由 Dockerfile 的 ARG 釘住、建置時檢查，npm 內建的相依套件不列），不含基底映像本身的作業系統套件，也不是掃描操作者實際建出的映像；發行改由 .github/workflows/release.yml 在推上 v* tag 時於
       GitHub Actions 建置，附 SHA256SUMS，並以 actions/attest-build-provenance 為每個檔案產生 Sigstore 簽署的 SLSA build provenance，
       可用 gh attestation verify 驗證，Release 以 draft 建立、由維護者審閱後發佈（SECURITY.md）。工具映像本身仍沒有 provenance，
       worker 與 scanner 映像沒有 SBOM。
