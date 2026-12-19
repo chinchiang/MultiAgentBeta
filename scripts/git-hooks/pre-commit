@@ -6,7 +6,13 @@ set -eu
 cd "$(git rev-parse --show-toplevel)"
 python=.venv/bin/python
 [ -x .venv/Scripts/python.exe ] && python=.venv/Scripts/python.exe
-[ -x "$python" ] || python=$(command -v python3 || command -v python)
+if [ ! -x "$python" ]; then
+  python=$(command -v python3 || command -v python || true)
+  if [ -z "$python" ]; then
+    printf '%s\n' 'pre-commit: no Python for the manifest check (.venv, python3 or python); sh scripts/dev-env.sh venv creates .venv.' >&2
+    exit 1
+  fi
+fi
 if ! "$python" scripts/package-release.py --check; then
   printf '%s\n' 'pre-commit: run python scripts/package-release.py --manifest-only, git add source-manifest.sha256 and commit again.' >&2
   exit 1
