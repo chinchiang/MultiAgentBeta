@@ -507,8 +507,8 @@ def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
     with pytest.raises(ValueError, match="FROM node builds on the earlier stage node"):
         tool_sbom_with(tmp_path, lambda text: re.sub(r"^FROM \S+python@\S+$", "FROM node AS again", text, flags=re.M))
     # A version that is not one, whatever form of ARG wrote it, would put a wrong version in the SBOM.
-    for value in ("${V}", '"11.17.0 x"', "latest"):
-        with pytest.raises(ValueError, match="not a version such as 24.19.0"):
+    for value in ("${V}", '"11.21.3 x"', "latest"):
+        with pytest.raises(ValueError, match="not a version such as 24.24.0"):
             tool_sbom_with(tmp_path, lambda text, value=value: text.replace(f"ARG NPM_VERSION={NPM_VERSION}", f"ARG NPM_VERSION={value}"))
     # Files can come from another stage only through COPY --from, where the SBOM reads them; anything else is refused.
     run_mount = "RUN --mount=type=bind,from=node,source=/usr/local/bin/corepack,target=/c cp /c /usr/local/bin/corepack\n"
