@@ -449,6 +449,17 @@ def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
     # A FROM that builds on an earlier stage is no image of its own; the error says so instead of calling it unpinned.
     with pytest.raises(ValueError, match="FROM node builds on the earlier stage node"):
         tool_sbom_with(tmp_path, lambda text: re.sub(r"^FROM \S+python@\S+$", "FROM node AS again", text, flags=re.M))
+    # A version that is not one, whatever form of ARG wrote it, would put a wrong version in the SBOM.
+    for value in ("${V}", '"11.17.0 x"', "latest"):
+        with pytest.raises(ValueError, match="not a version such as 24.19.0"):
+            tool_sbom_with(tmp_path, lambda text, value=value: text.replace(f"ARG NPM_VERSION={NPM_VERSION}", f"ARG NPM_VERSION={value}"))
+    # Files can come from another stage only through COPY --from, where the SBOM reads them; anything else is refused.
+    run_mount = "RUN --mount=type=bind,from=node,source=/usr/local/bin/corepack,target=/c cp /c /usr/local/bin/corepack\n"
+    for line in (run_mount, "ONBUILD COPY --from=node /usr/local/bin/corepack /usr/local/bin/corepack\n"):
+        with pytest.raises(ValueError, match="only COPY --from"):
+            tool_sbom_with(tmp_path, lambda text, line=line: text.replace(NPM_COPY, NPM_COPY + line))
+    # A comment that mentions from= is no instruction.
+    assert tool_sbom_with(tmp_path, lambda text: text.replace(NPM_COPY, NPM_COPY + "# see COPY --from=node above\n")) == release().tools_sbom()
     with pytest.raises(ValueError, match="python:3.12-slim is not pinned by digest"):
         tool_sbom_with(tmp_path, lambda text: re.sub(r"^FROM \S+python@\S+$", "FROM python:3.12-slim", text, flags=re.M))
 
