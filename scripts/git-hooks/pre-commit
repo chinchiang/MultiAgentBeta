@@ -2,6 +2,7 @@
 # scripts/dev-env.sh points core.hooksPath here. The manifest check CI's frontend job runs, run before the commit
 # exists: package-release.py lists files with git ls-files, so a file staged with git add but missing from
 # source-manifest.sha256 fails here. It hashes the working tree, not the index, so after a partial git add -p CI decides.
+# Then each staged file must keep the line ending it has at HEAD and not mix CRLF with LF (scripts/check-line-endings.py).
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 python=.venv/bin/python
@@ -9,11 +10,18 @@ python=.venv/bin/python
 if [ ! -x "$python" ]; then
   python=$(command -v python3 || command -v python || true)
   if [ -z "$python" ]; then
-    printf '%s\n' 'pre-commit: no Python for the manifest check (.venv, python3 or python); sh scripts/dev-env.sh venv creates .venv.' >&2
+    printf '%s\n' 'pre-commit: no Python for the manifest and line-ending checks (.venv, python3 or python); sh scripts/dev-env.sh venv creates .venv.' >&2
     exit 1
   fi
 fi
+# Both checks run, so one commit attempt lists every problem.
+failed=
 if ! "$python" scripts/package-release.py --check; then
   printf '%s\n' 'pre-commit: run python scripts/package-release.py --manifest-only, git add source-manifest.sha256 and commit again.' >&2
-  exit 1
+  failed=1
 fi
+if ! "$python" scripts/check-line-endings.py --staged; then
+  printf '%s\n' 'pre-commit: restore the line ending each file listed above has at HEAD, git add it and commit again.' >&2
+  failed=1
+fi
+[ -z "$failed" ]
