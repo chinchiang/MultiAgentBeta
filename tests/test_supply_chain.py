@@ -276,6 +276,30 @@ def test_the_release_archive_carries_its_sbom_and_one_beside_it(tmp_path, packag
 # The architectures the tool image's SBOM is written for, with the CPU npm reads for each as process.arch.
 TOOL_IMAGE_ARCHITECTURES = {"amd64": "x64", "arm64": "arm64"}
 
+# What npm ci leaves out of the tool lock on each architecture, of the packages the lock does not limit to another
+# operating system: read on 2026-12-19 from `npm ci --ignore-scripts --os=linux --cpu=<x64|arm64> --libc=glibc` with
+# npm 11.17.0. The CPU and musl variants, the one limited to wasm32, and @img/sharp-wasm32 and @emnapi/runtime, which
+# only packages npm skips depend on. (That run was on Node 22, which also skipped the optional
+# @modelcontextprotocol/server-filesystem for its engines >=24, and with it @modelcontextprotocol/core,
+# @modelcontextprotocol/server and diff; the image's Node 24.19.0 installs them, so they are not listed here.)
+_NOT_INSTALLED_EITHER = [
+    "@emnapi/runtime@1.11.3", "@esbuild/linux-arm@0.28.2", "@esbuild/linux-ia32@0.28.2", "@esbuild/linux-loong64@0.28.2",
+    "@esbuild/linux-mips64el@0.28.2", "@esbuild/linux-ppc64@0.28.2", "@esbuild/linux-riscv64@0.28.2", "@esbuild/linux-s390x@0.28.2",
+    "@img/sharp-libvips-linux-arm@1.3.4", "@img/sharp-libvips-linux-ppc64@1.3.4", "@img/sharp-libvips-linux-riscv64@1.3.4",
+    "@img/sharp-libvips-linux-s390x@1.3.4", "@img/sharp-libvips-linuxmusl-arm64@1.3.4", "@img/sharp-libvips-linuxmusl-x64@1.3.4",
+    "@img/sharp-linux-arm@0.35.5", "@img/sharp-linux-ppc64@0.35.5", "@img/sharp-linux-riscv64@0.35.5", "@img/sharp-linux-s390x@0.35.5",
+    "@img/sharp-linuxmusl-arm64@0.35.5", "@img/sharp-linuxmusl-x64@0.35.5", "@img/sharp-wasm32@0.35.5",
+    "@img/sharp-webcontainers-wasm32@0.35.5", "@libsql/linux-arm-gnueabihf@0.5.29", "@libsql/linux-arm-musleabihf@0.5.29",
+    "@napi-rs/canvas-linux-arm-gnueabihf@0.1.80", "@napi-rs/canvas-linux-arm64-musl@0.1.80",
+    "@napi-rs/canvas-linux-riscv64-gnu@0.1.80", "@napi-rs/canvas-linux-x64-musl@0.1.80",
+]
+NPM_NOT_INSTALLED = {
+    "amd64": _NOT_INSTALLED_EITHER + ["@esbuild/linux-arm64@0.28.2", "@img/sharp-libvips-linux-arm64@1.3.4", "@img/sharp-linux-arm64@0.35.5",
+                                      "@libsql/linux-arm64-gnu@0.5.29", "@libsql/linux-arm64-musl@0.5.29", "@napi-rs/canvas-linux-arm64-gnu@0.1.80"],
+    "arm64": _NOT_INSTALLED_EITHER + ["@esbuild/linux-x64@0.28.2", "@img/sharp-libvips-linux-x64@1.3.4", "@img/sharp-linux-x64@0.35.5",
+                                      "@libsql/linux-x64-gnu@0.5.29", "@libsql/linux-x64-musl@0.5.29", "@napi-rs/canvas-linux-x64-gnu@0.1.80"],
+}
+
 
 @pytest.mark.parametrize("arch,cpu", TOOL_IMAGE_ARCHITECTURES.items())
 def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(monkeypatch, arch, cpu):
@@ -295,25 +319,21 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     locks = "deploy/worker/locks/"
     pins = {**python_pins(locks + "python-build-requirements.txt"), **python_pins(locks + "python-requirements.txt")}
     assert {canonicalize_name(c["name"]): (c["version"], sorted(h["content"] for h in c["hashes"])) for c in kinds["pkg:pypi"]} == pins
-    # npm ci installs every package of the tool lock that this image can hold, each with its sha512: one built for
-    # another operating system, another CPU, or musl rather than the glibc of the Debian base image is skipped by npm
-    # and left out.
+    # npm ci installs every package of the tool lock that this image can hold, each with its sha512: what npm itself left
+    # out on this architecture (NPM_NOT_INSTALLED) is not listed, nor is a package the lock limits to another system.
     packages = json.loads((ROOT / "deploy" / "worker" / "locks" / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+    not_installed = {tuple(entry.rsplit("@", 1)) for entry in NPM_NOT_INSTALLED[arch]}
     installed = {(path.rsplit("node_modules/", 1)[-1], info["version"]): info for path, info in packages.items()
-                 if path and "linux" in info.get("os", ["linux"]) and cpu in info.get("cpu", [cpu])
-                 and "glibc" in info.get("libc", ["glibc"])}
+                 if path and "linux" in info.get("os", ["linux"])}
+    assert not_installed <= set(installed)
+    installed = {key: info for key, info in installed.items() if key not in not_installed}
     # A version nested under several packages is one package, listed once. The npm CLI copied from the node stage is
     # not one of the lock's packages.
     from_lock = [c for c in kinds["pkg:npm"] if c["purl"] != f"pkg:npm/npm@{NPM_VERSION}"]
     assert sorted((c["name"], c["version"]) for c in from_lock) == sorted(installed)
     npm = {c["purl"] for c in from_lock}
-    # Written out here, so a change in how the variants are chosen shows: the one esbuild and sharp binary for this
-    # CPU on glibc, and none for another CPU, for musl, or limited to wasm32, which is no CPU an image runs on.
-    other = {"x64": "arm64", "arm64": "x64"}[cpu]
     assert {f"pkg:npm/%40esbuild/linux-{cpu}@0.28.2", f"pkg:npm/%40img/sharp-linux-{cpu}@0.35.5"} <= npm
-    assert not {"pkg:npm/%40esbuild/darwin-arm64@0.28.2", "pkg:npm/%40esbuild/win32-x64@0.28.2", "pkg:npm/%40esbuild/android-arm@0.28.2",
-                f"pkg:npm/%40esbuild/linux-{other}@0.28.2", f"pkg:npm/%40img/sharp-linux-{other}@0.35.5",
-                f"pkg:npm/%40img/sharp-linuxmusl-{cpu}@0.35.5", "pkg:npm/%40img/sharp-webcontainers-wasm32@0.35.5"} & npm
+    assert not {"pkg:npm/%40esbuild/darwin-arm64@0.28.2", "pkg:npm/%40esbuild/win32-x64@0.28.2", "pkg:npm/%40esbuild/android-arm@0.28.2"} & npm
     assert all(c["hashes"] == [{"alg": "SHA-512", "content": base64.b64decode(installed[c["name"], c["version"]]["integrity"][7:]).hex()}]
                for c in from_lock if installed[c["name"], c["version"]].get("integrity", "").startswith("sha512-"))
     # The Debian packages at the versions apt-get installs, and the image the Dockerfile builds FROM, by digest: written
@@ -499,6 +519,39 @@ def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
     assert tool_sbom_with(tmp_path, lambda text: text.replace(NPM_COPY, NPM_COPY + "# see COPY --from=node above\n")) == release().tools_sbom()
     with pytest.raises(ValueError, match="python:3.12-slim is not pinned by digest"):
         tool_sbom_with(tmp_path, lambda text: re.sub(r"^FROM \S+python@\S+$", "FROM python:3.12-slim", text, flags=re.M))
+
+
+@pytest.mark.parametrize("allowed,value,installs", [
+    # As npm-install-checks reads a lock's os, cpu or libc field (lib/index.js, checkList).
+    (None, "x64", True), (["x64"], "x64", True), (["arm64"], "x64", False), (["arm64", "x64"], "x64", True),
+    # A "!" entry excludes its value; a list of exclusions alone admits every other value.
+    (["!x64"], "x64", False), (["!arm64"], "x64", True), (["!arm64", "x64"], "x64", True), (["!x64", "x64"], "x64", False),
+    # "any" alone admits every value, and an empty list admits every value as a list of no exclusions does.
+    (["any"], "x64", True), ([], "x64", True),
+    # A field written as a string is one entry, not a string to search in.
+    ("x64", "x64", True), ("arm64", "arm", False), ("!arm", "arm64", True),
+])
+def test_npm_installs_a_package_as_npm_reads_its_platform_fields(allowed, value, installs):
+    assert release()._npm_installs(allowed, value) is installs
+
+
+def test_npm_leaves_out_what_only_a_skipped_package_depends_on(tmp_path):
+    # npm skips a package built for another platform and, with it, every package only it brings in, wherever the
+    # lock puts it; one that another installed package also depends on stays.
+    lock = tmp_path / "package-lock.json"
+    lock.write_text(json.dumps({"packages": {
+        "": {"dependencies": {"tool": "1"}, "devDependencies": {"lint": "1"}},
+        "node_modules/tool": {"version": "1", "optionalDependencies": {"tool-arm64": "1", "tool-x64": "1"}, "dependencies": {"shared": "1"}},
+        "node_modules/tool-arm64": {"version": "1", "cpu": ["arm64"], "dependencies": {"only-arm64": "1", "shared": "1"}},
+        "node_modules/tool-x64": {"version": "1", "cpu": ["x64"]},
+        "node_modules/only-arm64": {"version": "1", "dependencies": {"deeper": "1"}},
+        "node_modules/deeper": {"version": "1"},
+        "node_modules/shared": {"version": "1"},
+        "node_modules/lint": {"version": "1", "dev": True, "dependencies": {"shared": "2"}},
+        "node_modules/lint/node_modules/shared": {"version": "2", "dev": True},
+    }}), encoding="utf-8")
+    listed = {c["purl"] for c in release()._npm_components(lock, shipped_only=False, platform={"os": "linux", "cpu": "x64", "libc": "glibc"})}
+    assert listed == {"pkg:npm/tool@1", "pkg:npm/tool-x64@1", "pkg:npm/shared@1", "pkg:npm/lint@1", "pkg:npm/shared@2"}
 
 
 def test_the_tool_image_sbom_names_the_debian_release_its_apt_sources_read(tmp_path):

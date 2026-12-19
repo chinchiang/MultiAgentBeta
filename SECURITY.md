@@ -50,4 +50,4 @@ sha256sum -c vibe-audit-<version>.SHA256SUMS
 gh attestation verify vibe-audit-<version>.zip --repo chinchiang/MultiAgentBeta
 ```
 
-The second command confirms the file was built by this repository's release workflow and names the commit. The operator builds the tool image from `deploy/worker/Dockerfile.tools.locked`; its SBOM, the one for the architecture of the machine that builds it, lists what that Dockerfile and its locks install, not the base image's own operating system packages.
+The second command confirms the file was built by this repository's release workflow and names the commit. The operator builds the tool image from `deploy/worker/Dockerfile.tools.locked`; use the SBOM for the architecture of the machine that builds it, which lists what that Dockerfile and its locks install, not the base image's own operating system packages.
