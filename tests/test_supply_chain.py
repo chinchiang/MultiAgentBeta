@@ -238,8 +238,8 @@ def test_the_release_sbom_lists_what_the_release_runs_with_the_locks_hashes(monk
 
 # The node and npm versions Dockerfile.tools.locked pins for what it copies from the node stage, written out here so a
 # change there shows in these tests.
-NODE_VERSION = "24.19.0"
-NPM_VERSION = "11.17.0"
+NODE_VERSION = "24.24.0"
+NPM_VERSION = "11.21.3"
 # What the tool image's SBOM is read from.
 TOOL_IMAGE_INPUTS = ("deploy/worker/Dockerfile.tools.locked", "deploy/worker/locks/package-lock.json",
                      "deploy/worker/locks/python-requirements.txt", "deploy/worker/locks/python-build-requirements.txt")
@@ -347,7 +347,7 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     assert [c["purl"] for c in kinds["pkg:oci"]] == [
         "pkg:oci/python@sha256%3A392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e?repository_url=public.ecr.aws/docker/library/python",
     ]
-    node_stage = "pkg:oci/node@sha256%3Aa9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df?repository_url=public.ecr.aws/docker/library/node"
+    node_stage = "pkg:oci/node@sha256%3Ab8ef318092bacd1c39b6c63bd42e4b517f26858d5103f88c9f91bd05a5c7745a?repository_url=public.ecr.aws/docker/library/node"
     copied = {c["purl"]: c for c in bill["components"] if c.get("pedigree")}
     assert sorted(copied) == [f"pkg:generic/node@{NODE_VERSION}", f"pkg:npm/npm@{NPM_VERSION}"]
     assert all([a["purl"] for a in c["pedigree"]["ancestors"]] == [node_stage] for c in copied.values())
