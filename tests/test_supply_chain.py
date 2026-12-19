@@ -497,8 +497,13 @@ def test_the_tool_image_sbom_names_the_debian_release_its_apt_sources_read(tmp_p
         tool_sbom_with(tmp_path, lambda text: text.replace("'Suites: bookworm bookworm-updates'", '"Suites: $REL $REL-updates"')
                        .replace("'Suites: bookworm-security'", '"Suites: $REL-security"'))
     for alias in ("stable", "testing", "sid"):
-        with pytest.raises(ValueError, match=f"Suites name {alias}, an alias that Debian moves from release to release"):
+        with pytest.raises(ValueError, match=f"Suites name {alias}, an alias rather than a Debian release codename"):
             tool_sbom_with(tmp_path, lambda text, alias=alias: text.replace("bookworm", alias))
+    # Each suite is checked before the suites are compared, so one that is no codename is named as such rather than
+    # counted as a second release.
+    for suite, written in (("bookworm/updates", "bookworm/updates"), ("#", "bookworm-security # x")):
+        with pytest.raises(ValueError, match=f"Suites name {re.escape(suite)}, not a Debian release codename"):
+            tool_sbom_with(tmp_path, lambda text, written=written: text.replace("'Suites: bookworm-security'", f"'Suites: {written}'"))
     # A comment that mentions Suites is no apt source.
     assert tool_sbom_with(tmp_path, lambda text: text.replace("# apt reads", "# Suites: trixie\n# apt reads")) == release().tools_sbom()
 
