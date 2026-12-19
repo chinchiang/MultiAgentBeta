@@ -105,13 +105,13 @@ def _npm_installs(allowed, value):
     return value in admitted or not admitted
 
 
-def _npm_installed_paths(packages, platform):
+def _npm_installed_paths(packages, platform, lock_name):
     """The lock paths npm installs on platform, as arborist decides. Every dependency is found as Node finds it, in the
     nearest node_modules above the package that needs it: the project's own, development ones included, and the
     dependencies, optional dependencies and peers of each package. A package the lock limits to another platform is
     skipped, and with it every package that depends on it other than optionally, up to the optional dependencies that
     brought them in (optional-set.js); what only skipped packages bring in is not reached. One that no optional
-    dependency leads to makes npm ci fail with EBADPLATFORM, and is refused."""
+    dependency leads to makes npm ci fail with EBADPLATFORM, and is refused; the error names lock_name."""
     def entry_installs(info):
         return all(_npm_installs(info.get(field), value) for field, value in platform.items())
 
@@ -124,19 +124,22 @@ def _npm_installed_paths(packages, platform):
                 return None
             path = path.rsplit("/node_modules/", 1)[0] if "/node_modules/" in path else ""
 
-    # Each dependency as an edge, optional when npm can do without it: an optional dependency, or a peer marked optional.
+    # Each dependency as an edge, optional when npm can do without it. A name has one edge, read as arborist's _loadDeps
+    # reads them, a later field replacing an earlier one: peers (optional when peerDependenciesMeta says so), then
+    # dependencies, then optional dependencies, then the project's own development dependencies.
     needs, needed_by = defaultdict(list), defaultdict(list)
     for path, info in packages.items():
         optional_peers = {name for name, meta in info.get("peerDependenciesMeta", {}).items() if meta.get("optional")}
-        fields = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies") if not path else \
-                 ("dependencies", "optionalDependencies", "peerDependencies")
-        for field in fields:
-            for name in info.get(field, {}):
-                found = resolve(path, name)
-                if found is not None:
-                    optional = field == "optionalDependencies" or (field == "peerDependencies" and name in optional_peers)
-                    needs[path].append((found, optional))
-                    needed_by[found].append((path, optional))
+        edges = {name: name in optional_peers for name in info.get("peerDependencies", {})}
+        edges |= dict.fromkeys(info.get("dependencies", {}), False)
+        edges |= dict.fromkeys(info.get("optionalDependencies", {}), True)
+        if not path:
+            edges |= dict.fromkeys(info.get("devDependencies", {}), False)
+        for name, optional in edges.items():
+            found = resolve(path, name)
+            if found is not None:
+                needs[path].append((found, optional))
+                needed_by[found].append((path, optional))
 
     def walk(start, follow):
         seen, pending = {start}, [start]
@@ -151,8 +154,8 @@ def _npm_installed_paths(packages, platform):
     skipped = set()
     for path in sorted(path for path, info in packages.items() if path and not entry_installs(info)):
         if path in required:
-            raise ValueError(f"npm ci fails on {', '.join(platform.values())}: {path} is limited to another platform and no "
-                             "optional dependency leads to it")
+            raise ValueError(f"{lock_name}: npm ci fails on {', '.join(f'{field}={value}' for field, value in platform.items())}: "
+                             f"{path} is limited to another platform and no optional dependency leads to it")
         skipped |= walk(path, needed_by)
     reached, pending = {""}, [""]
     while pending:
@@ -165,10 +168,13 @@ def _npm_installed_paths(packages, platform):
 
 def _npm_components(lock, shipped_only=True, platform=None):
     """The packages of an npm lock; with shipped_only, only those that are not development dependencies. Given platform,
-    a mapping of os, cpu and libc to the values of the machine npm runs on, only what npm installs there is listed: a
-    package the lock limits to another platform is left out, and so is every package only such a one brings in."""
+    a mapping of os, cpu and libc to the values of the machine npm runs on, only what npm installs there is listed
+    (_npm_installed_paths): a package the lock limits to another platform is left out, with every package that cannot do
+    without it up to the optional dependency that brought them in, and what only such packages bring in; one npm cannot
+    skip is refused, as npm ci fails on it."""
     packages = json.loads(lock.read_text(encoding="utf-8"))["packages"]
-    installed = _npm_installed_paths(packages, platform) if platform else set(packages)
+    lock_name = lock.relative_to(ROOT).as_posix() if lock.is_relative_to(ROOT) else str(lock)
+    installed = _npm_installed_paths(packages, platform, lock_name) if platform else set(packages)
     components = []
     for path, info in sorted(packages.items()):
         if not path or (shipped_only and (info.get("dev") or info.get("devOptional"))):
@@ -206,7 +212,8 @@ TOOL_IMAGE_DEFAULT_ARCH = "amd64"
 def _tool_npm_components(root, arch):
     """The tool image's npm packages on arch: npm ci installs every package of its lock, development ones included, except
     one the lock limits to an operating system other than Linux, a CPU other than arch's, or a libc other than the glibc
-    of the Debian base image."""
+    of the Debian base image, every package that cannot do without such a one up to the optional dependency that brought
+    them in, and what only such packages bring in. A lock npm ci would fail on there is refused (_npm_components)."""
     platform = {"os": "linux", "cpu": TOOL_IMAGE_ARCHITECTURES[arch], "libc": "glibc"}
     return _npm_components(root/"deploy"/"worker"/"locks"/"package-lock.json", shipped_only=False, platform=platform)
 
