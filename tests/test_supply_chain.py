@@ -491,6 +491,16 @@ def test_the_tool_image_sbom_names_the_debian_release_its_apt_sources_read(tmp_p
     # Without the snapshot's sources apt reads the base image's own, whose release the Dockerfile does not say.
     with pytest.raises(ValueError, match="no Suites"):
         tool_sbom_with(tmp_path, lambda text: re.sub(r" && printf .*?debian\.sources \\\n", "", text, flags=re.S))
+    # A suite that is no codename would go into the SBOM as it stands: an unexpanded variable names no release, and an
+    # alias such as stable names another release once Debian moves it.
+    with pytest.raises(ValueError, match=r"Suites name \$REL, not a Debian release codename such as bookworm"):
+        tool_sbom_with(tmp_path, lambda text: text.replace("'Suites: bookworm bookworm-updates'", '"Suites: $REL $REL-updates"')
+                       .replace("'Suites: bookworm-security'", '"Suites: $REL-security"'))
+    for alias in ("stable", "testing", "sid"):
+        with pytest.raises(ValueError, match=f"Suites name {alias}, an alias that Debian moves from release to release"):
+            tool_sbom_with(tmp_path, lambda text, alias=alias: text.replace("bookworm", alias))
+    # A comment that mentions Suites is no apt source.
+    assert tool_sbom_with(tmp_path, lambda text: text.replace("# apt reads", "# Suites: trixie\n# apt reads")) == release().tools_sbom()
 
 
 def test_the_tool_image_build_fails_unless_node_and_npm_are_the_versions_its_sbom_lists():

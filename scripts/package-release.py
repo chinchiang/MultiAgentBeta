@@ -223,25 +223,38 @@ def _copied_components(copies, stages, final_args, global_args):
     return components
 
 
+# Suites that name a release only for now: Debian moves each to the next release in turn.
+_DEBIAN_ALIASES = {"oldoldstable", "oldstable", "stable", "testing", "unstable", "sid", "experimental"}
+
+
 def _debian_release(dockerfile):
     """The Debian release, by codename, of the suites the apt sources the Dockerfile writes name: bookworm for bookworm,
-    bookworm-updates and bookworm-security. Suites of more than one release, or none, leave the pinned packages without
-    one release, and are refused."""
-    suites = [suite for line in re.findall(r"Suites:([^'\"\n]*)", dockerfile) for suite in line.split()]
+    bookworm-updates and bookworm-security. A comment is no apt source. Suites of more than one release, or none, leave
+    the pinned packages without one release; a suite that is no codename, an unexpanded $VAR or an alias such as stable,
+    would put a release in the SBOM that apt may not read. Each is refused."""
+    sources = "\n".join(line for line in dockerfile.splitlines() if not line.lstrip().startswith("#"))
+    suites = [suite for line in re.findall(r"Suites:([^'\"\n]*)", sources) for suite in line.split()]
     if not suites:
         raise ValueError("Dockerfile.tools.locked pins apt packages but writes apt sources with no Suites, so the Debian "
                          "release they come from is not known")
     releases = sorted({suite.split("-", 1)[0] for suite in suites})
     if len(releases) > 1:
         raise ValueError(f"Dockerfile.tools.locked writes apt sources with Suites of more than one Debian release: {', '.join(releases)}")
-    return releases[0]
+    [release] = releases
+    if release in _DEBIAN_ALIASES:
+        raise ValueError(f"Dockerfile.tools.locked: its apt sources' Suites name {release}, an alias that Debian moves from "
+                         "release to release; name the release by its codename, such as bookworm")
+    if not re.fullmatch(r"[a-z]+", release):
+        raise ValueError(f"Dockerfile.tools.locked: its apt sources' Suites name {release}, not a Debian release codename such as bookworm")
+    return release
 
 
 def _tool_image_components(root):
     """The base image by digest; what is copied from a build stage, at the version the final stage's ARGs pin, with that
     stage's image as its ancestor; and the Debian packages apt-get installs at their pinned versions. Every FROM and
     COPY --from is read, in any case and indentation; one it cannot read is refused rather than skipped, so no stage
-    passes for the image and nothing copied in goes unlisted."""
+    passes for the image and nothing copied in goes unlisted. The Debian packages' release is the one the Suites of the
+    apt sources name; Suites of no one release, or none, are refused (_debian_release)."""
     dockerfile = re.sub(r"\\\r?\n\s*", " ", (root/"deploy"/"worker"/"Dockerfile.tools.locked").read_text(encoding="utf-8"))
     images, stages, args, copies = [], {}, [], []
     for line in (raw.strip() for raw in dockerfile.splitlines()):
@@ -295,6 +308,7 @@ def _tool_image_components(root):
         for item in line.split():
             if "=" in item and not item.startswith("-"):
                 name, version = item.split("=", 1)
+                # Read only once a package is pinned: a Dockerfile that installs none from apt needs no Suites.
                 distro = distro or _debian_release(dockerfile)
                 # purl percent-encodes the + of a Debian version.
                 purl = f"pkg:deb/debian/{name}@{version.replace('+', '%2B')}?distro={distro}"
