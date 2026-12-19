@@ -16,8 +16,9 @@ The tool image (deploy/worker/Dockerfile.tools.locked) has an SBOM of its own, r
 installs: both Python locks of deploy/worker/locks with their hashes, every package of its npm lock that npm ci installs
 on Linux (one limited to another operating system is left out; the CPU and libc variants all stay, as the building
 machine's architecture is not known here), the Debian packages at the versions apt-get names, the base image by digest, and the node and npm copied from the
-node build stage at the versions its ARGs pin (the build checks them; node carries its NVD CPE, as no purl type names
-it, by which Grype finds its CVEs but Trivy, which does not read NVD, does not; npm's bundled dependencies are not listed). The
+node build stage at the versions its ARGs pin (the build checks them; no purl type names node, so
+it also carries its NVD CPE, by which a scanner that matches by CPE, such as Grype or Dependency-Track, finds its CVEs;
+Trivy, which does not match against NVD, does not; npm's bundled dependencies are not listed). The
 base image's own operating system packages are not in it, and the image the operator builds is not scanned: this is what the locks say it holds.
 The worker and scanner images have none. SHA256SUMS names the archive and both SBOMs; .github/workflows/release.yml
 builds them from a version tag and attests their provenance.
@@ -124,8 +125,8 @@ def _tool_npm_components(root):
 class _KnownCopy(NamedTuple):
     """A component the tool image copies from a build stage: its name, the purl it has at a version, and the ARG of the
     final stage that pins that version, which the build checks against the copied binary (Dockerfile.tools.locked).
-    One no purl type names, and so no advisory database keys by purl, also has the CPE NVD files its CVEs under, which a
-    scanner matches: cpe_template, in which {version} stands for the version."""
+    A component no purl type names, which OSV therefore holds no advisories for, has a cpe_template: the CPE NVD files its
+    CVEs under, which a scanner that matches by CPE looks up; {version} in it stands for the version."""
     name: str
     purl_prefix: str
     version_arg: str
