@@ -282,7 +282,7 @@ TOOL_IMAGE_ARCHITECTURES = {"amd64": "x64", "arm64": "arm64"}
 # only packages npm skips depend on. (That run was on Node 22, which also skipped the optional
 # @modelcontextprotocol/server-filesystem for its engines >=24, and with it @modelcontextprotocol/core,
 # @modelcontextprotocol/server and diff; the image's Node 24.19.0 installs them, so they are not listed here.)
-_NOT_INSTALLED_EITHER = [
+_NOT_INSTALLED_ON_ANY = [
     "@emnapi/runtime@1.11.3", "@esbuild/linux-arm@0.28.2", "@esbuild/linux-ia32@0.28.2", "@esbuild/linux-loong64@0.28.2",
     "@esbuild/linux-mips64el@0.28.2", "@esbuild/linux-ppc64@0.28.2", "@esbuild/linux-riscv64@0.28.2", "@esbuild/linux-s390x@0.28.2",
     "@img/sharp-libvips-linux-arm@1.3.4", "@img/sharp-libvips-linux-ppc64@1.3.4", "@img/sharp-libvips-linux-riscv64@1.3.4",
@@ -294,9 +294,9 @@ _NOT_INSTALLED_EITHER = [
     "@napi-rs/canvas-linux-riscv64-gnu@0.1.80", "@napi-rs/canvas-linux-x64-musl@0.1.80",
 ]
 NPM_NOT_INSTALLED = {
-    "amd64": _NOT_INSTALLED_EITHER + ["@esbuild/linux-arm64@0.28.2", "@img/sharp-libvips-linux-arm64@1.3.4", "@img/sharp-linux-arm64@0.35.5",
+    "amd64": _NOT_INSTALLED_ON_ANY + ["@esbuild/linux-arm64@0.28.2", "@img/sharp-libvips-linux-arm64@1.3.4", "@img/sharp-linux-arm64@0.35.5",
                                       "@libsql/linux-arm64-gnu@0.5.29", "@libsql/linux-arm64-musl@0.5.29", "@napi-rs/canvas-linux-arm64-gnu@0.1.80"],
-    "arm64": _NOT_INSTALLED_EITHER + ["@esbuild/linux-x64@0.28.2", "@img/sharp-libvips-linux-x64@1.3.4", "@img/sharp-linux-x64@0.35.5",
+    "arm64": _NOT_INSTALLED_ON_ANY + ["@esbuild/linux-x64@0.28.2", "@img/sharp-libvips-linux-x64@1.3.4", "@img/sharp-linux-x64@0.35.5",
                                       "@libsql/linux-x64-gnu@0.5.29", "@libsql/linux-x64-musl@0.5.29", "@napi-rs/canvas-linux-x64-gnu@0.1.80"],
 }
 
@@ -530,6 +530,8 @@ def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
     (["any"], "x64", True), ([], "x64", True),
     # A field written as a string is one entry, not a string to search in.
     ("x64", "x64", True), ("arm64", "arm", False), ("!arm", "arm64", True),
+    # An empty string is no limit, as npm's checkPlatform skips a field that is not set.
+    ("", "x64", True),
 ])
 def test_npm_installs_a_package_as_npm_reads_its_platform_fields(allowed, value, installs):
     assert release()._npm_installs(allowed, value) is installs
@@ -552,6 +554,38 @@ def test_npm_leaves_out_what_only_a_skipped_package_depends_on(tmp_path):
     }}), encoding="utf-8")
     listed = {c["purl"] for c in release()._npm_components(lock, shipped_only=False, platform={"os": "linux", "cpu": "x64", "libc": "glibc"})}
     assert listed == {"pkg:npm/tool@1", "pkg:npm/tool-x64@1", "pkg:npm/shared@1", "pkg:npm/lint@1", "pkg:npm/shared@2"}
+
+
+def npm_listed(tmp_path, packages, cpu):
+    lock = tmp_path / "package-lock.json"
+    lock.write_text(json.dumps({"packages": packages}), encoding="utf-8")
+    return {c["name"] for c in release()._npm_components(lock, shipped_only=False, platform={"os": "linux", "cpu": cpu, "libc": "glibc"})}
+
+
+def test_npm_leaves_out_what_needs_a_skipped_package_up_to_the_optional_dependency_that_brought_it_in(tmp_path):
+    # A package that cannot do without one npm skips is skipped with it, up to the optional dependency that brought
+    # them in, and so is what only they bring in. Read from npm 11.17.0 (`npm ci --cpu=arm64` installs nothing of this
+    # lock, `--cpu=x64` all three), as arborist's optional-set.js walks up the dependencies that are not optional.
+    packages = {
+        "": {"optionalDependencies": {"wrapper": "1"}},
+        "node_modules/wrapper": {"version": "1", "optional": True, "dependencies": {"native": "1", "inner": "1"}},
+        "node_modules/native": {"version": "1", "optional": True, "cpu": ["x64"]},
+        "node_modules/inner": {"version": "1", "optional": True},
+    }
+    assert npm_listed(tmp_path, packages, "arm64") == set()
+    assert npm_listed(tmp_path, packages, "x64") == {"wrapper", "native", "inner"}
+
+
+def test_npm_ci_fails_where_a_package_it_cannot_skip_is_for_another_platform(tmp_path):
+    # No optional dependency leads to it, so npm stops with EBADPLATFORM rather than install without it; the SBOM is
+    # refused rather than written for an image npm could not build.
+    packages = {
+        "": {"dependencies": {"wrapper": "1"}},
+        "node_modules/wrapper": {"version": "1", "dependencies": {"native": "1"}},
+        "node_modules/native": {"version": "1", "cpu": ["x64"]},
+    }
+    with pytest.raises(ValueError, match="node_modules/native is limited to another platform and no optional dependency leads to it"):
+        npm_listed(tmp_path, packages, "arm64")
 
 
 def test_the_tool_image_sbom_names_the_debian_release_its_apt_sources_read(tmp_path):

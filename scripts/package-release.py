@@ -17,7 +17,7 @@ The tool image (deploy/worker/Dockerfile.tools.locked) has an SBOM of its own fo
 amd64 and arm64, as its base image is a multi-platform index: read the same way from what its Dockerfile installs, both
 Python locks of deploy/worker/locks with their hashes, every package of its npm lock that npm ci installs on Linux on
 that architecture (one limited to another operating system, another CPU, or musl rather than the base image's glibc is
-left out, and so is what only such a package brings in), the Debian packages at the versions apt-get names, the base image by digest, and the node and npm copied from the
+left out, and so is what cannot do without such a package or only such packages bring in), the Debian packages at the versions apt-get names, the base image by digest, and the node and npm copied from the
 node build stage at the versions its ARGs pin (the build checks them; npm's bundled dependencies are not listed). The
 base image's own operating system packages are not in it, and the image the operator builds is not scanned: this is what the locks say it holds.
 No purl type names node, so its entry also carries the NVD CPE Syft gives a node binary: a scanner that matches by CPE,
@@ -28,6 +28,7 @@ builds them from a version tag and attests their provenance.
 from pathlib import Path, PureWindowsPath
 import argparse
 import base64
+from collections import defaultdict
 from datetime import UTC, datetime
 import hashlib
 import json
@@ -90,8 +91,9 @@ def _npm_installs(allowed, value):
     """Whether npm installs a package whose lock entry limits a platform field (os, cpu or libc) to allowed on a machine
     where that field is value, as npm-install-checks reads it: a field written as a string is one entry; "any" alone
     admits every value; a "!value" entry excludes value; and the other entries admit only the values they name, so a
-    list of exclusions alone, or an empty one, admits every value it does not exclude."""
-    if allowed is None:
+    list of exclusions alone, or an empty one, admits every value it does not exclude. A field that is not set, or set
+    to an empty string, is no limit."""
+    if not allowed:
         return True
     entries = [allowed] if isinstance(allowed, str) else allowed
     if entries == ["any"]:
@@ -104,10 +106,13 @@ def _npm_installs(allowed, value):
 
 
 def _npm_installed_paths(packages, platform):
-    """The lock paths npm installs on platform: from the project down every dependency, development, optional and peer
-    ones included, each name found as Node finds it, in the nearest node_modules above the package that needs it. A
-    package the lock limits to another platform is skipped, and what only it brings in is never reached."""
-    def installs(info):
+    """The lock paths npm installs on platform, as arborist decides. Every dependency is found as Node finds it, in the
+    nearest node_modules above the package that needs it: the project's own, development ones included, and the
+    dependencies, optional dependencies and peers of each package. A package the lock limits to another platform is
+    skipped, and with it every package that depends on it other than optionally, up to the optional dependencies that
+    brought them in (optional-set.js); what only skipped packages bring in is not reached. One that no optional
+    dependency leads to makes npm ci fail with EBADPLATFORM, and is refused."""
+    def entry_installs(info):
         return all(_npm_installs(info.get(field), value) for field, value in platform.items())
 
     def resolve(path, name):
@@ -119,16 +124,42 @@ def _npm_installed_paths(packages, platform):
                 return None
             path = path.rsplit("/node_modules/", 1)[0] if "/node_modules/" in path else ""
 
-    reached, pending = {""}, [""]
-    while pending:
-        path = pending.pop()
-        info = packages[path]
-        for field in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+    # Each dependency as an edge, optional when npm can do without it: an optional dependency, or a peer marked optional.
+    needs, needed_by = defaultdict(list), defaultdict(list)
+    for path, info in packages.items():
+        optional_peers = {name for name, meta in info.get("peerDependenciesMeta", {}).items() if meta.get("optional")}
+        fields = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies") if not path else \
+                 ("dependencies", "optionalDependencies", "peerDependencies")
+        for field in fields:
             for name in info.get(field, {}):
                 found = resolve(path, name)
-                if found is not None and found not in reached and installs(packages[found]):
-                    reached.add(found)
+                if found is not None:
+                    optional = field == "optionalDependencies" or (field == "peerDependencies" and name in optional_peers)
+                    needs[path].append((found, optional))
+                    needed_by[found].append((path, optional))
+
+    def walk(start, follow):
+        seen, pending = {start}, [start]
+        while pending:
+            for found, optional in follow[pending.pop()]:
+                if not optional and found not in seen:
+                    seen.add(found)
                     pending.append(found)
+        return seen
+
+    required = walk("", needs)
+    skipped = set()
+    for path in sorted(path for path, info in packages.items() if path and not entry_installs(info)):
+        if path in required:
+            raise ValueError(f"npm ci fails on {', '.join(platform.values())}: {path} is limited to another platform and no "
+                             "optional dependency leads to it")
+        skipped |= walk(path, needed_by)
+    reached, pending = {""}, [""]
+    while pending:
+        for found, _ in needs[pending.pop()]:
+            if found not in reached and found not in skipped:
+                reached.add(found)
+                pending.append(found)
     return reached
 
 
@@ -470,7 +501,7 @@ def main():
     mode.add_argument("--manifest-only", action="store_true")
     mode.add_argument("--sbom", metavar="PATH", type=Path)
     mode.add_argument("--tools-sbom", metavar="PATH", type=Path)
-    parser.add_argument("--arch", choices=list(TOOL_IMAGE_ARCHITECTURES), help=f"the architecture of --tools-sbom ({TOOL_IMAGE_DEFAULT_ARCH})")
+    parser.add_argument("--arch", choices=list(TOOL_IMAGE_ARCHITECTURES), help=f"the architecture of --tools-sbom (default: {TOOL_IMAGE_DEFAULT_ARCH})")
     args = parser.parse_args()
     if args.arch and not args.tools_sbom:
         parser.error("--arch is read only with --tools-sbom")
@@ -482,7 +513,7 @@ def main():
         print(MANIFEST+" matches "+str(len(deliverables()))+" files")
     elif args.sbom or args.tools_sbom:
         # One SBOM alone: the release's, or the tool image's on one architecture.
-        path, bill = (args.sbom, sbom()) if args.sbom else (args.tools_sbom, tools_sbom(arch=args.arch or TOOL_IMAGE_DEFAULT_ARCH))
+        path, bill = (args.sbom, sbom()) if args.sbom else (args.tools_sbom, tools_sbom(arch=args.arch) if args.arch else tools_sbom())
         path.write_bytes(bill)
         print(json.dumps({"sbom": str(path), "components": len(json.loads(bill)["components"]), "sha256": hashlib.sha256(bill).hexdigest()}))
     elif args.manifest_only:
