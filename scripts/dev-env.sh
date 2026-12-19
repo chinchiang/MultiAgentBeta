@@ -1,7 +1,7 @@
 #!/bin/sh
 # Rebuild this machine's development environment, idempotently; what /tmp loses on a reboot lives elsewhere.
-#   scripts/dev-env.sh        .venv, then the PostgreSQL container, the offline OSV database and runtime-static.json
-#   scripts/dev-env.sh venv   only .venv (.claude/hooks/session-start.sh runs this at every session start)
+#   scripts/dev-env.sh        .venv and core.hooksPath, then the PostgreSQL container, the offline OSV database and runtime-static.json
+#   scripts/dev-env.sh venv   only .venv and core.hooksPath (.claude/hooks/session-start.sh runs this at every session start)
 #   VIBEAUDIT_PYTHON          the interpreter to create .venv with (default: python3.12, the version CI runs, else python3);
 #                             remove .venv to rebuild it with another one
 # State outside the repository lives in VIBEAUDIT_DEV_CACHE (default ~/.cache/vibeaudit-dev): pgpass, osv/, workers/
@@ -27,6 +27,19 @@ lock_hash=$(cat requirements.lock.txt requirements.dev.lock.txt | sha256sum | cu
 if [ "$(cat "$lock_stamp" 2>/dev/null || true)" != "$lock_hash" ]; then
   "$py" -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock.txt -r requirements.dev.lock.txt
   printf '%s' "$lock_hash" > "$lock_stamp"
+fi
+# Git hooks: the pre-commit hook in scripts/git-hooks runs the manifest check. Only this repository's own setting is
+# read or written: a hooksPath already set here stays, and so does the hook that does not run then, which is said;
+# a global one is overridden, which is said too. Outside a Git checkout (an unpacked release) there is nothing to set.
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  local_hooks=$(git config --local --get core.hooksPath || true)
+  if [ -z "$local_hooks" ]; then
+    other_hooks=$(git config --get core.hooksPath || true)
+    git config --local core.hooksPath scripts/git-hooks
+    [ -z "$other_hooks" ] || printf '%s\n' "dev-env: core.hooksPath set to scripts/git-hooks in this repository; the hooks in $other_hooks no longer run here." >&2
+  elif [ "$local_hooks" != scripts/git-hooks ]; then
+    printf '%s\n' "dev-env: core.hooksPath is $local_hooks, so scripts/git-hooks/pre-commit (the manifest check) does not run; git config --local core.hooksPath scripts/git-hooks turns it on." >&2
+  fi
 fi
 [ "${1:-}" = "venv" ] && exit 0
 

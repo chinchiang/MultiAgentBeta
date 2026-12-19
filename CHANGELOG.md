@@ -11,12 +11,15 @@
 - 刪除單一 run：`POST /runs/{id}/delete` 與控制台工具列的「刪除」，連同工作、事件、追溯、證據檔與已結束的租約紀錄一併移除；進行中或仍被複測指向的 run 會拒絕。
 - 選用的保存期限 `VIBEAUDIT_RUN_RETENTION_DAYS`：設定天數後，控制台啟動時清除更舊的已完成 run。預設不自動清除任何 run。
 - CI 加上 pip-audit、涵蓋率報告與前端 Prettier 格式檢查；ruff 加入 S、UP、SIM 規則。
+- 本機的 pre-commit hook（`scripts/git-hooks/pre-commit`）在 commit 前跑 `package-release.py --check`，所以已 `git add` 卻沒列進 `source-manifest.sha256` 的檔案在本機就會擋下，不必等 CI 的 frontend job 失敗。`scripts/dev-env.sh` 在這個 repo 自己的 `core.hooksPath` 沒設定時把它設成 `scripts/git-hooks`；已設成其他值時保留並提示 hook 沒有啟用，蓋過全域設定時也會提示。
 
 ### 變更
 - challenger 的質疑隨所質疑的發現送給 threat_modeler：原本質疑只成為報告註記，沒有任何下游用到。threat_modeler 的指示寫明質疑是單一模型的反證、不是判定，不得因此刪除或降級發現，有疑問的發現應寫成案例能實測的威脅，由黑箱執行的結果定案。質疑本身仍不改變發現狀態、不影響任何閘門。
 - `requirements.lock.txt` 拆成兩份：它只留產品執行期需要的套件（`pyproject.toml` `dependencies` 的閉包，87 個），pytest、mypy、ruff、hypothesis、coverage 等 15 個測試與 lint 工具移到新的 `requirements.dev.lock.txt`。`setup.sh`／`setup.ps1` 只裝前者，所以操作者的環境不再裝開發工具；跑測試的 CI job、`dev-env.sh` 與 SessionStart hook 兩份一起裝。`tests/test_supply_chain.py` 檢查兩份的分界與各 workflow 裝的是哪一份。
 - CI 新增 advisories job：每次 push 與 pull request 都以 `scripts/dependency-drift.py --advisories` 對全部鎖定檔查 OSV，包含 `frontend/package-lock.json` 與工具映像的 `deploy/worker/locks`；原本這兩處只有每週的 dependency-drift 報告會查。`--advisories` 只查 OSV、不查最新版本；連線失敗或 5xx 時最多重試 3 次。pip-audit 也一併掃 `requirements.dev.lock.txt`。
 - pull request 的突變測試閘門（`mutation-pr.yml`）預設開啟，repository variable `VIBEAUDIT_MUTATION=false` 才關閉；每週完整執行維持選用。
+- 測試指令的 pytest 由 `-rs` 改為 `-rfEs`（AGENTS.md、`verify-linux.sh`、`verify.ps1`、CI 與 `docs/DOCKER_INTEGRATION_TESTING.md`）：`-r` 預設是 `fE`，只寫 `-rs` 會把它取代，結尾就不列失敗與錯誤的測試名稱，只截取輸出最後幾行時看不出是哪一個測試失敗。
+- `scripts/verify-linux.sh` 最後一行列出因缺少前置條件而略過的階段（`frontend`、`contract-smoke`），全部執行時也明說。原本缺少 `frontend/node_modules` 時只在中途印一行提示，結束碼照樣是 0，只看結束碼會誤以為前端檢查與 smoke 都通過。
 - 相依更新改由每週的 dependency-drift 報告與 `scripts/hash-lock.py` 處理，移除 Dependabot 版本更新設定（它的 pull request 無法重產 `source-manifest.sha256` 與雜湊鎖定檔）。
 - 進度串流（`GET /api/runs/{id}/events`）不再每 0.5 秒為每個開著的串流查資料庫：store 在交易 commit 後、engine 在嘗試結束後喚醒它（`progress.ProgressFeed`），串流讀出游標後的事件，再送出結束通知。兩次讀取至少相隔 0.5 秒，閒置時以 15 秒心跳補讀。SSE 協定不變。
 
@@ -84,12 +87,15 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - Deleting one run: `POST /runs/{id}/delete` and Delete on the console toolbar remove it with its jobs, events, trace, evidence files and ended lease records; a run in flight, or one that retests still point to, is refused.
 - An optional retention window, `VIBEAUDIT_RUN_RETENTION_DAYS`: with a number of days set, the console prunes older completed runs at startup. By default no run is pruned automatically.
 - CI gained pip-audit, a coverage report and a Prettier format check for the console; ruff gained the S, UP and SIM rules.
+- A local pre-commit hook (`scripts/git-hooks/pre-commit`) runs `package-release.py --check` before each commit, so a file that is staged with `git add` but missing from `source-manifest.sha256` is stopped locally instead of failing CI's frontend job. `scripts/dev-env.sh` sets this repository's own `core.hooksPath` to `scripts/git-hooks` when it is unset; a different value already set here is kept, with a notice that the hook is off, and overriding a global one is announced too.
 
 ### Changed
 - A challenger's challenges go with the finding they question to the threat_modeler: they used to end up only as report notes that nothing downstream read. The threat_modeler is told that a challenge is counter-evidence from one model, not a verdict, that it must not drop or downgrade a finding for it, and that a questioned finding is to be written as a threat a case can test, so the black-box execution settles it. A challenge still changes no finding's state and no gate.
 - `requirements.lock.txt` is split in two: it keeps only what the product runs (the closure of `pyproject.toml`'s `dependencies`, 87 pins), and the 15 test and lint tools (pytest, mypy, ruff, hypothesis, coverage and the like) move to the new `requirements.dev.lock.txt`. `setup.sh`/`setup.ps1` install the first only, so an operator's environment no longer gets the development tools; the CI jobs that run tests, `dev-env.sh` and the SessionStart hook install both. `tests/test_supply_chain.py` keeps the two apart and checks which one each workflow installs.
 - A new advisories job in CI checks every lock file against OSV on every push and pull request with `scripts/dependency-drift.py --advisories`, `frontend/package-lock.json` and the tool image's `deploy/worker/locks` included; those two were checked only by the weekly dependency-drift report. `--advisories` asks OSV only, without the latest releases, and asks again up to 3 times after a dropped connection or a 5xx. pip-audit now scans `requirements.dev.lock.txt` too.
 - The pull-request mutation gate (`mutation-pr.yml`) is on by default and turns off only with the repository variable `VIBEAUDIT_MUTATION=false`; the weekly full run stays opt-in.
+- pytest in the test commands moves from `-rs` to `-rfEs` (AGENTS.md, `verify-linux.sh`, `verify.ps1`, CI and `docs/DOCKER_INTEGRATION_TESTING.md`): `-r` defaults to `fE`, and `-rs` alone replaces that default, so the closing summary stopped naming failed and erroring tests and a truncated tail of the output could not tell which test failed.
+- `scripts/verify-linux.sh` ends with a line naming the stages it skipped for a missing prerequisite (`frontend`, `contract-smoke`), or saying every stage ran. Before, a missing `frontend/node_modules` only printed a notice midway and the exit status was still 0, so the exit status alone read as the frontend checks and the smoke having passed.
 - Dependency updates go through the weekly dependency-drift report and `scripts/hash-lock.py`; the Dependabot version-update configuration is removed (its pull requests cannot regenerate `source-manifest.sha256` or the hash-checked lock files).
 - The progress stream (`GET /api/runs/{id}/events`) no longer queries the database every 0.5 seconds for each open stream: the store wakes it once a transaction commits and the engine once an attempt ends (`progress.ProgressFeed`), and the stream delivers events after the cursor before signalling completion. Reads are at least 0.5 seconds apart, with a 15-second idle heartbeat for catch-up. The SSE protocol is unchanged.
 

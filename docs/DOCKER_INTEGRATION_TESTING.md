@@ -37,7 +37,7 @@ export VIBEAUDIT_FIXTURE_IMAGE="$VIBEAUDIT_TEST_WORKER_IMAGE"
 export VIBEAUDIT_INTEGRATION_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools:integration)"
 export VIBEAUDIT_ZAP_IMAGE="$(docker image inspect --format '{{.Id}}' ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef)"
 export VIBEAUDIT_TEST_NODE="$(command -v node)"   # 必須是 Node 24
-.venv/bin/python -m pytest tests -q -rs
+.venv/bin/python -m pytest tests -q -rfEs
 ```
 
 本機整套約需 7 分鐘。需要收據時加上 `--junitxml=…`，放進 docs/ 前先執行 `python scripts/redact-receipts.py`。
@@ -119,7 +119,7 @@ export VIBEAUDIT_FIXTURE_IMAGE="$VIBEAUDIT_TEST_WORKER_IMAGE"
 export VIBEAUDIT_INTEGRATION_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools:integration)"
 export VIBEAUDIT_ZAP_IMAGE="$(docker image inspect --format '{{.Id}}' ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef)"
 export VIBEAUDIT_TEST_NODE="$(command -v node)"   # must be Node 24
-.venv/bin/python -m pytest tests -q -rs
+.venv/bin/python -m pytest tests -q -rfEs
 ```
 
 The whole local run takes about 7 minutes. When receipts are needed, add `--junitxml=…`, and before putting them into docs/ first run `python scripts/redact-receipts.py`.
