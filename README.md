@@ -162,7 +162,7 @@ MultiAgentBeta/
 ├── .github/workflows/mutation.yml     # mutmut 突變測試：閘門與解析模組的每個突變都要被測試抓到（scripts/mutation-test.py）
 ├── .github/workflows/mutation-pr.yml  # pull request 只對改動的函式做突變測試（scripts/mutation-test.py --changed）
 ├── .github/workflows/dependency-drift.yml  # 每週列出落後登錄站的固定版本與 OSV 公告（scripts/dependency-drift.py）
-├── .github/workflows/release.yml   # 推上 v* tag 時建置發行物、兩份 SBOM 與 SHA256SUMS，附建置來源證明，建立 draft Release
+├── .github/workflows/release.yml   # 推上 v* tag 時建置發行物、所有 SBOM 與 SHA256SUMS，附建置來源證明，建立 draft Release
 ├── .claude/                       # SessionStart hook：本機與雲端 session 開始時建好 .venv（不進發佈檔）
 ├── CLAUDE.md                      # 開發指引（不進發佈檔）
 ├── IMPLEMENTATION.md              # API 與模組契約
@@ -375,7 +375,7 @@ MultiAgentBeta/
 ├── .github/workflows/mutation.yml     # mutmut mutation testing: every mutant of the gate and parser modules must be caught (scripts/mutation-test.py)
 ├── .github/workflows/mutation-pr.yml  # a pull request mutates only the functions it changed (scripts/mutation-test.py --changed)
 ├── .github/workflows/dependency-drift.yml  # weekly: pins behind their registries and OSV advisories (scripts/dependency-drift.py)
-├── .github/workflows/release.yml   # a v* tag builds the release, both SBOMs and SHA256SUMS, attests their provenance and drafts the release
+├── .github/workflows/release.yml   # a v* tag builds the release, every SBOM and SHA256SUMS, attests their provenance and drafts the release
 ├── .claude/                       # SessionStart hook: builds .venv when a local or cloud session starts (excluded from releases)
 ├── CLAUDE.md                      # development guide (excluded from releases)
 ├── IMPLEMENTATION.md              # API and module contracts

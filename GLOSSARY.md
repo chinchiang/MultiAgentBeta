@@ -72,7 +72,7 @@ _避免_：事件輪詢、SSE 迴圈
 
 **建置來源證明（build provenance）**：
 證明一個發行檔是由這個 repo 的 release workflow、從哪個 commit 與 tag 建置出來的紀錄。GitHub Actions 以 Sigstore 簽署，任何人都能用 `gh attestation verify` 核對；它證明的是檔案從哪裡建出來，不證明檔案裡的程式安全。
-程式裡：`.github/workflows/release.yml` 的 `actions/attest-build-provenance` 步驟，對象是 zip、兩份 SBOM 與 `SHA256SUMS`。
+程式裡：`.github/workflows/release.yml` 的 `actions/attest-build-provenance` 步驟，對象是 zip、發行 SBOM、amd64 與 arm64 的工具映像 SBOM，以及 `SHA256SUMS`。
 _避免_：單獨寫 provenance（另指觀測的 `provenance` 欄位，記錄是哪個 harness 收集器產生的，例如 `adapter.http`，只有受信任的才被 oracle 採計）、簽章（簽的是這份證明，不是檔案本身）
 
 ---
@@ -151,5 +151,5 @@ _Avoid_: event polling, SSE loop
 
 **Build provenance**:
 The record that a release file was built by this repository's release workflow, from which commit and tag. GitHub Actions signs it through Sigstore and anyone can check it with `gh attestation verify`; it shows where a file was built, not that the code in it is safe.
-In the code: the `actions/attest-build-provenance` step of `.github/workflows/release.yml`, whose subjects are the zip, both SBOMs and `SHA256SUMS`.
+In the code: the `actions/attest-build-provenance` step of `.github/workflows/release.yml`, whose subjects are the zip, the release SBOM, the tool image SBOMs for amd64 and arm64, and `SHA256SUMS`.
 _Avoid_: bare provenance (an observation's `provenance` field, naming the harness collector that produced it such as `adapter.http`; only trusted ones count for an oracle), signature (what is signed is this record, not the file itself)

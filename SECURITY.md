@@ -15,14 +15,14 @@
 
 ## 驗證發行物
 
-發行物由 `.github/workflows/release.yml` 在推上版本 tag 時於 GitHub Actions 建置，不在維護者的電腦上打包。每個 Release 附上 zip、zip 內同樣附帶的 CycloneDX SBOM、工具映像的 SBOM（`-tools.cdx.json`）與 `SHA256SUMS`，每個檔案都有 GitHub 以 Sigstore 簽署的建置來源證明（build provenance）。下載後：
+發行物由 `.github/workflows/release.yml` 在推上版本 tag 時於 GitHub Actions 建置，不在維護者的電腦上打包。每個 Release 附上 zip、zip 內同樣附帶的 CycloneDX SBOM、工具映像的 SBOM（amd64 與 arm64 各一份：`-tools-amd64.cdx.json`、`-tools-arm64.cdx.json`）與 `SHA256SUMS`，每個檔案都有 GitHub 以 Sigstore 簽署的建置來源證明（build provenance）。下載後：
 
 ```sh
 sha256sum -c vibe-audit-<版本>.SHA256SUMS
 gh attestation verify vibe-audit-<版本>.zip --repo chinchiang/MultiAgentBeta
 ```
 
-第二個指令確認檔案是這個 repo 的 release workflow 從哪個 commit 建置的。工具映像由操作者自己依 `deploy/worker/Dockerfile.tools.locked` 建置，它的 SBOM 是依 Dockerfile 與鎖定檔列出的內容，不含基底映像本身的作業系統套件。
+第二個指令確認檔案是這個 repo 的 release workflow 從哪個 commit 建置的。工具映像由操作者自己依 `deploy/worker/Dockerfile.tools.locked` 建置，它的 SBOM 是依 Dockerfile 與鎖定檔列出的內容，請用與建置主機相同架構的那一份；不含基底映像本身的作業系統套件。
 
 ---
 
@@ -43,11 +43,11 @@ Please do not report security issues through a public issue. Report privately th
 
 ## Verifying a Release
 
-Releases are built by `.github/workflows/release.yml` in GitHub Actions when a version tag is pushed, not packaged on a maintainer's machine. Each release carries the zip, the CycloneDX SBOM it also holds, the tool image's SBOM (`-tools.cdx.json`) and `SHA256SUMS`, and every file has build provenance signed by GitHub through Sigstore. After downloading:
+Releases are built by `.github/workflows/release.yml` in GitHub Actions when a version tag is pushed, not packaged on a maintainer's machine. Each release carries the zip, the CycloneDX SBOM it also holds, the tool image's SBOMs (one each for amd64 and arm64: `-tools-amd64.cdx.json`, `-tools-arm64.cdx.json`) and `SHA256SUMS`, and every file has build provenance signed by GitHub through Sigstore. After downloading:
 
 ```sh
 sha256sum -c vibe-audit-<version>.SHA256SUMS
 gh attestation verify vibe-audit-<version>.zip --repo chinchiang/MultiAgentBeta
 ```
 
-The second command confirms the file was built by this repository's release workflow and names the commit. The operator builds the tool image from `deploy/worker/Dockerfile.tools.locked`; its SBOM lists what that Dockerfile and its locks install, not the base image's own operating system packages.
+The second command confirms the file was built by this repository's release workflow and names the commit. The operator builds the tool image from `deploy/worker/Dockerfile.tools.locked`; its SBOM, the one for the architecture of the machine that builds it, lists what that Dockerfile and its locks install, not the base image's own operating system packages.
