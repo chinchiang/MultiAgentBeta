@@ -11,7 +11,7 @@
 - 刪除單一 run：`POST /runs/{id}/delete` 與控制台工具列的「刪除」，連同工作、事件、追溯、證據檔與已結束的租約紀錄一併移除；進行中或仍被複測指向的 run 會拒絕。
 - 選用的保存期限 `VIBEAUDIT_RUN_RETENTION_DAYS`：設定天數後，控制台啟動時清除更舊的已完成 run。預設不自動清除任何 run。
 - CI 加上 pip-audit、涵蓋率報告與前端 Prettier 格式檢查；ruff 加入 S、UP、SIM 規則。
-- 本機的 pre-commit hook（`scripts/git-hooks/pre-commit`）在 commit 前跑 `package-release.py --check`，所以已 `git add` 卻沒列進 `source-manifest.sha256` 的檔案在本機就會擋下，不必等 CI 的 frontend job 失敗。`scripts/dev-env.sh` 在這個 repo 自己的 `core.hooksPath` 沒設定時把它設成 `scripts/git-hooks`；已設成其他值時保留並提示 hook 沒有啟用，蓋過全域設定時也會提示。
+- 本機的 pre-commit hook（`scripts/git-hooks/pre-commit`）在 commit 前跑 `package-release.py --check`，所以已 `git add` 卻沒列進 `source-manifest.sha256` 的檔案在本機就會擋下，不必等 CI 的 frontend job 失敗。`scripts/dev-env.sh` 在這個 repo 自己的 `core.hooksPath` 沒設定時把它設成 `scripts/git-hooks`；已設成其他值時保留並提示 hook 沒有啟用，蓋過這個 repo 以外的設定（global 或 system）時也會提示。
 
 ### 變更
 - challenger 的質疑隨所質疑的發現送給 threat_modeler：原本質疑只成為報告註記，沒有任何下游用到。threat_modeler 的指示寫明質疑是單一模型的反證、不是判定，不得因此刪除或降級發現，有疑問的發現應寫成案例能實測的威脅，由黑箱執行的結果定案。質疑本身仍不改變發現狀態、不影響任何閘門。
@@ -87,7 +87,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - Deleting one run: `POST /runs/{id}/delete` and Delete on the console toolbar remove it with its jobs, events, trace, evidence files and ended lease records; a run in flight, or one that retests still point to, is refused.
 - An optional retention window, `VIBEAUDIT_RUN_RETENTION_DAYS`: with a number of days set, the console prunes older completed runs at startup. By default no run is pruned automatically.
 - CI gained pip-audit, a coverage report and a Prettier format check for the console; ruff gained the S, UP and SIM rules.
-- A local pre-commit hook (`scripts/git-hooks/pre-commit`) runs `package-release.py --check` before each commit, so a file that is staged with `git add` but missing from `source-manifest.sha256` is stopped locally instead of failing CI's frontend job. `scripts/dev-env.sh` sets this repository's own `core.hooksPath` to `scripts/git-hooks` when it is unset; a different value already set here is kept, with a notice that the hook is off, and overriding a global one is announced too.
+- A local pre-commit hook (`scripts/git-hooks/pre-commit`) runs `package-release.py --check` before each commit, so a file that is staged with `git add` but missing from `source-manifest.sha256` is stopped locally instead of failing CI's frontend job. `scripts/dev-env.sh` sets this repository's own `core.hooksPath` to `scripts/git-hooks` when it is unset; a different value already set here is kept, with a notice that the hook is off, and overriding a value set outside this repository (global or system) is announced too.
 
 ### Changed
 - A challenger's challenges go with the finding they question to the threat_modeler: they used to end up only as report notes that nothing downstream read. The threat_modeler is told that a challenge is counter-evidence from one model, not a verdict, that it must not drop or downgrade a finding for it, and that a questioned finding is to be written as a threat a case can test, so the black-box execution settles it. A challenge still changes no finding's state and no gate.
