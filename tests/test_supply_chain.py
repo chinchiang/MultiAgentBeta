@@ -576,6 +576,19 @@ def test_npm_leaves_out_what_needs_a_skipped_package_up_to_the_optional_dependen
     assert npm_listed(tmp_path, packages, "x64") == {"wrapper", "native", "inner"}
 
 
+def test_npm_reads_a_name_listed_as_a_peer_and_an_optional_dependency_as_optional(tmp_path):
+    # arborist loads a package's peers first and its optional dependencies after, and the later edge of a name replaces
+    # the earlier one: the dependency is optional, so npm skips it. Read from npm 11.17.0 (`npm ci --cpu=arm64` installs
+    # only wrapper, `--cpu=x64` both).
+    packages = {
+        "": {"dependencies": {"wrapper": "1"}},
+        "node_modules/wrapper": {"version": "1", "peerDependencies": {"native": "1"}, "optionalDependencies": {"native": "1"}},
+        "node_modules/native": {"version": "1", "optional": True, "cpu": ["x64"]},
+    }
+    assert npm_listed(tmp_path, packages, "arm64") == {"wrapper"}
+    assert npm_listed(tmp_path, packages, "x64") == {"wrapper", "native"}
+
+
 def test_npm_ci_fails_where_a_package_it_cannot_skip_is_for_another_platform(tmp_path):
     # No optional dependency leads to it, so npm stops with EBADPLATFORM rather than install without it; the SBOM is
     # refused rather than written for an image npm could not build.
@@ -584,7 +597,9 @@ def test_npm_ci_fails_where_a_package_it_cannot_skip_is_for_another_platform(tmp
         "node_modules/wrapper": {"version": "1", "dependencies": {"native": "1"}},
         "node_modules/native": {"version": "1", "cpu": ["x64"]},
     }
-    with pytest.raises(ValueError, match="node_modules/native is limited to another platform and no optional dependency leads to it"):
+    # The error names the lock and the platform, field by field, as the file's other errors name the file they read.
+    with pytest.raises(ValueError, match=re.escape(f"{tmp_path / 'package-lock.json'}: npm ci fails on os=linux, cpu=arm64, libc=glibc: "
+                                                   "node_modules/native is limited to another platform and no optional dependency leads to it")):
         npm_listed(tmp_path, packages, "arm64")
 
 
