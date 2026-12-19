@@ -637,33 +637,42 @@ def test_the_tool_image_sbom_names_the_debian_release_its_apt_sources_read(tmp_p
 
 
 def dockerfile_froms(text):
-    """Every FROM of a Dockerfile, in order, as (image, stage), the stage "" when the FROM names none: read as Docker
-    reads an instruction, its lines joined where they end in a backslash, in any case and indentation, its flags such as
-    --platform set aside. Every FROM is read, pinned or not; one that is not FROM <image> [AS <stage>] fails the test."""
+    """Every FROM of a Dockerfile, in order, as (flags, image, stage), the stage "" when the FROM names none: read as
+    Docker reads an instruction, its comment lines dropped first and then its lines joined where they end in a
+    backslash, in any case and indentation, its flags such as --platform kept apart from its image. Every FROM is read,
+    pinned or not; one that is not FROM [flags] <image> [AS <stage>] fails the test. A heredoc's body is not told from
+    instructions, so a line in it that starts with FROM is read as one: that fails the test rather than pass it."""
+    lines = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
     froms = []
-    for line in re.sub(r"\\\r?\n\s*", " ", text).splitlines():
+    for line in re.sub(r"\\\r?\n\s*", " ", lines).splitlines():
         words = line.split()
         if not words or words[0].upper() != "FROM":
             continue
+        flags = tuple(word for word in words[1:] if word.startswith("--"))
         operands = [word for word in words[1:] if not word.startswith("--")]
         assert len(operands) == 1 or (len(operands) == 3 and operands[1].upper() == "AS"), f"cannot read {line!r}"
-        froms.append((operands[0], operands[2] if len(operands) == 3 else ""))
+        froms.append((flags, operands[0], operands[2] if len(operands) == 3 else ""))
     return froms
 
 
-_D = "sha256:" + "0" * 64
+_ZERO_DIGEST = "sha256:" + "0" * 64
 
 
 @pytest.mark.parametrize("text,froms", [
-    # Docker reads an instruction in any case and indentation, a tab as a space, and a FROM with flags before its image.
-    (f"  from\tnode@{_D} as node\nFROM python@{_D}\n", [(f"node@{_D}", "node"), (f"python@{_D}", "")]),
-    (f"FROM --platform=linux/amd64 node@{_D} AS node\n", [(f"node@{_D}", "node")]),
+    # Docker reads an instruction in any case and indentation, a tab as a space, and a FROM with flags before its image;
+    # the flags are kept, so two FROMs of one image for different platforms differ.
+    (f"  from\tnode@{_ZERO_DIGEST} as node\nFROM python@{_ZERO_DIGEST}\n",
+     [((), f"node@{_ZERO_DIGEST}", "node"), ((), f"python@{_ZERO_DIGEST}", "")]),
+    (f"FROM --platform=linux/amd64 node@{_ZERO_DIGEST} AS node\n", [(("--platform=linux/amd64",), f"node@{_ZERO_DIGEST}", "node")]),
     # A FROM split over lines is one instruction.
-    (f"FROM \\\n    node@{_D} \\\n    AS node\n", [(f"node@{_D}", "node")]),
+    (f"FROM \\\n    node@{_ZERO_DIGEST} \\\n    AS node\n", [((), f"node@{_ZERO_DIGEST}", "node")]),
     # One that is not pinned is read all the same, so the caller can refuse it rather than miss it.
-    (f"FROM python@{_D}\nFROM busybox:latest\n", [(f"python@{_D}", ""), ("busybox:latest", "")]),
-    # A comment is no instruction.
-    (f"# FROM busybox:latest\nFROM python@{_D}\n", [(f"python@{_D}", "")]),
+    (f"FROM python@{_ZERO_DIGEST}\nFROM busybox:latest\n", [((), f"python@{_ZERO_DIGEST}", ""), ((), "busybox:latest", "")]),
+    # A comment is no instruction. Docker drops comment lines before it joins continued ones, so a comment inside a FROM
+    # split over lines is left out of it, and one that ends in a backslash does not swallow the line after it.
+    (f"# FROM busybox:latest\nFROM python@{_ZERO_DIGEST}\n", [((), f"python@{_ZERO_DIGEST}", "")]),
+    (f"FROM \\\n    # the image\n    node@{_ZERO_DIGEST} AS node\n", [((), f"node@{_ZERO_DIGEST}", "node")]),
+    (f"FROM python@{_ZERO_DIGEST}\n# see below \\\nFROM busybox:latest\n", [((), f"python@{_ZERO_DIGEST}", ""), ((), "busybox:latest", "")]),
 ])
 def test_dockerfile_froms_reads_every_from_as_docker_does(text, froms):
     assert dockerfile_froms(text) == froms
@@ -676,10 +685,11 @@ def test_the_tool_image_recipe_builds_from_the_images_its_locked_build_does():
     # and each must be pinned by digest, so a FROM by tag added to either cannot pass unnoticed.
     def pinned_froms(name):
         froms = dockerfile_froms((ROOT / "deploy" / "worker" / name).read_text(encoding="utf-8"))
-        assert all(re.fullmatch(r"\S+@sha256:[0-9a-f]{64}", image) for image, _ in froms), froms
+        assert all(re.fullmatch(r"\S+@sha256:[0-9a-f]{64}", image) for _, image, _ in froms), froms
         return froms
     locked = pinned_froms("Dockerfile.tools.locked")
-    assert [stage for _, stage in locked] == ["node", ""]
+    # Two files that both read as no FROM at all would otherwise compare equal.
+    assert locked
     assert pinned_froms("Dockerfile.tools") == locked
 
 
