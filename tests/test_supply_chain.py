@@ -477,6 +477,22 @@ def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
         tool_sbom_with(tmp_path, lambda text: re.sub(r"^FROM \S+python@\S+$", "FROM python:3.12-slim", text, flags=re.M))
 
 
+def test_the_tool_image_sbom_names_the_debian_release_its_apt_sources_read(tmp_path):
+    def debian(bill):
+        return sorted(c["purl"] for c in json.loads(bill)["components"] if c["purl"].startswith("pkg:deb/"))
+    # The release is the one apt reads the pinned packages from, so moving the snapshot's suites moves it in the SBOM.
+    assert debian(tool_sbom_with(tmp_path, lambda text: text.replace("bookworm", "trixie"))) == [
+        "pkg:deb/debian/libltdl7@2.4.7-7~deb12u1?distro=trixie",
+        "pkg:deb/debian/libodbc2@2.3.11-2%2Bdeb12u1?distro=trixie",
+    ]
+    # Suites of two releases leave no one release to name.
+    with pytest.raises(ValueError, match="Suites of more than one Debian release: bookworm, trixie"):
+        tool_sbom_with(tmp_path, lambda text: text.replace("Suites: bookworm-security", "Suites: trixie-security"))
+    # Without the snapshot's sources apt reads the base image's own, whose release the Dockerfile does not say.
+    with pytest.raises(ValueError, match="no Suites"):
+        tool_sbom_with(tmp_path, lambda text: re.sub(r" && printf .*?debian\.sources \\\n", "", text, flags=re.S))
+
+
 def test_the_tool_image_build_fails_unless_node_and_npm_are_the_versions_its_sbom_lists():
     dockerfile = (ROOT / "deploy" / "worker" / "Dockerfile.tools.locked").read_text(encoding="utf-8")
     final = dockerfile[dockerfile.rindex("\nFROM "):]

@@ -223,6 +223,20 @@ def _copied_components(copies, stages, final_args, global_args):
     return components
 
 
+def _debian_release(dockerfile):
+    """The Debian release, by codename, of the suites the apt sources the Dockerfile writes name: bookworm for bookworm,
+    bookworm-updates and bookworm-security. Suites of more than one release, or none, leave the pinned packages without
+    one release, and are refused."""
+    suites = [suite for line in re.findall(r"Suites:([^'\"\n]*)", dockerfile) for suite in line.split()]
+    if not suites:
+        raise ValueError("Dockerfile.tools.locked pins apt packages but writes apt sources with no Suites, so the Debian "
+                         "release they come from is not known")
+    releases = sorted({suite.split("-", 1)[0] for suite in suites})
+    if len(releases) > 1:
+        raise ValueError(f"Dockerfile.tools.locked writes apt sources with Suites of more than one Debian release: {', '.join(releases)}")
+    return releases[0]
+
+
 def _tool_image_components(root):
     """The base image by digest; what is copied from a build stage, at the version the final stage's ARGs pin, with that
     stage's image as its ancestor; and the Debian packages apt-get installs at their pinned versions. Every FROM and
@@ -276,12 +290,14 @@ def _tool_image_components(root):
         elif arg.stage_index == -1 and arg.value is not None:
             global_args[arg.name] = arg.value
     components = [images[-1], *_copied_components(copies, stages, final_args, global_args)]
+    distro = None
     for line in re.findall(r"apt-get install ([^&]+)", dockerfile):
         for item in line.split():
             if "=" in item and not item.startswith("-"):
                 name, version = item.split("=", 1)
-                # The snapshot's suites are bookworm; purl percent-encodes the + of a Debian version.
-                purl = f"pkg:deb/debian/{name}@{version.replace('+', '%2B')}?distro=bookworm"
+                distro = distro or _debian_release(dockerfile)
+                # purl percent-encodes the + of a Debian version.
+                purl = f"pkg:deb/debian/{name}@{version.replace('+', '%2B')}?distro={distro}"
                 components.append({"type": "library", "bom-ref": purl, "name": name, "version": version, "purl": purl})
     return components
 
