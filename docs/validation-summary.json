@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-27T01:19:29.655317+00:00",
+  "generated_at": "2026-12-19T15:17:23.894754+00:00",
   "model_endpoints_tested": false,
   "efficacy_established": false,
   "note": "Suites overlap; do not add counts as distinct tests. JUnit successful records include subtests where emitted. Docker, database and synthetic model contracts are separate evidence.",
@@ -81,6 +81,22 @@
       "seconds": 706.509,
       "timestamp": [
         "2026-11-27T09:07:03.791054+08:00"
+      ],
+      "skip_reasons": [
+        "Windows redirector process-tree fallback"
+      ],
+      "failures_detail": []
+    },
+    {
+      "file": "docs/linux-docker-integration-2026-12-19.xml",
+      "tests": 2225,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1,
+      "passed": 2224,
+      "seconds": 458.673,
+      "timestamp": [
+        "2026-12-19T23:07:27.324535+08:00"
       ],
       "skip_reasons": [
         "Windows redirector process-tree fallback"
