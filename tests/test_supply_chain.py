@@ -436,8 +436,15 @@ def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
     with pytest.raises(ValueError, match="NPM_VERSION"):
         tool_sbom_with(tmp_path, lambda text: text.replace(f"ARG NPM_VERSION={NPM_VERSION}\n", ""))
     # An ARG before the first FROM is out of the final stage's scope, so the build's version check could not read it.
-    with pytest.raises(ValueError, match="NPM_VERSION"):
+    with pytest.raises(ValueError, match="ARG NPM_VERSION is set only before the first FROM"):
         tool_sbom_with(tmp_path, lambda text: f"ARG NPM_VERSION={NPM_VERSION}\n" + text.replace(f"ARG NPM_VERSION={NPM_VERSION}\n", ""))
+    # Declared in the final stage without a value, it takes the one set before the first FROM: valid for Docker, but the
+    # SBOM reads the version only where the final stage writes it, and says so rather than call the ARG missing.
+    with pytest.raises(ValueError, match="ARG NPM_VERSION in its final stage has no value"):
+        tool_sbom_with(tmp_path, lambda text: f"ARG NPM_VERSION={NPM_VERSION}\n" + text.replace(f"ARG NPM_VERSION={NPM_VERSION}\n", "ARG NPM_VERSION\n"))
+    # COPY --from an image rather than a stage is refused, and the error says it is an image.
+    with pytest.raises(ValueError, match="copies from the image busybox:1, not a stage"):
+        tool_sbom_with(tmp_path, lambda text: text.replace(NPM_COPY, NPM_COPY.replace("--from=node", "--from=busybox:1")))
     # A FROM or a COPY --from it cannot read is refused rather than skipped, so no stage passes for the image unseen.
     with pytest.raises(ValueError, match="cannot read the FROM"):
         tool_sbom_with(tmp_path, lambda text: re.sub(r"^(FROM \S+python@\S+)$", r"\1 AS", text, flags=re.M))
