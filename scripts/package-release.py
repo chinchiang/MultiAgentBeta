@@ -120,7 +120,7 @@ def _tool_npm_components(root):
     return _npm_components(root/"deploy"/"worker"/"locks"/"package-lock.json", shipped_only=False, os_name="linux")
 
 
-class _Copied(NamedTuple):
+class _KnownCopy(NamedTuple):
     """A component the tool image copies from a build stage: its name, the purl it has at a version, and the ARG of the
     final stage that pins that version, which the build checks against the copied binary (Dockerfile.tools.locked)."""
     name: str
@@ -129,8 +129,8 @@ class _Copied(NamedTuple):
 
 
 # What the tool image copies from a build stage, by the path COPY --from names.
-_COPIED_FROM_STAGE = {"/usr/local/bin/node": _Copied("node", "pkg:generic/node@", "NODE_VERSION"),
-                      "/usr/local/lib/node_modules/npm": _Copied("npm", "pkg:npm/npm@", "NPM_VERSION")}
+_COPIED_FROM_STAGE = {"/usr/local/bin/node": _KnownCopy("node", "pkg:generic/node@", "NODE_VERSION"),
+                      "/usr/local/lib/node_modules/npm": _KnownCopy("npm", "pkg:npm/npm@", "NPM_VERSION")}
 
 
 class _Arg(NamedTuple):
@@ -141,10 +141,20 @@ class _Arg(NamedTuple):
 
 
 class _CopyFrom(NamedTuple):
-    """A COPY --from: the line as written, the stage it copies from, and the words after the instruction."""
+    """A COPY --from, read: the line as written, the stage it copies from (lowercased, as Docker matches stage names),
+    whether its operands are in the JSON form, and its sources and destination."""
     line: str
     stage: str
-    words: list
+    json_form: bool
+    sources: tuple
+    destination: str | None
+
+    @classmethod
+    def read(cls, line, stage, words):
+        operands = _operands(words)
+        # Every operand but the last is a source; the last is the destination.
+        return cls(line, stage.lower(), bool(operands) and operands[0].startswith("["), tuple(operands[:-1]),
+                   operands[-1] if operands else None)
 
 
 def _operands(words):
@@ -165,13 +175,11 @@ def _copied_components(copies, stages, pins):
         stage = copy_from.stage
         if stage.isdigit():
             raise ValueError(f"Dockerfile.tools.locked: {copy_from.line!r} copies from stage {stage} by index; name the stage with FROM ... AS")
-        if stage.lower() not in stages:
+        if stage not in stages:
             raise ValueError(f"Dockerfile.tools.locked copies from {stage}, which no FROM ... AS names")
-        operands = _operands(copy_from.words)
-        if operands and operands[0].startswith("["):
+        if copy_from.json_form:
             raise ValueError(f"Dockerfile.tools.locked: {copy_from.line!r} uses the JSON form of COPY, which the tool image's SBOM cannot read")
-        # Every operand but the last is a source; the last is the destination.
-        for path in operands[:-1]:
+        for path in copy_from.sources:
             if path not in _COPIED_FROM_STAGE:
                 raise ValueError(f"Dockerfile.tools.locked copies {path} from {stage}; the tool image's SBOM does not know what it is")
             copied = _COPIED_FROM_STAGE[path]
@@ -183,7 +191,7 @@ def _copied_components(copies, stages, pins):
             if not re.fullmatch(r"\d+\.\d+\.\d+", version):
                 raise ValueError(f"Dockerfile.tools.locked: ARG {copied.version_arg} is {version!r}, not a version such as 24.19.0")
             purl = copied.purl_prefix + version
-            ancestor = {key: stages[stage.lower()][key] for key in ("type", "name", "version", "purl")}
+            ancestor = {key: stages[stage][key] for key in ("type", "name", "version", "purl")}
             components.append({"type": "application", "bom-ref": purl, "name": copied.name, "version": version, "purl": purl,
                                "pedigree": {"ancestors": [ancestor]}})
     return components
@@ -229,7 +237,7 @@ def _tool_image_components(root):
         elif instruction.upper() == "COPY":
             stage = next((word.split("=", 1)[1] for word in words if word.lower().startswith("--from=")), None)
             if stage is not None:
-                copies.append(_CopyFrom(line, stage, words))
+                copies.append(_CopyFrom.read(line, stage, words))
     if not images:
         raise ValueError("Dockerfile.tools.locked has no FROM")
     # The last FROM is the image itself, named or not; an earlier stage is in it only as far as files are copied from it.
