@@ -15,10 +15,12 @@ if [ ! -d frontend/node_modules ]; then
 fi
 
 if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
-  # A Windows Python puts the venv's executables in Scripts/, not bin/. PATH takes pwd, a POSIX path even in Git Bash,
-  # because a Windows CLAUDE_PROJECT_DIR (D:\...) carries a colon that would split the entry.
+  # A Windows Python puts the venv's executables in Scripts/, not bin/; the test is the one scripts/dev-env.sh makes,
+  # so PATH leads to the interpreter it installed into. PATH takes pwd, a POSIX path even in Git Bash, because a
+  # Windows CLAUDE_PROJECT_DIR (D:\...) carries a colon that would split the entry. PYTHONPATH keeps $root: the
+  # interpreter that reads it is the venv's Python, which on Windows takes D:\... paths and splits entries on ;.
   venv_bin=.venv/bin
-  [ -d .venv/Scripts ] && venv_bin=.venv/Scripts
+  [ -x .venv/Scripts/python.exe ] && venv_bin=.venv/Scripts
   {
     echo "export PATH=\"$(pwd)/$venv_bin:\$PATH\""
     echo "export PYTHONPATH=\"$root/backend\""
