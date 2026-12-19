@@ -309,7 +309,7 @@ def _copied_components(copies, stages, final_args, global_args):
             version = pins[copied.version_arg]
             # A version that is not one, an unexpanded ${V} or a value cut at a space, would go into the SBOM as it stands.
             if not re.fullmatch(r"\d+\.\d+\.\d+", version):
-                raise ValueError(f"Dockerfile.tools.locked: ARG {copied.version_arg} is {version!r}, not a version such as 24.24.0")
+                raise ValueError(f"Dockerfile.tools.locked: ARG {copied.version_arg} is {version!r}, not a version such as 1.2.3")
             purl = copied.purl_prefix + version
             ancestor = {key: stages[stage][key] for key in ("type", "name", "version", "purl")}
             component = {"type": "application", "bom-ref": purl, "name": copied.name, "version": version, "purl": purl}

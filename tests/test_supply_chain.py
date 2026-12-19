@@ -508,8 +508,8 @@ def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
     with pytest.raises(ValueError, match="FROM node builds on the earlier stage node"):
         tool_sbom_with(tmp_path, lambda text: re.sub(r"^FROM \S+python@\S+$", "FROM node AS again", text, flags=re.M))
     # A version that is not one, whatever form of ARG wrote it, would put a wrong version in the SBOM.
-    for value in ("${V}", '"11.21.3 x"', "latest"):
-        with pytest.raises(ValueError, match="not a version such as 24.24.0"):
+    for value in ("${V}", '"1.2.3 x"', "latest"):
+        with pytest.raises(ValueError, match=r"not a version such as 1\.2\.3"):
             tool_sbom_with(tmp_path, lambda text, value=value: text.replace(f"ARG NPM_VERSION={NPM_VERSION}", f"ARG NPM_VERSION={value}"))
     # Files can come from another stage only through COPY --from, where the SBOM reads them; anything else is refused.
     run_mount = "RUN --mount=type=bind,from=node,source=/usr/local/bin/corepack,target=/c cp /c /usr/local/bin/corepack\n"
@@ -565,8 +565,9 @@ def npm_listed(tmp_path, packages, cpu):
 
 def test_npm_leaves_out_what_needs_a_skipped_package_up_to_the_optional_dependency_that_brought_it_in(tmp_path):
     # A package that cannot do without one npm skips is skipped with it, up to the optional dependency that brought
-    # them in, and so is what only they bring in. Read from npm 11.17.0 (`npm ci --cpu=arm64` installs nothing of this
-    # lock, `--cpu=x64` all three), as arborist's optional-set.js walks up the dependencies that are not optional.
+    # them in, and so is what only they bring in. Read from npm 11.17.0, and again from npm 11.21.3 (`npm ci --cpu=arm64`
+    # installs nothing of this lock, `--cpu=x64` all three), as arborist's optional-set.js walks up the dependencies that
+    # are not optional.
     packages = {
         "": {"optionalDependencies": {"wrapper": "1"}},
         "node_modules/wrapper": {"version": "1", "optional": True, "dependencies": {"native": "1", "inner": "1"}},
@@ -579,8 +580,8 @@ def test_npm_leaves_out_what_needs_a_skipped_package_up_to_the_optional_dependen
 
 def test_npm_reads_a_name_listed_as_a_peer_and_an_optional_dependency_as_optional(tmp_path):
     # arborist loads a package's peers first and its optional dependencies after, and the later edge of a name replaces
-    # the earlier one: the dependency is optional, so npm skips it. Read from npm 11.17.0 (`npm ci --cpu=arm64` installs
-    # only wrapper, `--cpu=x64` both).
+    # the earlier one: the dependency is optional, so npm skips it. Read from npm 11.17.0, and again from npm 11.21.3
+    # (`npm ci --cpu=arm64` installs only wrapper, `--cpu=x64` both).
     packages = {
         "": {"dependencies": {"wrapper": "1"}},
         "node_modules/wrapper": {"version": "1", "peerDependencies": {"native": "1"}, "optionalDependencies": {"native": "1"}},
