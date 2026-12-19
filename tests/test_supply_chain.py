@@ -636,6 +636,18 @@ def test_the_tool_image_sbom_names_the_debian_release_its_apt_sources_read(tmp_p
     assert tool_sbom_with(tmp_path, lambda text: text.replace("# apt reads", "# Suites: trixie\n# apt reads")) == release().tools_sbom()
 
 
+def test_the_tool_image_recipe_builds_from_the_images_its_locked_build_does():
+    # Dockerfile.tools refreshes deploy/worker/locks and Dockerfile.tools.locked builds the image from them: from another
+    # node or python image, the locks would be read on one image and installed on another. Nothing else reads
+    # Dockerfile.tools, so moving a digest in only one of the two would otherwise go unseen.
+    def images(name):
+        text = (ROOT / "deploy" / "worker" / name).read_text(encoding="utf-8")
+        return re.findall(r"^FROM\s+(\S+@sha256:[0-9a-f]{64})(?:\s+AS\s+(\S+))?\s*$", text, re.M | re.I)
+    locked = images("Dockerfile.tools.locked")
+    assert [stage for _, stage in locked] == ["node", ""]
+    assert images("Dockerfile.tools") == locked
+
+
 def test_the_tool_image_build_fails_unless_node_and_npm_are_the_versions_its_sbom_lists():
     dockerfile = (ROOT / "deploy" / "worker" / "Dockerfile.tools.locked").read_text(encoding="utf-8")
     final = dockerfile[dockerfile.rindex("\nFROM "):]
