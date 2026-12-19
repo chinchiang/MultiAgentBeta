@@ -318,7 +318,7 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     assert sorted(copied) == [f"pkg:generic/node@{NODE_VERSION}", f"pkg:npm/npm@{NPM_VERSION}"]
     assert all([a["purl"] for a in c["pedigree"]["ancestors"]] == [node_stage] for c in copied.values())
     # No purl type names the Node.js runtime and OSV holds no advisories for it, so node carries the CPE NVD files its
-    # CVEs under, by which a scanner matches them; npm is matched by its pkg:npm purl.
+    # CVEs under, with which a scanner that matches by CPE can look them up; npm is matched by its pkg:npm purl.
     assert copied[f"pkg:generic/node@{NODE_VERSION}"]["cpe"] == f"cpe:2.3:a:nodejs:node.js:{NODE_VERSION}:*:*:*:*:*:*:*"
     assert "cpe" not in copied[f"pkg:npm/npm@{NPM_VERSION}"]
     [graph] = bill["dependencies"]
