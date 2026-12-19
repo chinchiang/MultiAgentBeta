@@ -28,6 +28,11 @@ if [ "$(cat "$lock_stamp" 2>/dev/null || true)" != "$lock_hash" ]; then
   "$py" -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock.txt -r requirements.dev.lock.txt
   printf '%s' "$lock_hash" > "$lock_stamp"
 fi
+# Git hooks: the pre-commit hook in scripts/git-hooks runs the manifest check. Set only when unset, so a hooksPath the
+# developer chose stays; outside a Git checkout (an unpacked release) there is nothing to set.
+if git rev-parse --git-dir >/dev/null 2>&1 && [ -z "$(git config --get core.hooksPath || true)" ]; then
+  git config core.hooksPath scripts/git-hooks
+fi
 [ "${1:-}" = "venv" ] && exit 0
 
 cache="${VIBEAUDIT_DEV_CACHE:-$HOME/.cache/vibeaudit-dev}"
