@@ -27,7 +27,7 @@ def _repo(tmp_path, files):
 
 
 def test_every_tracked_text_file_keeps_one_line_ending():
-    assert _script().mixed() == []
+    assert _script().mixed_files() == []
 
 
 def test_a_file_is_crlf_lf_mixed_or_neither():
@@ -44,14 +44,14 @@ def test_a_commit_keeps_each_files_line_ending(tmp_path):
     git = _repo(tmp_path, {"crlf.txt": b"a\r\nb\r\n", "lf.txt": b"a\nb\n", "catalogs/sources/page.html": b"a\r\nb\n"})
     git("commit", "-q", "-m", "start")
     script = _script()
-    assert script.staged(tmp_path) == []
+    assert script.staged_problems(tmp_path) == []
 
     (tmp_path / "crlf.txt").write_bytes(b"a\nb\nc\n")
     (tmp_path / "lf.txt").write_bytes(b"a\nb\r\n")
     (tmp_path / "new.txt").write_bytes(b"x\r\ny\n")
     (tmp_path / "catalogs" / "sources" / "page.html").write_bytes(b"a\r\nb\nc\n")
     git("add", "-A")
-    assert sorted(script.staged(tmp_path)) == [
+    assert sorted(script.staged_problems(tmp_path)) == [
         ("crlf.txt", "was CRLF at HEAD, staged as LF"),
         ("lf.txt", "mixes CRLF and LF lines"),
         ("new.txt", "mixes CRLF and LF lines"),
@@ -60,7 +60,7 @@ def test_a_commit_keeps_each_files_line_ending(tmp_path):
 
 def test_a_new_file_or_a_first_commit_may_take_either_ending(tmp_path):
     _repo(tmp_path, {"crlf.txt": b"a\r\n", "lf.txt": b"a\n"})
-    assert _script().staged(tmp_path) == []
+    assert _script().staged_problems(tmp_path) == []
 
 
 def test_the_staged_check_reads_the_index_not_the_working_tree(tmp_path):
@@ -69,4 +69,23 @@ def test_the_staged_check_reads_the_index_not_the_working_tree(tmp_path):
     (tmp_path / "crlf.txt").write_bytes(b"a\r\nb\r\n")
     git("add", "crlf.txt")
     (tmp_path / "crlf.txt").write_bytes(b"a\nb\n")
-    assert _script().staged(tmp_path) == []
+    assert _script().staged_problems(tmp_path) == []
+
+
+def test_a_renamed_file_keeps_the_line_ending_it_had_under_its_old_name(tmp_path):
+    git = _repo(tmp_path, {"old.txt": b"".join(b"line %d\r\n" % n for n in range(9))})
+    git("commit", "-q", "-m", "start")
+    git("mv", "old.txt", "new.txt")
+    (tmp_path / "new.txt").write_bytes(b"".join(b"line %d\n" % n for n in range(10)))
+    git("add", "-A")
+    assert _script().staged_problems(tmp_path) == [("new.txt", "was CRLF at HEAD (as old.txt), staged as LF")]
+
+
+def test_symlinks_and_submodules_are_not_read_as_files(tmp_path):
+    git = _repo(tmp_path, {"lf.txt": b"a\n"})
+    git("commit", "-q", "-m", "start")
+    (tmp_path / "link").symlink_to("lf.txt")
+    git("add", "link")
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, capture_output=True, check=True, text=True).stdout.strip()
+    git("update-index", "--add", "--cacheinfo", "160000," + commit + ",sub")
+    assert _script().staged_problems(tmp_path) == []

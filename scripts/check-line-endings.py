@@ -33,29 +33,36 @@ def _git(root, *args):
     return subprocess.run(["git", *args], cwd=root, capture_output=True, check=True).stdout
 
 
-def mixed(root=ROOT):
+def mixed_files(root=ROOT):
     """Tracked text files in the working tree that mix CRLF and LF lines."""
     names = [name for name in _git(root, "ls-files", "-z").decode("utf-8").split("\0") if name and not name.startswith(VERBATIM)]
     return [name for name in names if (root/name).is_file() and ending((root/name).read_bytes()) == "mixed"]
 
 
-def staged(root=ROOT):
-    """Staged files that mix line endings, or whose ending differs from HEAD's, each with the reason."""
-    has_head = subprocess.run(["git", "rev-parse", "--verify", "-q", "HEAD"], cwd=root, capture_output=True).returncode == 0
-    names = _git(root, "diff", "--cached", "--name-only", "-z", "--diff-filter=AM").decode("utf-8").split("\0")
+def staged_problems(root=ROOT):
+    """Staged files that mix line endings, or whose ending differs from HEAD's, each with the reason.
+
+    git diff --cached --raw gives each change's modes and blobs: only regular files (100644, 100755) are read, so a
+    symlink or a submodule is not, and a rename is compared with the file under its old name. Before the first
+    commit every file is an addition."""
+    fields = _git(root, "diff", "--cached", "--raw", "-z", "--diff-filter=AMR").decode("utf-8").split("\0")
     problems = []
-    for name in filter(None, names):
-        if name.startswith(VERBATIM):
+    while len(fields) > 1:
+        _, mode, before_blob, now_blob, status = fields.pop(0).lstrip(":").split(" ")
+        old = fields.pop(0) if status.startswith("R") else None
+        name = fields.pop(0)
+        if mode not in ("100644", "100755") or name.startswith(VERBATIM):
             continue
-        now = ending(_git(root, "cat-file", "blob", ":"+name))
+        now = ending(_git(root, "cat-file", "blob", now_blob))
         if now == "mixed":
             problems.append((name, "mixes CRLF and LF lines"))
             continue
-        if not has_head or subprocess.run(["git", "cat-file", "-e", "HEAD:"+name], cwd=root, capture_output=True).returncode:
+        if status == "A":
             continue
-        before = ending(_git(root, "cat-file", "blob", "HEAD:"+name))
+        before = ending(_git(root, "cat-file", "blob", before_blob))
         if before in ("crlf", "lf") and now in ("crlf", "lf") and now != before:
-            problems.append((name, f"was {before.upper()} at HEAD, staged as {now.upper()}"))
+            was = f"was {before.upper()} at HEAD" + (f" (as {old})" if old else "")
+            problems.append((name, f"{was}, staged as {now.upper()}"))
     return problems
 
 
@@ -63,7 +70,7 @@ def main(argv):
     if argv not in ([], ["--staged"]):
         print(__doc__, file=sys.stderr)
         return 2
-    problems = staged() if argv else [(name, "mixes CRLF and LF lines") for name in mixed()]
+    problems = staged_problems() if argv else [(name, "mixes CRLF and LF lines") for name in mixed_files()]
     for name, reason in problems:
         print(f"{name}: {reason}", file=sys.stderr)
     if problems:
