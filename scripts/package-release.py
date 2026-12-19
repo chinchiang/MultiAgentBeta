@@ -17,7 +17,7 @@ The tool image (deploy/worker/Dockerfile.tools.locked) has an SBOM of its own fo
 amd64 and arm64, as its base image is a multi-platform index: read the same way from what its Dockerfile installs, both
 Python locks of deploy/worker/locks with their hashes, every package of its npm lock that npm ci installs on Linux on
 that architecture (one limited to another operating system, another CPU, or musl rather than the base image's glibc is
-left out), the Debian packages at the versions apt-get names, the base image by digest, and the node and npm copied from the
+left out, and so is what only such a package brings in), the Debian packages at the versions apt-get names, the base image by digest, and the node and npm copied from the
 node build stage at the versions its ARGs pin (the build checks them; npm's bundled dependencies are not listed). The
 base image's own operating system packages are not in it, and the image the operator builds is not scanned: this is what the locks say it holds.
 No purl type names node, so its entry also carries the NVD CPE Syft gives a node binary: a scanner that matches by CPE,
@@ -88,26 +88,61 @@ def _python_components(lock):
 
 def _npm_installs(allowed, value):
     """Whether npm installs a package whose lock entry limits a platform field (os, cpu or libc) to allowed on a machine
-    where that field is value: as npm reads it, a "!value" entry excludes value, and any other entry admits only the
-    values it names."""
-    if allowed is None or value is None:
+    where that field is value, as npm-install-checks reads it: a field written as a string is one entry; "any" alone
+    admits every value; a "!value" entry excludes value; and the other entries admit only the values they name, so a
+    list of exclusions alone, or an empty one, admits every value it does not exclude."""
+    if allowed is None:
         return True
-    if "!" + value in allowed:
+    entries = [allowed] if isinstance(allowed, str) else allowed
+    if entries == ["any"]:
+        return True
+    excluded = [entry[1:] for entry in entries if entry.startswith("!")]
+    if value in excluded:
         return False
-    admitted = [entry for entry in allowed if not entry.startswith("!")]
-    return not admitted or value in admitted
+    admitted = [entry for entry in entries if not entry.startswith("!")]
+    return value in admitted or not admitted
+
+
+def _npm_installed_paths(packages, platform):
+    """The lock paths npm installs on platform: from the project down every dependency, development, optional and peer
+    ones included, each name found as Node finds it, in the nearest node_modules above the package that needs it. A
+    package the lock limits to another platform is skipped, and what only it brings in is never reached."""
+    def installs(info):
+        return all(_npm_installs(info.get(field), value) for field, value in platform.items())
+
+    def resolve(path, name):
+        while True:
+            candidate = (path + "/" if path else "") + "node_modules/" + name
+            if candidate in packages:
+                return candidate
+            if not path:
+                return None
+            path = path.rsplit("/node_modules/", 1)[0] if "/node_modules/" in path else ""
+
+    reached, pending = {""}, [""]
+    while pending:
+        path = pending.pop()
+        info = packages[path]
+        for field in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+            for name in info.get(field, {}):
+                found = resolve(path, name)
+                if found is not None and found not in reached and installs(packages[found]):
+                    reached.add(found)
+                    pending.append(found)
+    return reached
 
 
 def _npm_components(lock, shipped_only=True, platform=None):
     """The packages of an npm lock; with shipped_only, only those that are not development dependencies. Given platform,
-    a mapping of os, cpu and libc to the values of the machine npm runs on, a package the lock limits to another one is
-    left out, as npm skips it there."""
+    a mapping of os, cpu and libc to the values of the machine npm runs on, only what npm installs there is listed: a
+    package the lock limits to another platform is left out, and so is every package only such a one brings in."""
     packages = json.loads(lock.read_text(encoding="utf-8"))["packages"]
+    installed = _npm_installed_paths(packages, platform) if platform else set(packages)
     components = []
     for path, info in sorted(packages.items()):
         if not path or (shipped_only and (info.get("dev") or info.get("devOptional"))):
             continue
-        if platform and not all(_npm_installs(info.get(field), value) for field, value in platform.items()):
+        if path not in installed:
             continue
         name = path.rsplit("node_modules/", 1)[-1]
         purl = "pkg:npm/" + name.replace("@", "%40", 1) + "@" + info["version"]
@@ -133,6 +168,8 @@ def _tool_python_components(root):
 # The architectures a tool image SBOM is written for, each with the CPU npm reads on it as process.arch. The base image
 # is a multi-platform index, so the image is of whichever one builds it.
 TOOL_IMAGE_ARCHITECTURES = {"amd64": "x64", "arm64": "arm64"}
+# The one --tools-sbom writes unless --arch names another: the architecture of the host that validated the image.
+TOOL_IMAGE_DEFAULT_ARCH = "amd64"
 
 
 def _tool_npm_components(root, arch):
@@ -355,7 +392,7 @@ def _cyclonedx_document(component, components, depends):
     return (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 
-def tools_sbom(root=ROOT, arch="amd64"):
+def tools_sbom(root=ROOT, arch=TOOL_IMAGE_DEFAULT_ARCH):
     """The CycloneDX 1.6 SBOM, as bytes, of the tool image built on arch, one of TOOL_IMAGE_ARCHITECTURES: reproducible
     from its Dockerfile and lock files."""
     if arch not in TOOL_IMAGE_ARCHITECTURES:
@@ -433,7 +470,7 @@ def main():
     mode.add_argument("--manifest-only", action="store_true")
     mode.add_argument("--sbom", metavar="PATH", type=Path)
     mode.add_argument("--tools-sbom", metavar="PATH", type=Path)
-    parser.add_argument("--arch", choices=list(TOOL_IMAGE_ARCHITECTURES), help="the architecture of --tools-sbom (amd64)")
+    parser.add_argument("--arch", choices=list(TOOL_IMAGE_ARCHITECTURES), help=f"the architecture of --tools-sbom ({TOOL_IMAGE_DEFAULT_ARCH})")
     args = parser.parse_args()
     if args.arch and not args.tools_sbom:
         parser.error("--arch is read only with --tools-sbom")
@@ -445,7 +482,7 @@ def main():
         print(MANIFEST+" matches "+str(len(deliverables()))+" files")
     elif args.sbom or args.tools_sbom:
         # One SBOM alone: the release's, or the tool image's on one architecture.
-        path, bill = (args.sbom, sbom()) if args.sbom else (args.tools_sbom, tools_sbom(arch=args.arch or "amd64"))
+        path, bill = (args.sbom, sbom()) if args.sbom else (args.tools_sbom, tools_sbom(arch=args.arch or TOOL_IMAGE_DEFAULT_ARCH))
         path.write_bytes(bill)
         print(json.dumps({"sbom": str(path), "components": len(json.loads(bill)["components"]), "sha256": hashlib.sha256(bill).hexdigest()}))
     elif args.manifest_only:
