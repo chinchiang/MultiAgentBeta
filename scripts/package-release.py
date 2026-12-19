@@ -134,10 +134,11 @@ _COPIED_FROM_STAGE = {"/usr/local/bin/node": _KnownCopy("node", "pkg:generic/nod
 
 
 class _Arg(NamedTuple):
-    """An ARG of the Dockerfile: the index of the stage it is in (-1 before the first FROM), its name and its value."""
+    """An ARG of the Dockerfile: the index of the stage it is in (-1 before the first FROM), its name and its value
+    (None when it is declared without one)."""
     stage_index: int
     name: str
-    value: str
+    value: str | None
 
 
 class _CopyFrom(NamedTuple):
@@ -167,15 +168,33 @@ def _unquoted(value):
     return value[1:-1] if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'" else value
 
 
-def _copied_components(copies, stages, pins):
+def _no_pin(copied, stage, args, final_index):
+    """Why the final stage gives no version for what it copies from stage, for the error that refuses it."""
+    if any(arg.stage_index == final_index and arg.name == copied.version_arg for arg in args):
+        return (f"Dockerfile.tools.locked: ARG {copied.version_arg} in its final stage has no value; write the version there "
+                f"(ARG {copied.version_arg}=<version>), which is where the tool image's SBOM reads the {copied.name} it copies from {stage}")
+    if any(arg.stage_index == -1 and arg.name == copied.version_arg and arg.value is not None for arg in args):
+        return (f"Dockerfile.tools.locked: ARG {copied.version_arg} is set only before the first FROM, which its final stage "
+                f"cannot see; set it in the final stage, which pins the {copied.name} it copies from {stage}")
+    return (f"Dockerfile.tools.locked has no ARG {copied.version_arg} in its final stage, which pins the "
+            f"{copied.name} it copies from {stage}")
+
+
+def _copied_components(copies, stages, args, final_index):
     """The components COPY --from brings into the image, from each _CopyFrom in copies; stages holds the image of each
-    named stage and pins the final stage's ARGs. A COPY this cannot read, or a path it cannot name, is refused."""
+    named stage, args every ARG and final_index the final stage. A COPY this cannot read, or a path it cannot name, is
+    refused."""
+    pins = {arg.name: arg.value for arg in args if arg.stage_index == final_index and arg.value is not None}
     components = []
     for copy_from in copies:
         stage = copy_from.stage
         if stage.isdigit():
             raise ValueError(f"Dockerfile.tools.locked: {copy_from.line!r} copies from stage {stage} by index; name the stage with FROM ... AS")
         if stage not in stages:
+            # A stage name has no registry, tag or digest in it; such a --from names an image to copy from.
+            if any(mark in stage for mark in ":/@"):
+                raise ValueError(f"Dockerfile.tools.locked: {copy_from.line!r} copies from the image {stage}, not a stage; "
+                                 "the tool image's SBOM reads only files copied from a FROM ... AS stage")
             raise ValueError(f"Dockerfile.tools.locked copies from {stage}, which no FROM ... AS names")
         if copy_from.json_form:
             raise ValueError(f"Dockerfile.tools.locked: {copy_from.line!r} uses the JSON form of COPY, which the tool image's SBOM cannot read")
@@ -184,8 +203,7 @@ def _copied_components(copies, stages, pins):
                 raise ValueError(f"Dockerfile.tools.locked copies {path} from {stage}; the tool image's SBOM does not know what it is")
             copied = _COPIED_FROM_STAGE[path]
             if copied.version_arg not in pins:
-                raise ValueError(f"Dockerfile.tools.locked has no ARG {copied.version_arg} in its final stage, which pins the "
-                                 f"{copied.name} it copies from {stage}")
+                raise ValueError(_no_pin(copied, stage, args, final_index))
             version = pins[copied.version_arg]
             # A version that is not one, an unexpanded ${V} or a value cut at a space, would go into the SBOM as it stands.
             if not re.fullmatch(r"\d+\.\d+\.\d+", version):
@@ -232,8 +250,9 @@ def _tool_image_components(root):
         elif instruction.upper() == "ARG":
             # Scoped to the stage it is in: an ARG before the first FROM is not visible to a RUN. Docker drops the quotes
             # around a value; so does the version the SBOM records.
-            for name, value in (word.split("=", 1) for word in words if "=" in word):
-                args.append(_Arg(len(images) - 1, name, _unquoted(value)))
+            for word in words:
+                name, has_value, value = word.partition("=")
+                args.append(_Arg(len(images) - 1, name, _unquoted(value) if has_value else None))
         elif instruction.upper() == "COPY":
             stage = next((word.split("=", 1)[1] for word in words if word.lower().startswith("--from=")), None)
             if stage is not None:
@@ -241,8 +260,7 @@ def _tool_image_components(root):
     if not images:
         raise ValueError("Dockerfile.tools.locked has no FROM")
     # The last FROM is the image itself, named or not; an earlier stage is in it only as far as files are copied from it.
-    pins = {arg.name: arg.value for arg in args if arg.stage_index == len(images) - 1}
-    components = [images[-1], *_copied_components(copies, stages, pins)]
+    components = [images[-1], *_copied_components(copies, stages, args, len(images) - 1)]
     for line in re.findall(r"apt-get install ([^&]+)", dockerfile):
         for item in line.split():
             if "=" in item and not item.startswith("-"):
