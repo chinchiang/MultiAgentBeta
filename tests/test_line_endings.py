@@ -89,3 +89,36 @@ def test_symlinks_and_submodules_are_not_read_as_files(tmp_path):
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, capture_output=True, check=True, text=True).stdout.strip()
     git("update-index", "--add", "--cacheinfo", "160000," + commit + ",sub")
     assert _script().staged_problems(tmp_path) == []
+
+
+def test_the_users_rename_setting_does_not_hide_a_copy_or_a_rename(tmp_path):
+    # git diff reads diff.renames from the user's configuration: copies would label a copy C, false a rename A.
+    lines = lambda end, count: b"".join(b"line %d" % n + end for n in range(count))
+    for setting in ("copies", "false"):
+        repo = tmp_path / setting
+        repo.mkdir()
+        git = _repo(repo, {"lf.txt": lines(b"\n", 9), "crlf.txt": lines(b"\r\n", 9)})
+        git("config", "diff.renames", setting)
+        git("commit", "-q", "-m", "start")
+        (repo / "lf.txt").write_bytes(lines(b"\n", 10))
+        (repo / "copy.txt").write_bytes(lines(b"\n", 10) + b"tail\r\n")
+        git("mv", "crlf.txt", "moved.txt")
+        (repo / "moved.txt").write_bytes(lines(b"\n", 10))
+        git("add", "-A")
+        assert sorted(_script().staged_problems(repo)) == [
+            ("copy.txt", "mixes CRLF and LF lines"),
+            ("moved.txt", "was CRLF at HEAD (as crlf.txt), staged as LF"),
+        ], setting
+
+
+def test_a_symlink_replaced_by_a_file_is_checked_like_a_new_file(tmp_path):
+    git = _repo(tmp_path, {"lf.txt": b"a\n"})
+    (tmp_path / "mixed").symlink_to("lf.txt")
+    (tmp_path / "crlf").symlink_to("lf.txt")
+    git("add", "-A")
+    git("commit", "-q", "-m", "start")
+    for name, data in (("mixed", b"a\r\nb\n"), ("crlf", b"a\r\n")):
+        (tmp_path / name).unlink()
+        (tmp_path / name).write_bytes(data)
+    git("add", "-A")
+    assert _script().staged_problems(tmp_path) == [("mixed", "mixes CRLF and LF lines")]

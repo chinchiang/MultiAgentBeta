@@ -43,9 +43,10 @@ def staged_problems(root=ROOT):
     """Staged files that mix line endings, or whose ending differs from HEAD's, each with the reason.
 
     git diff --cached --raw gives each change's modes and blobs: only regular files (100644, 100755) are read, so a
-    symlink or a submodule is not, and a rename is compared with the file under its old name. Before the first
-    commit every file is an addition."""
-    fields = _git(root, "diff", "--cached", "--raw", "-z", "--diff-filter=AMR").decode("utf-8").split("\0")
+    symlink or a submodule is not, and a rename is compared with the file under its old name. -M sets rename
+    detection whatever the user's diff.renames says: copies would label a copy C, false a rename A. A symlink
+    turned into a file (T) is checked like an addition, and before the first commit every file is one."""
+    fields = _git(root, "diff", "--cached", "--raw", "-z", "-M", "--diff-filter=AMRT").decode("utf-8").split("\0")
     problems = []
     while len(fields) > 1:
         _, mode, before_blob, now_blob, status = fields.pop(0).lstrip(":").split(" ")
@@ -57,7 +58,7 @@ def staged_problems(root=ROOT):
         if now == "mixed":
             problems.append((name, "mixes CRLF and LF lines"))
             continue
-        if status == "A":
+        if status in ("A", "T"):
             continue
         before = ending(_git(root, "cat-file", "blob", before_blob))
         if before in ("crlf", "lf") and now in ("crlf", "lf") and now != before:
