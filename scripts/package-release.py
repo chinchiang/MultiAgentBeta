@@ -4,7 +4,8 @@
   python scripts/package-release.py --manifest-only  regenerate source-manifest.sha256 only
   python scripts/package-release.py --check          fail if source-manifest.sha256 does not match the tree
   python scripts/package-release.py --sbom PATH      write the release's SBOM only
-  python scripts/package-release.py --tools-sbom PATH  write the tool image's SBOM only
+  python scripts/package-release.py --tools-sbom PATH [--arch amd64|arm64]  write the tool image's SBOM for one
+                                                      architecture only (amd64 unless --arch names another)
 
 The SBOM (CycloneDX 1.6 JSON) lists what the release runs: every pin of requirements.lock.txt, with the sha256 of each
 file PyPI publishes for it, and every npm package frontend/dist is built from (frontend/package-lock.json without its
@@ -12,15 +13,16 @@ dev dependencies), with its sha512 and license. It is read from the lock files a
 bytes anywhere; SOURCE_DATE_EPOCH, when set, becomes its timestamp. The test and lint tools, the images and the
 operator's models are not in it: the images are built from deploy/ by the operator.
 
-The tool image (deploy/worker/Dockerfile.tools.locked) has an SBOM of its own, read the same way from what its Dockerfile
-installs: both Python locks of deploy/worker/locks with their hashes, every package of its npm lock that npm ci installs
-on Linux (one limited to another operating system is left out; the CPU and libc variants all stay, as the building
-machine's architecture is not known here), the Debian packages at the versions apt-get names, the base image by digest, and the node and npm copied from the
+The tool image (deploy/worker/Dockerfile.tools.locked) has an SBOM of its own for each architecture it is built on,
+amd64 and arm64, as its base image is a multi-platform index: read the same way from what its Dockerfile installs, both
+Python locks of deploy/worker/locks with their hashes, every package of its npm lock that npm ci installs on Linux on
+that architecture (one limited to another operating system, another CPU, or musl rather than the base image's glibc is
+left out), the Debian packages at the versions apt-get names, the base image by digest, and the node and npm copied from the
 node build stage at the versions its ARGs pin (the build checks them; npm's bundled dependencies are not listed). The
 base image's own operating system packages are not in it, and the image the operator builds is not scanned: this is what the locks say it holds.
 No purl type names node, so its entry also carries the NVD CPE Syft gives a node binary: a scanner that matches by CPE,
 such as Grype or Dependency-Track, can look up node's CVEs with it, while Trivy, which does not match against NVD, cannot.
-The worker and scanner images have no SBOM. SHA256SUMS names the archive and both SBOMs; .github/workflows/release.yml
+The worker and scanner images have no SBOM. SHA256SUMS names the archive and every SBOM; .github/workflows/release.yml
 builds them from a version tag and attests their provenance.
 """
 from pathlib import Path, PureWindowsPath
@@ -84,15 +86,28 @@ def _python_components(lock):
     return components
 
 
-def _npm_components(lock, shipped_only=True, os_name=None):
-    """The packages of an npm lock; with shipped_only, only those that are not development dependencies. Given os_name, a
-    package the lock limits to other operating systems is left out, as npm skips it there."""
+def _npm_installs(allowed, value):
+    """Whether npm installs a package whose lock entry limits a platform field (os, cpu or libc) to allowed on a machine
+    where that field is value: as npm reads it, a "!value" entry excludes value, and any other entry admits only the
+    values it names."""
+    if allowed is None or value is None:
+        return True
+    if "!" + value in allowed:
+        return False
+    admitted = [entry for entry in allowed if not entry.startswith("!")]
+    return not admitted or value in admitted
+
+
+def _npm_components(lock, shipped_only=True, platform=None):
+    """The packages of an npm lock; with shipped_only, only those that are not development dependencies. Given platform,
+    a mapping of os, cpu and libc to the values of the machine npm runs on, a package the lock limits to another one is
+    left out, as npm skips it there."""
     packages = json.loads(lock.read_text(encoding="utf-8"))["packages"]
     components = []
     for path, info in sorted(packages.items()):
         if not path or (shipped_only and (info.get("dev") or info.get("devOptional"))):
             continue
-        if os_name and os_name not in info.get("os", [os_name]):
+        if platform and not all(_npm_installs(info.get(field), value) for field, value in platform.items()):
             continue
         name = path.rsplit("node_modules/", 1)[-1]
         purl = "pkg:npm/" + name.replace("@", "%40", 1) + "@" + info["version"]
@@ -115,11 +130,17 @@ def _tool_python_components(root):
     return _python_components(locks/"python-build-requirements.txt") + _python_components(locks/"python-requirements.txt")
 
 
-def _tool_npm_components(root):
-    """The tool image's npm packages: npm ci installs every package of its lock, development ones included, except one
-    the lock limits to an operating system other than Linux. A package limited to a CPU or libc stays listed, though npm
-    installs only the variant that matches the machine building the image."""
-    return _npm_components(root/"deploy"/"worker"/"locks"/"package-lock.json", shipped_only=False, os_name="linux")
+# The architectures a tool image SBOM is written for, each with the CPU npm reads on it as process.arch. The base image
+# is a multi-platform index, so the image is of whichever one builds it.
+TOOL_IMAGE_ARCHITECTURES = {"amd64": "x64", "arm64": "arm64"}
+
+
+def _tool_npm_components(root, arch):
+    """The tool image's npm packages on arch: npm ci installs every package of its lock, development ones included, except
+    one the lock limits to an operating system other than Linux, a CPU other than arch's, or a libc other than the glibc
+    of the Debian base image."""
+    platform = {"os": "linux", "cpu": TOOL_IMAGE_ARCHITECTURES[arch], "libc": "glibc"}
+    return _npm_components(root/"deploy"/"worker"/"locks"/"package-lock.json", shipped_only=False, platform=platform)
 
 
 class _KnownCopy(NamedTuple):
@@ -334,10 +355,13 @@ def _cyclonedx_document(component, components, depends):
     return (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 
-def tools_sbom(root=ROOT):
-    """The tool image's CycloneDX 1.6 SBOM as bytes, reproducible from its Dockerfile and lock files."""
-    image = "pkg:generic/vibeaudit-tools@" + VERSION
-    components = _tool_image_components(root) + _tool_python_components(root) + _tool_npm_components(root)
+def tools_sbom(root=ROOT, arch="amd64"):
+    """The CycloneDX 1.6 SBOM, as bytes, of the tool image built on arch, one of TOOL_IMAGE_ARCHITECTURES: reproducible
+    from its Dockerfile and lock files."""
+    if arch not in TOOL_IMAGE_ARCHITECTURES:
+        raise ValueError(f"the tool image's SBOM is written for {', '.join(TOOL_IMAGE_ARCHITECTURES)}, not {arch}")
+    image = f"pkg:generic/vibeaudit-tools@{VERSION}?arch={arch}"
+    components = _tool_image_components(root) + _tool_python_components(root) + _tool_npm_components(root, arch)
     component = {"type": "container", "bom-ref": image, "name": "vibeaudit-tools", "version": VERSION, "purl": image,
                  "description": "Built by the operator from deploy/worker/Dockerfile.tools.locked"}
     # The image holds every component; the locks do not say which of them the tools import directly.
@@ -368,34 +392,38 @@ def package(root=ROOT):
     (root/MANIFEST).write_bytes(render(names, root))
     names.append(MANIFEST)
     archive = root.parent/("vibe-audit-"+VERSION+".zip")
-    bill, tools = sbom(root), tools_sbom(root)
-    # The SBOMs go into the archive and next to it, where a scanner can read them without unpacking anything.
+    bill = sbom(root)
+    tools = {arch: tools_sbom(root, arch) for arch in TOOL_IMAGE_ARCHITECTURES}
+    # The SBOMs go into the archive and next to it, where a scanner can read them without unpacking anything; the tool
+    # image has one per architecture it is built on.
     sbom_file = root.parent/("vibe-audit-"+VERSION+".cdx.json")
     sbom_file.write_bytes(bill)
-    tools_file = root.parent/("vibe-audit-"+VERSION+"-tools.cdx.json")
-    tools_file.write_bytes(tools)
+    tools_files = {arch: root.parent/f"vibe-audit-{VERSION}-tools-{arch}.cdx.json" for arch in tools}
+    for arch, path in tools_files.items():
+        path.write_bytes(tools[arch])
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as output:
         for name in names:
             output.write(root/name, "vibe-audit/"+name)
         output.writestr("vibe-audit/sbom.cdx.json", bill)
-        output.writestr("vibe-audit/tools-sbom.cdx.json", tools)
+        for arch, tool_bill in tools.items():
+            output.writestr(f"vibe-audit/tools-sbom-{arch}.cdx.json", tool_bill)
     with zipfile.ZipFile(archive) as output:
         assert output.testzip() is None
         packed = output.namelist()
         assert "vibe-audit/frontend/dist/index.html" in packed
         assert "vibe-audit/docs/VALIDATION.md" in packed
         assert output.read("vibe-audit/sbom.cdx.json") == bill
-        assert output.read("vibe-audit/tools-sbom.cdx.json") == tools
+        assert all(output.read(f"vibe-audit/tools-sbom-{arch}.cdx.json") == tool_bill for arch, tool_bill in tools.items())
         assert not any(part.startswith(PRIVATE) or part in {".claude", ".git", "node_modules", "__pycache__"} for name in packed for part in Path(name).parts[1:])
     checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
     archive.with_suffix(".zip.sha256").write_text(checksum+"  "+archive.name+"\n", encoding="ascii")
     # One list of every published file, in the format sha256sum -c reads.
     checksums = root.parent/("vibe-audit-"+VERSION+".SHA256SUMS")
-    checksums.write_text("".join(hashlib.sha256(path.read_bytes()).hexdigest()+"  "+path.name+"\n" for path in (archive, sbom_file, tools_file)),
+    checksums.write_text("".join(hashlib.sha256(path.read_bytes()).hexdigest()+"  "+path.name+"\n" for path in (archive, sbom_file, *tools_files.values())),
                          encoding="ascii")
     return {"archive": str(archive), "files": len(names), "bytes": archive.stat().st_size, "sha256": checksum,
             "sbom": str(sbom_file), "sbom_sha256": hashlib.sha256(bill).hexdigest(),
-            "tools_sbom": str(tools_file), "checksums": str(checksums)}
+            "tools_sboms": {arch: str(path) for arch, path in tools_files.items()}, "checksums": str(checksums)}
 
 
 def main():
@@ -405,7 +433,10 @@ def main():
     mode.add_argument("--manifest-only", action="store_true")
     mode.add_argument("--sbom", metavar="PATH", type=Path)
     mode.add_argument("--tools-sbom", metavar="PATH", type=Path)
+    parser.add_argument("--arch", choices=list(TOOL_IMAGE_ARCHITECTURES), help="the architecture of --tools-sbom (amd64)")
     args = parser.parse_args()
+    if args.arch and not args.tools_sbom:
+        parser.error("--arch is read only with --tools-sbom")
     if args.check:
         stale = check()
         if stale:
@@ -413,9 +444,8 @@ def main():
             return 1
         print(MANIFEST+" matches "+str(len(deliverables()))+" files")
     elif args.sbom or args.tools_sbom:
-        # One SBOM alone: the release's, or the tool image's.
-        path, build = (args.sbom, sbom) if args.sbom else (args.tools_sbom, tools_sbom)
-        bill = build()
+        # One SBOM alone: the release's, or the tool image's on one architecture.
+        path, bill = (args.sbom, sbom()) if args.sbom else (args.tools_sbom, tools_sbom(arch=args.arch or "amd64"))
         path.write_bytes(bill)
         print(json.dumps({"sbom": str(path), "components": len(json.loads(bill)["components"]), "sha256": hashlib.sha256(bill).hexdigest()}))
     elif args.manifest_only:

@@ -273,13 +273,20 @@ def test_the_release_archive_carries_its_sbom_and_one_beside_it(tmp_path, packag
     assert result["sbom_sha256"] == hashlib.sha256(beside).hexdigest()
 
 
-def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(monkeypatch):
+# The architectures the tool image's SBOM is written for, with the CPU npm reads for each as process.arch.
+TOOL_IMAGE_ARCHITECTURES = {"amd64": "x64", "arm64": "arm64"}
+
+
+@pytest.mark.parametrize("arch,cpu", TOOL_IMAGE_ARCHITECTURES.items())
+def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(monkeypatch, arch, cpu):
     monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
     module = release()
-    bill = json.loads(module.tools_sbom())
+    bill = json.loads(module.tools_sbom(arch=arch))
     assert (bill["bomFormat"], bill["specVersion"], bill["version"]) == ("CycloneDX", "1.6", 1)
     image = bill["metadata"]["component"]
     assert (image["type"], image["name"], image["version"]) == ("container", "vibeaudit-tools", module.VERSION)
+    # Each SBOM is of the image built on one architecture, and says which.
+    assert image["purl"] == image["bom-ref"] == f"pkg:generic/vibeaudit-tools@{module.VERSION}?arch={arch}"
     kinds = {}
     for component in bill["components"]:
         kinds.setdefault(component["purl"].split("/", 1)[0], []).append(component)
@@ -288,18 +295,25 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     locks = "deploy/worker/locks/"
     pins = {**python_pins(locks + "python-build-requirements.txt"), **python_pins(locks + "python-requirements.txt")}
     assert {canonicalize_name(c["name"]): (c["version"], sorted(h["content"] for h in c["hashes"])) for c in kinds["pkg:pypi"]} == pins
-    # npm ci installs every package of the tool lock that a Linux image can hold, each with its sha512: one built for
-    # another operating system is skipped by npm and left out.
+    # npm ci installs every package of the tool lock that this image can hold, each with its sha512: one built for
+    # another operating system, another CPU, or musl rather than the glibc of the Debian base image is skipped by npm
+    # and left out.
     packages = json.loads((ROOT / "deploy" / "worker" / "locks" / "package-lock.json").read_text(encoding="utf-8"))["packages"]
     installed = {(path.rsplit("node_modules/", 1)[-1], info["version"]): info for path, info in packages.items()
-                 if path and "linux" in info.get("os", ["linux"])}
+                 if path and "linux" in info.get("os", ["linux"]) and cpu in info.get("cpu", [cpu])
+                 and "glibc" in info.get("libc", ["glibc"])}
     # A version nested under several packages is one package, listed once. The npm CLI copied from the node stage is
     # not one of the lock's packages.
     from_lock = [c for c in kinds["pkg:npm"] if c["purl"] != f"pkg:npm/npm@{NPM_VERSION}"]
     assert sorted((c["name"], c["version"]) for c in from_lock) == sorted(installed)
     npm = {c["purl"] for c in from_lock}
-    assert "pkg:npm/%40esbuild/linux-x64@0.28.2" in npm
-    assert not {"pkg:npm/%40esbuild/darwin-arm64@0.28.2", "pkg:npm/%40esbuild/win32-x64@0.28.2", "pkg:npm/%40esbuild/android-arm@0.28.2"} & npm
+    # Written out here, so a change in how the variants are chosen shows: the one esbuild and sharp binary for this
+    # CPU on glibc, and none for another CPU, for musl, or limited to wasm32, which is no CPU an image runs on.
+    other = {"x64": "arm64", "arm64": "x64"}[cpu]
+    assert {f"pkg:npm/%40esbuild/linux-{cpu}@0.28.2", f"pkg:npm/%40img/sharp-linux-{cpu}@0.35.5"} <= npm
+    assert not {"pkg:npm/%40esbuild/darwin-arm64@0.28.2", "pkg:npm/%40esbuild/win32-x64@0.28.2", "pkg:npm/%40esbuild/android-arm@0.28.2",
+                f"pkg:npm/%40esbuild/linux-{other}@0.28.2", f"pkg:npm/%40img/sharp-linux-{other}@0.35.5",
+                f"pkg:npm/%40img/sharp-linuxmusl-{cpu}@0.35.5", "pkg:npm/%40img/sharp-webcontainers-wasm32@0.35.5"} & npm
     assert all(c["hashes"] == [{"alg": "SHA-512", "content": base64.b64decode(installed[c["name"], c["version"]]["integrity"][7:]).hex()}]
                for c in from_lock if installed[c["name"], c["version"]].get("integrity", "").startswith("sha512-"))
     # The Debian packages at the versions apt-get installs, and the image the Dockerfile builds FROM, by digest: written
@@ -325,20 +339,27 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     assert graph["ref"] == image["bom-ref"] and sorted(graph["dependsOn"]) == sorted(c["bom-ref"] for c in bill["components"])
     assert len({c["bom-ref"] for c in bill["components"]}) == len(bill["components"])
     # One commit gives the same bytes, and the serial number differs from the release SBOM's.
-    assert module.tools_sbom() == module.tools_sbom() and bill["serialNumber"] != json.loads(module.sbom())["serialNumber"]
+    assert module.tools_sbom(arch=arch) == module.tools_sbom(arch=arch)
+    assert len({bill["serialNumber"], json.loads(module.sbom())["serialNumber"],
+                *(json.loads(module.tools_sbom(arch=a))["serialNumber"] for a in TOOL_IMAGE_ARCHITECTURES)}) == 3
 
 
-def test_the_release_archive_carries_the_tool_image_sbom_and_one_checksum_list(tmp_path, packaged):
+def test_the_release_archive_carries_a_tool_image_sbom_per_architecture_and_one_checksum_list(tmp_path, packaged):
     import zipfile
     module, repo, result = packaged
-    tools = (tmp_path / f"vibe-audit-{module.VERSION}-tools.cdx.json").read_bytes()
+    # One tool image SBOM per architecture, in the archive and beside it.
+    tools = {arch: tmp_path / f"vibe-audit-{module.VERSION}-tools-{arch}.cdx.json" for arch in TOOL_IMAGE_ARCHITECTURES}
     with zipfile.ZipFile(result["archive"]) as archive:
-        assert archive.read("vibe-audit/tools-sbom.cdx.json") == tools == module.tools_sbom(repo)
+        assert not {"vibe-audit/tools-sbom.cdx.json"} & set(archive.namelist())
+        for arch, path in tools.items():
+            assert archive.read(f"vibe-audit/tools-sbom-{arch}.cdx.json") == path.read_bytes() == module.tools_sbom(repo, arch)
+    assert not (tmp_path / f"vibe-audit-{module.VERSION}-tools.cdx.json").exists()
     # One list names every file the release publishes with its sha256, in the format sha256sum -c reads.
     sums = (tmp_path / f"vibe-audit-{module.VERSION}.SHA256SUMS").read_text(encoding="ascii")
-    published = [f"vibe-audit-{module.VERSION}.zip", f"vibe-audit-{module.VERSION}.cdx.json", f"vibe-audit-{module.VERSION}-tools.cdx.json"]
+    published = [f"vibe-audit-{module.VERSION}.zip", f"vibe-audit-{module.VERSION}.cdx.json", *(path.name for path in tools.values())]
     assert sums == "".join(hashlib.sha256((tmp_path / name).read_bytes()).hexdigest() + "  " + name + "\n" for name in published)
-    assert result["tools_sbom"] == str(tmp_path / published[2]) and result["checksums"] == str(tmp_path / f"vibe-audit-{module.VERSION}.SHA256SUMS")
+    assert result["tools_sboms"] == {arch: str(path) for arch, path in tools.items()}
+    assert result["checksums"] == str(tmp_path / f"vibe-audit-{module.VERSION}.SHA256SUMS")
 
 
 def test_every_workflow_pins_each_action_to_a_commit():
@@ -370,7 +391,7 @@ def test_a_release_is_built_packaged_and_attested_in_ci_from_its_tag():
     published = first(r"gh release create", runs)
     assert max(checks) < packaged < attested < published
     assert job["steps"][attested]["with"] == {"subject-path": "release/*"}
-    # What is attested and published: the archive, both SBOMs and the one checksum list that covers them.
+    # What is attested and published: the archive, every SBOM and the one checksum list that covers them.
     collected = next(run for run in runs if "mkdir release" in run)
     assert re.findall(r"\.\./(\S+)", collected) == ["vibe-audit-*.zip", "vibe-audit-*.cdx.json", "vibe-audit-*.SHA256SUMS"]
     assert "--draft" in runs[published] and "--verify-tag" in runs[published] and "release/*" in runs[published]
@@ -380,15 +401,18 @@ def test_a_release_is_built_packaged_and_attested_in_ci_from_its_tag():
     assert checkout["with"]["persist-credentials"] is False
 
 
-@pytest.mark.parametrize("option,build", [("--sbom", "sbom"), ("--tools-sbom", "tools_sbom")])
-def test_each_sbom_option_writes_that_sbom_alone_and_says_what_it_wrote(tmp_path, monkeypatch, option, build):
+# The tool image's SBOM is of amd64 unless --arch names another architecture.
+@pytest.mark.parametrize("options,build", [(["--sbom"], lambda module: module.sbom()),
+                                           (["--tools-sbom"], lambda module: module.tools_sbom(arch="amd64")),
+                                           (["--arch", "arm64", "--tools-sbom"], lambda module: module.tools_sbom(arch="arm64"))])
+def test_each_sbom_option_writes_that_sbom_alone_and_says_what_it_wrote(tmp_path, monkeypatch, options, build):
     import subprocess
     import sys
     monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
     target = tmp_path / "out.cdx.json"
-    done = subprocess.run([sys.executable, str(ROOT / "scripts" / "package-release.py"), option, str(target)],
+    done = subprocess.run([sys.executable, str(ROOT / "scripts" / "package-release.py"), *options, str(target)],
                           capture_output=True, text=True, check=True, cwd=ROOT)
-    bill = getattr(release(), build)()
+    bill = build(release())
     assert target.read_bytes() == bill and sorted(path.name for path in tmp_path.iterdir()) == ["out.cdx.json"]
     assert json.loads(done.stdout) == {"sbom": str(target), "components": len(json.loads(bill)["components"]),
                                        "sha256": hashlib.sha256(bill).hexdigest()}

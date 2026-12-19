@@ -42,7 +42,7 @@ jobs:
       # The archive ships the committed bundle, so it must be exactly what the committed sources build.
       - run: git add -N frontend/dist && git diff --exit-code -- frontend/dist
       - run: python scripts/package-release.py --check
-      # The commit time stamps both SBOMs, so the same tag gives the same SBOM bytes.
+      # The commit time stamps every SBOM, so the same tag gives the same SBOM bytes.
       - name: Package the release
         run: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python scripts/package-release.py
       # SHA256SUMS covers the archive, so the archive's own .zip.sha256 stays behind.
