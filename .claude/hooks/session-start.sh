@@ -17,8 +17,9 @@ fi
 if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
   # A Windows Python puts the venv's executables in Scripts/, not bin/; the test is the one scripts/dev-env.sh makes,
   # so PATH leads to the interpreter it installed into. PATH takes pwd, a POSIX path even in Git Bash, because a
-  # Windows CLAUDE_PROJECT_DIR (D:\...) carries a colon that would split the entry. PYTHONPATH keeps $root: the
-  # interpreter that reads it is the venv's Python, which on Windows takes D:\... paths and splits entries on ;.
+  # Windows CLAUDE_PROJECT_DIR (D:\...) carries a colon that would split the entry. PYTHONPATH keeps $root: a native
+  # Windows Python, the venv's or the system one PATH finds after it, takes D:\... paths and splits entries on ;. An
+  # MSYS2 python3 splits on : instead and would cut the path at the drive letter.
   venv_bin=.venv/bin
   [ -x .venv/Scripts/python.exe ] && venv_bin=.venv/Scripts
   {
