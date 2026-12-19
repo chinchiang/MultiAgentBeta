@@ -179,6 +179,9 @@ def _copied_components(copies, stages, pins):
                 raise ValueError(f"Dockerfile.tools.locked has no ARG {copied.version_arg} in its final stage, which pins the "
                                  f"{copied.name} it copies from {stage}")
             version = pins[copied.version_arg]
+            # A version that is not one, an unexpanded ${V} or a value cut at a space, would go into the SBOM as it stands.
+            if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+                raise ValueError(f"Dockerfile.tools.locked: ARG {copied.version_arg} is {version!r}, not a version such as 24.19.0")
             purl = copied.purl_prefix + version
             ancestor = {key: stages[stage.lower()][key] for key in ("type", "name", "version", "purl")}
             components.append({"type": "application", "bom-ref": purl, "name": copied.name, "version": version, "purl": purl,
@@ -197,6 +200,10 @@ def _tool_image_components(root):
         # Any whitespace, a tab as well as a space, separates an instruction from its arguments.
         instruction, *rest = line.split(None, 1) or [""]
         words = rest[0].split() if rest else []
+        # Files come from another stage only through COPY --from, which is read below; a RUN --mount=...,from= or an
+        # ONBUILD COPY --from would bring them in unlisted.
+        if instruction and not instruction.startswith("#") and instruction.upper() != "COPY" and "from=" in line.lower():
+            raise ValueError(f"Dockerfile.tools.locked: {line!r} takes files from another stage; only COPY --from is read")
         if instruction.upper() == "FROM":
             # FROM [--platform=...] <image> [AS <stage>]
             operands = _operands(words)
