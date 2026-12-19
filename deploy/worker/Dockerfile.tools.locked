@@ -1,12 +1,12 @@
 # Rebuild from the captured tested dependency closure. Validate the new image ID.
-FROM public.ecr.aws/docker/library/node@sha256:a9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df AS node
+FROM public.ecr.aws/docker/library/node@sha256:b8ef318092bacd1c39b6c63bd42e4b517f26858d5103f88c9f91bd05a5c7745a AS node
 FROM public.ecr.aws/docker/library/python@sha256:392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 # The node and npm copied from the node stage: the build fails unless they are these versions, which the tool image's
 # SBOM lists (scripts/package-release.py). Moving the node digest means moving these with it.
-ARG NODE_VERSION=24.19.0
-ARG NPM_VERSION=11.17.0
+ARG NODE_VERSION=24.24.0
+ARG NPM_VERSION=11.21.3
 # apt reads the Debian archive as it stood on the base image's build day, so a rebuild installs the same packages, each
 # also named at its exact version. The archive keyring still verifies every Release file; Check-Valid-Until is off only
 # because a snapshot's Release files are past their Valid-Until date by design. To move the snapshot, change the
