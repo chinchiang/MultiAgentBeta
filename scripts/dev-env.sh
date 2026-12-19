@@ -29,8 +29,9 @@ if [ "$(cat "$lock_stamp" 2>/dev/null || true)" != "$lock_hash" ]; then
   printf '%s' "$lock_hash" > "$lock_stamp"
 fi
 # Git hooks: the pre-commit hook in scripts/git-hooks runs the manifest check. Only this repository's own setting is
-# read or written: a hooksPath already set here stays, and so does the hook that does not run then, which is said;
-# a global one is overridden, which is said too. Outside a Git checkout (an unpacked release) there is nothing to set.
+# written, and only when unset. A different value already set here is kept, with a notice that the manifest check is
+# off; a value set outside this repository (global or system) is overridden, with a notice that its hooks stop running
+# here. Outside a Git checkout (an unpacked release) there is nothing to set.
 if git rev-parse --git-dir >/dev/null 2>&1; then
   local_hooks=$(git config --local --get core.hooksPath || true)
   if [ -z "$local_hooks" ]; then

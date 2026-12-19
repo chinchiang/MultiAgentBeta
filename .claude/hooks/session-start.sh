@@ -7,7 +7,7 @@ cd "$root"
 
 # Python: the hash-checked .venv, reinstalled only when requirements.lock.txt or requirements.dev.lock.txt changes (the rest of the machine's
 # environment, PostgreSQL and the scanner runtime, is scripts/dev-env.sh run in full).
-# It also points this repository's core.hooksPath at scripts/git-hooks, whose pre-commit hook runs the manifest check.
+# It also points this repository's core.hooksPath, when unset, at scripts/git-hooks, whose pre-commit hook runs the manifest check.
 sh scripts/dev-env.sh venv
 
 # Frontend: install exactly the lockfile once; later sessions reuse the cached node_modules.
