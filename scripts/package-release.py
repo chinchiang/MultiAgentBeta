@@ -168,23 +168,23 @@ def _unquoted(value):
     return value[1:-1] if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'" else value
 
 
-def _no_pin(copied, stage, args, final_index):
+def _missing_pin_reason(copied, stage, final_args, global_args):
     """Why the final stage gives no version for what it copies from stage, for the error that refuses it."""
-    if any(arg.stage_index == final_index and arg.name == copied.version_arg for arg in args):
+    if copied.version_arg in final_args:
         return (f"Dockerfile.tools.locked: ARG {copied.version_arg} in its final stage has no value; write the version there "
                 f"(ARG {copied.version_arg}=<version>), which is where the tool image's SBOM reads the {copied.name} it copies from {stage}")
-    if any(arg.stage_index == -1 and arg.name == copied.version_arg and arg.value is not None for arg in args):
+    if copied.version_arg in global_args:
         return (f"Dockerfile.tools.locked: ARG {copied.version_arg} is set only before the first FROM, which its final stage "
                 f"cannot see; set it in the final stage, which pins the {copied.name} it copies from {stage}")
     return (f"Dockerfile.tools.locked has no ARG {copied.version_arg} in its final stage, which pins the "
             f"{copied.name} it copies from {stage}")
 
 
-def _copied_components(copies, stages, args, final_index):
+def _copied_components(copies, stages, final_args, global_args):
     """The components COPY --from brings into the image, from each _CopyFrom in copies; stages holds the image of each
-    named stage, args every ARG and final_index the final stage. A COPY this cannot read, or a path it cannot name, is
-    refused."""
-    pins = {arg.name: arg.value for arg in args if arg.stage_index == final_index and arg.value is not None}
+    named stage, final_args the final stage's ARGs (a value of None when declared without one) and global_args those set
+    before the first FROM. A COPY this cannot read, or a path it cannot name, is refused."""
+    pins = {name: value for name, value in final_args.items() if value is not None}
     components = []
     for copy_from in copies:
         stage = copy_from.stage
@@ -203,7 +203,7 @@ def _copied_components(copies, stages, args, final_index):
                 raise ValueError(f"Dockerfile.tools.locked copies {path} from {stage}; the tool image's SBOM does not know what it is")
             copied = _COPIED_FROM_STAGE[path]
             if copied.version_arg not in pins:
-                raise ValueError(_no_pin(copied, stage, args, final_index))
+                raise ValueError(_missing_pin_reason(copied, stage, final_args, global_args))
             version = pins[copied.version_arg]
             # A version that is not one, an unexpanded ${V} or a value cut at a space, would go into the SBOM as it stands.
             if not re.fullmatch(r"\d+\.\d+\.\d+", version):
@@ -260,7 +260,14 @@ def _tool_image_components(root):
     if not images:
         raise ValueError("Dockerfile.tools.locked has no FROM")
     # The last FROM is the image itself, named or not; an earlier stage is in it only as far as files are copied from it.
-    components = [images[-1], *_copied_components(copies, stages, args, len(images) - 1)]
+    # An ARG declared again without a value keeps the one it was set to, as in Docker.
+    final_args, global_args = {}, {}
+    for arg in args:
+        if arg.stage_index == len(images) - 1 and (arg.value is not None or arg.name not in final_args):
+            final_args[arg.name] = arg.value
+        elif arg.stage_index == -1 and arg.value is not None:
+            global_args[arg.name] = arg.value
+    components = [images[-1], *_copied_components(copies, stages, final_args, global_args)]
     for line in re.findall(r"apt-get install ([^&]+)", dockerfile):
         for item in line.split():
             if "=" in item and not item.startswith("-"):
