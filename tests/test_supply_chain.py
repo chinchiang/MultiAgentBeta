@@ -636,16 +636,51 @@ def test_the_tool_image_sbom_names_the_debian_release_its_apt_sources_read(tmp_p
     assert tool_sbom_with(tmp_path, lambda text: text.replace("# apt reads", "# Suites: trixie\n# apt reads")) == release().tools_sbom()
 
 
+def dockerfile_froms(text):
+    """Every FROM of a Dockerfile, in order, as (image, stage), the stage "" when the FROM names none: read as Docker
+    reads an instruction, its lines joined where they end in a backslash, in any case and indentation, its flags such as
+    --platform set aside. Every FROM is read, pinned or not; one that is not FROM <image> [AS <stage>] fails the test."""
+    froms = []
+    for line in re.sub(r"\\\r?\n\s*", " ", text).splitlines():
+        words = line.split()
+        if not words or words[0].upper() != "FROM":
+            continue
+        operands = [word for word in words[1:] if not word.startswith("--")]
+        assert len(operands) == 1 or (len(operands) == 3 and operands[1].upper() == "AS"), f"cannot read {line!r}"
+        froms.append((operands[0], operands[2] if len(operands) == 3 else ""))
+    return froms
+
+
+_D = "sha256:" + "0" * 64
+
+
+@pytest.mark.parametrize("text,froms", [
+    # Docker reads an instruction in any case and indentation, a tab as a space, and a FROM with flags before its image.
+    (f"  from\tnode@{_D} as node\nFROM python@{_D}\n", [(f"node@{_D}", "node"), (f"python@{_D}", "")]),
+    (f"FROM --platform=linux/amd64 node@{_D} AS node\n", [(f"node@{_D}", "node")]),
+    # A FROM split over lines is one instruction.
+    (f"FROM \\\n    node@{_D} \\\n    AS node\n", [(f"node@{_D}", "node")]),
+    # One that is not pinned is read all the same, so the caller can refuse it rather than miss it.
+    (f"FROM python@{_D}\nFROM busybox:latest\n", [(f"python@{_D}", ""), ("busybox:latest", "")]),
+    # A comment is no instruction.
+    (f"# FROM busybox:latest\nFROM python@{_D}\n", [(f"python@{_D}", "")]),
+])
+def test_dockerfile_froms_reads_every_from_as_docker_does(text, froms):
+    assert dockerfile_froms(text) == froms
+
+
 def test_the_tool_image_recipe_builds_from_the_images_its_locked_build_does():
     # Dockerfile.tools refreshes deploy/worker/locks and Dockerfile.tools.locked builds the image from them: from another
     # node or python image, the locks would be read on one image and installed on another. Nothing else reads
-    # Dockerfile.tools, so moving a digest in only one of the two would otherwise go unseen.
-    def images(name):
-        text = (ROOT / "deploy" / "worker" / name).read_text(encoding="utf-8")
-        return re.findall(r"^FROM\s+(\S+@sha256:[0-9a-f]{64})(?:\s+AS\s+(\S+))?\s*$", text, re.M | re.I)
-    locked = images("Dockerfile.tools.locked")
+    # Dockerfile.tools, so moving a digest in only one of the two would otherwise go unseen. Every FROM of each is read,
+    # and each must be pinned by digest, so a FROM by tag added to either cannot pass unnoticed.
+    def pinned_froms(name):
+        froms = dockerfile_froms((ROOT / "deploy" / "worker" / name).read_text(encoding="utf-8"))
+        assert all(re.fullmatch(r"\S+@sha256:[0-9a-f]{64}", image) for image, _ in froms), froms
+        return froms
+    locked = pinned_froms("Dockerfile.tools.locked")
     assert [stage for _, stage in locked] == ["node", ""]
-    assert images("Dockerfile.tools") == locked
+    assert pinned_froms("Dockerfile.tools") == locked
 
 
 def test_the_tool_image_build_fails_unless_node_and_npm_are_the_versions_its_sbom_lists():
