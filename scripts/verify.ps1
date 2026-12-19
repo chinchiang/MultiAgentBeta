@@ -6,7 +6,7 @@ if (-not $PythonExecutable) { $PythonExecutable = Join-Path $projectRoot '.venv\
 $env:PYTHONPATH = Join-Path $projectRoot 'backend'
 & $PythonExecutable -m pip check
 if ($LASTEXITCODE -ne 0) { throw 'Dependency consistency failed.' }
-& $PythonExecutable -m pytest tests -q -rs
+& $PythonExecutable -m pytest tests -q -rfEs
 if ($LASTEXITCODE -ne 0) { throw 'Security regression suite failed.' }
 # Lint: unused names and imports, syntax errors and the bugbear mistakes (rules in pyproject.toml).
 & $PythonExecutable -m ruff check backend tests scripts

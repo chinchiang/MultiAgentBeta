@@ -90,4 +90,4 @@ jobs:
           export VIBEAUDIT_INTEGRATION_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools:integration)"
           export VIBEAUDIT_ZAP_IMAGE="$(docker image inspect --format '{{.Id}}' ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef)"
           export VIBEAUDIT_TEST_NODE="$(command -v node)"
-          python -m pytest tests -q -rs
+          python -m pytest tests -q -rfEs

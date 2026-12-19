@@ -10,9 +10,9 @@ export PYTHONPATH="$project_root/backend"
 "$python_executable" -m pip check
 # A JUnit receipt is written only where VIBEAUDIT_JUNIT_XML points, never silently into docs/.
 if [ -n "${VIBEAUDIT_JUNIT_XML:-}" ]; then
-  "$python_executable" -m pytest tests -q -rs --junitxml="$VIBEAUDIT_JUNIT_XML"
+  "$python_executable" -m pytest tests -q -rfEs --junitxml="$VIBEAUDIT_JUNIT_XML"
 else
-  "$python_executable" -m pytest tests -q -rs
+  "$python_executable" -m pytest tests -q -rfEs
 fi
 # Lint: unused names and imports, syntax errors and the bugbear mistakes (rules in pyproject.toml).
 "$python_executable" -m ruff check backend tests scripts
