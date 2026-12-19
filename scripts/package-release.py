@@ -16,7 +16,8 @@ The tool image (deploy/worker/Dockerfile.tools.locked) has an SBOM of its own, r
 installs: both Python locks of deploy/worker/locks with their hashes, every package of its npm lock that npm ci installs
 on Linux (one limited to another operating system is left out; the CPU and libc variants all stay, as the building
 machine's architecture is not known here), the Debian packages at the versions apt-get names, the base image by digest, and the node and npm copied from the
-node build stage at the versions its ARGs pin (the build checks them; npm's bundled dependencies are not listed). The
+node build stage at the versions its ARGs pin (the build checks them; node carries its NVD CPE, as no purl type names
+it; npm's bundled dependencies are not listed). The
 base image's own operating system packages are not in it, and the image the operator builds is not scanned: this is what the locks say it holds.
 The worker and scanner images have none. SHA256SUMS names the archive and both SBOMs; .github/workflows/release.yml
 builds them from a version tag and attests their provenance.
@@ -122,14 +123,18 @@ def _tool_npm_components(root):
 
 class _KnownCopy(NamedTuple):
     """A component the tool image copies from a build stage: its name, the purl it has at a version, and the ARG of the
-    final stage that pins that version, which the build checks against the copied binary (Dockerfile.tools.locked)."""
+    final stage that pins that version, which the build checks against the copied binary (Dockerfile.tools.locked).
+    One no purl type names, and so no advisory database keys by purl, also has the CPE NVD files its CVEs under, which a
+    scanner matches; {version} in it stands for the version."""
     name: str
     purl_prefix: str
     version_arg: str
+    cpe: str | None = None
 
 
 # What the tool image copies from a build stage, by the path COPY --from names.
-_COPIED_FROM_STAGE = {"/usr/local/bin/node": _KnownCopy("node", "pkg:generic/node@", "NODE_VERSION"),
+_COPIED_FROM_STAGE = {"/usr/local/bin/node": _KnownCopy("node", "pkg:generic/node@", "NODE_VERSION",
+                                                        "cpe:2.3:a:nodejs:node.js:{version}:*:*:*:*:*:*:*"),
                       "/usr/local/lib/node_modules/npm": _KnownCopy("npm", "pkg:npm/npm@", "NPM_VERSION")}
 
 
@@ -210,8 +215,10 @@ def _copied_components(copies, stages, final_args, global_args):
                 raise ValueError(f"Dockerfile.tools.locked: ARG {copied.version_arg} is {version!r}, not a version such as 24.19.0")
             purl = copied.purl_prefix + version
             ancestor = {key: stages[stage][key] for key in ("type", "name", "version", "purl")}
-            components.append({"type": "application", "bom-ref": purl, "name": copied.name, "version": version, "purl": purl,
-                               "pedigree": {"ancestors": [ancestor]}})
+            component = {"type": "application", "bom-ref": purl, "name": copied.name, "version": version, "purl": purl}
+            if copied.cpe:
+                component["cpe"] = copied.cpe.format(version=version)
+            components.append(component | {"pedigree": {"ancestors": [ancestor]}})
     return components
 
 
