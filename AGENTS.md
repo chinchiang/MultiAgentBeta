@@ -12,7 +12,7 @@ Vibe Audit 0.2.1：以證據把關的多模型資安測試工作台。Python 後
 
 ```sh
 python -m pip install --require-hashes -r requirements.lock.txt -r requirements.dev.lock.txt   # 固定版本並檢查雜湊；第二份是測試與 lint 工具
-PYTHONPATH=backend python -m pytest tests -q -rs                  # -rs：逐項看 skip 原因
+PYTHONPATH=backend python -m pytest tests -q -rfEs                # 逐項列出失敗、錯誤與 skip 原因；只寫 -rs 會蓋掉預設的失敗摘要
 python scripts/package-release.py --manifest-only                 # 任何被追蹤的檔案變更後執行
 python scripts/package-release.py --check                         # CI 會跑
 python scripts/package-release.py --sbom ../vibe-audit.cdx.json   # 只產生發行用的 CycloneDX SBOM（不加參數執行時，發行 SBOM、amd64 與 arm64 的工具映像 SBOM、zip 與 SHA256SUMS 都寫到 repo 的上一層）

@@ -66,7 +66,7 @@ jobs:
       - run: python -m mypy
       # Coverage is measured on one interpreter and reported, not gated: the Docker-only tests skip here, so the figure
       # is a floor. The table goes to the job summary.
-      - run: VIBEAUDIT_TEST_NODE="$(command -v node)" python -m pytest tests -q -rs $COVERAGE
+      - run: VIBEAUDIT_TEST_NODE="$(command -v node)" python -m pytest tests -q -rfEs $COVERAGE
         env:
           COVERAGE: ${{ matrix.python-version == '3.12' && '--cov=vibe_audit --cov-report=' || '' }}
       - name: coverage report
@@ -171,6 +171,6 @@ jobs:
         with:
           node-version: "24"
       - run: python -m pip install --require-hashes -r requirements.lock.txt -r requirements.dev.lock.txt
-      - run: python -m pytest tests -q -rs
+      - run: python -m pytest tests -q -rfEs
         env:
           PYTHONPATH: backend
