@@ -59,6 +59,29 @@
       "validation_status": "passed",
       "tests": 1750,
       "failures": 0,
+      "skipped": 1,
+      "superseded_by": "sha256:e01fd45fd48bcf4584f942f762a8731a168c8d271981f29cbb7f87f4d2e106df"
+    },
+    {
+      "id": "sha256:e01fd45fd48bcf4584f942f762a8731a168c8d271981f29cbb7f87f4d2e106df",
+      "date": "2026-12-19",
+      "recipe": "deploy/worker/Dockerfile.tools.locked",
+      "changes": [
+        "Node.js 24.24.0 and npm 11.21.3, copied from node:24.24.0-bookworm-slim (sha256:b8ef318092bacd1c39b6c63bd42e4b517f26858d5103f88c9f91bd05a5c7745a); the three v24 security releases since 24.19.0"
+      ],
+      "tool_versions": {
+        "schemathesis": "4.28.0",
+        "playwright": "1.63.0",
+        "promptfoo": "0.126.0",
+        "pyrit": "1.1.0"
+      },
+      "reports": [
+        "docs/linux-docker-integration-2026-12-19.xml"
+      ],
+      "build_completed": true,
+      "validation_status": "passed",
+      "tests": 2225,
+      "failures": 0,
       "skipped": 1
     },
     {
@@ -77,6 +100,7 @@
     "Worker source is supplied read-only at execution, separately from the tool dependency image.",
     "OS package repositories are not timestamp-snapshotted; rebuilt image IDs need revalidation.",
     "2026-11-27: semgrep and ZAP are pulled by digest. The ghcr.io/zaproxy/zaproxy:2.17.0 tag was re-pushed after validation and now names sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af; the validated digest above is kept.",
-    "2026-11-27: the tools image ID was read on a linux/amd64 host with the containerd image store; a CI rebuild yields another ID."
+    "2026-11-27: the tools image ID was read on a linux/amd64 host with the containerd image store; a CI rebuild yields another ID.",
+    "2026-12-19: the tools image ID was read on a linux/amd64 host (Docker 29.1.3, storage driver overlayfs); a CI rebuild yields another ID."
   ]
 }
