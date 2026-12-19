@@ -428,7 +428,9 @@ def test_the_tool_image_sbom_reads_the_dockerfile_however_its_lines_are_written(
                  lambda text: text.replace("COPY --from=node /usr/local/bin/node", "COPY\t--from=node\t/usr/local/bin/node"),
                  # Docker drops the quotes around an ARG's value, so the version is the same.
                  lambda text: text.replace(f"ARG NPM_VERSION={NPM_VERSION}", f'ARG NPM_VERSION="{NPM_VERSION}"'),
-                 lambda text: text.replace(f"ARG NODE_VERSION={NODE_VERSION}", f"ARG NODE_VERSION='{NODE_VERSION}'")):
+                 lambda text: text.replace(f"ARG NODE_VERSION={NODE_VERSION}", f"ARG NODE_VERSION='{NODE_VERSION}'"),
+                 # Declared again without a value after it is set, an ARG keeps the value it was set to.
+                 lambda text: text.replace(f"ARG NPM_VERSION={NPM_VERSION}\n", f"ARG NPM_VERSION={NPM_VERSION}\nARG NPM_VERSION\n")):
         assert tool_sbom_with(tmp_path, edit) == expected
 
 
