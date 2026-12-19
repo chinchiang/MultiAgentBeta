@@ -278,10 +278,11 @@ TOOL_IMAGE_ARCHITECTURES = {"amd64": "x64", "arm64": "arm64"}
 
 # What npm ci leaves out of the tool lock on each architecture, of the packages the lock does not limit to another
 # operating system: read on 2026-12-19 from `npm ci --ignore-scripts --os=linux --cpu=<x64|arm64> --libc=glibc` with
-# npm 11.17.0. The CPU and musl variants, the one limited to wasm32, and @img/sharp-wasm32 and @emnapi/runtime, which
-# only packages npm skips depend on. (That run was on Node 22, which also skipped the optional
-# @modelcontextprotocol/server-filesystem for its engines >=24, and with it @modelcontextprotocol/core,
-# @modelcontextprotocol/server and diff; the image's Node 24.19.0 installs them, so they are not listed here.)
+# npm 11.17.0, and again with npm 11.21.3, the one the image's Node 24.24.0 ships, to the same result. The CPU and musl
+# variants, the one limited to wasm32, and @img/sharp-wasm32 and @emnapi/runtime, which only packages npm skips depend
+# on. (Both runs were on Node 22, which also skipped the optional @modelcontextprotocol/server-filesystem for its
+# engines >=24, and with it @modelcontextprotocol/core, @modelcontextprotocol/server and diff; the image's Node 24.24.0
+# installs them, so they are not listed here.)
 _NOT_INSTALLED_ON_ANY = [
     "@emnapi/runtime@1.11.3", "@esbuild/linux-arm@0.28.2", "@esbuild/linux-ia32@0.28.2", "@esbuild/linux-loong64@0.28.2",
     "@esbuild/linux-mips64el@0.28.2", "@esbuild/linux-ppc64@0.28.2", "@esbuild/linux-riscv64@0.28.2", "@esbuild/linux-s390x@0.28.2",
