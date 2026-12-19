@@ -90,7 +90,8 @@
       "reports": [
         "docs/tool-integration.xml",
         "docs/tool-integration-release.xml",
-        "docs/linux-docker-integration-2026-11-27.xml"
+        "docs/linux-docker-integration-2026-11-27.xml",
+        "docs/linux-docker-integration-2026-12-19.xml"
       ],
       "pull_reference": "ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef"
     }
@@ -101,6 +102,6 @@
     "OS package repositories are not timestamp-snapshotted; rebuilt image IDs need revalidation.",
     "2026-11-27: semgrep and ZAP are pulled by digest. The ghcr.io/zaproxy/zaproxy:2.17.0 tag was re-pushed after validation and now names sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af; the validated digest above is kept.",
     "2026-11-27: the tools image ID was read on a linux/amd64 host with the containerd image store; a CI rebuild yields another ID.",
-    "2026-12-19: the tools image ID was read on a linux/amd64 host (Docker 29.1.3, storage driver overlayfs); a CI rebuild yields another ID."
+    "2026-12-19: the tools image ID was read on a linux/amd64 host (Docker 29.1.3, containerd image store, overlayfs snapshotter); a CI rebuild yields another ID."
   ]
 }
