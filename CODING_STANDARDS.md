@@ -21,6 +21,11 @@
 
 - 測試透過公開介面驗證行為。預期值來自獨立的來源，例如字面值、規格或算好的例子，不照著程式的算法重算一次。
 
+## 證據
+
+- PR 內文、`docs/VALIDATION.md` 與 `docs/image-validation.json` 裡每一句「跑了什麼、結果如何」，都對得上一份產物：收據、指令輸出、`docker image inspect`、CI log。從結束碼、流程或前提推出的結論，寫明是推論與它的依據。例如 `verify-linux.sh` 結束碼 0 不代表前端檢查有跑，要看它最後一行列出的略過階段；映像 ID 變了不代表重建過，要看 `created`。
+- 數字（測試數、案例數、先紅時失敗的組成）照產物上的值寫，不憑記憶或推算。後來的 commit 改變了數字（例如多了測試），就重新量過再改。
+
 ---
 
 # Code review standards — 0.2.1
@@ -45,3 +50,8 @@ Read these when reviewing a diff; implementation does not need them. They hold o
 ## Tests
 
 - Tests verify behaviour through the public interface. Expected values come from an independent source, such as a literal, the spec or a worked example, not from recomputing them the way the code does.
+
+## Evidence
+
+- Every statement of what ran and how it came out, in a PR body, `docs/VALIDATION.md` or `docs/image-validation.json`, matches an artefact: a receipt, command output, `docker image inspect`, a CI log. A conclusion drawn from an exit status, a workflow or a precondition says it is an inference and what it rests on. `verify-linux.sh` exiting 0, for one, does not mean the frontend checks ran: its last line names the skipped stages. A changed image ID does not mean a rebuild: `created` says.
+- Numbers (test counts, case counts, what failed while a test was red) are the artefact's values, not remembered or worked out. When a later commit changes one (a test is added, say), measure it again before changing it.
