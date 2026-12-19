@@ -33,6 +33,15 @@ def worker_base(image):
                          "deploy/worker/Dockerfile with BASE_IMAGE=<name>@sha256:<digest>")
     return base
 
+def provenance(tool,reference,image):
+    """What docs/runtime-images.json keeps of one image. Created tells a rebuild from a build-cache hit: both
+    can come with an ID the last record does not have, as when the same image is read from another image store."""
+    entry={"reference":reference,"image_id":image["Id"],"repository_digests":image.get("RepoDigests",[]),
+           "created":image.get("Created")}
+    if tool=="worker":
+        entry["base_image_label"]=worker_base(image)
+    return entry
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output",type=Path,required=True)
@@ -44,7 +53,7 @@ def main():
     if os.name!="posix" or not re.fullmatch(r"VIBEAUDIT_[A-Z0-9_]+",args.database_env):
         parser.error("Use local Linux and a VIBEAUDIT_* database credential reference")
     images={}
-    provenance={}
+    recorded={}
     for tool,reference in REFERENCES.items():
         if args.static_only and tool not in {"worker","semgrep","gitleaks","osv"}:
             continue
@@ -52,14 +61,12 @@ def main():
         if status!=200:
             raise SystemExit("Missing local provisioned image: "+reference)
         images[tool]=data["Id"]
-        provenance[tool]={"reference":reference,"image_id":data["Id"],"repository_digests":data.get("RepoDigests",[])}
-        if tool=="worker":
-            provenance[tool]["base_image_label"]=worker_base(data)
+        recorded[tool]=provenance(tool,reference,data)
     profile={"backend":"docker","work_root":args.work_root,"database_url_env":args.database_env,
              "image_pins":images,"offline_db_dir":args.offline_db,"ttl_seconds":20}
     args.output.parent.mkdir(parents=True,exist_ok=True)
     args.output.write_text(json.dumps({"profiles":{"default":profile}},indent=2),encoding="utf-8")
-    args.output.with_suffix(".images.json").write_text(json.dumps(provenance,indent=2),encoding="utf-8")
+    args.output.with_suffix(".images.json").write_text(json.dumps(recorded,indent=2),encoding="utf-8")
     print("Recorded "+str(len(images))+" local immutable image IDs; model capability tests remain separate.")
 
 if __name__=="__main__":

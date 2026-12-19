@@ -5,6 +5,7 @@
     "repository_digests": [
       "vibeaudit-worker@sha256:28f2818c4e0571dedb3689b123d9ec5f9006774637208387286302782f4ad692"
     ],
+    "created": "2026-12-19T22:55:01.947796088+08:00",
     "base_image_label": "public.ecr.aws/docker/library/python@sha256:2f17fc044b579bab302c2e8054d3a686e2cb9a83de48e70534b94cd8ebbe06a9"
   },
   "semgrep": {
@@ -12,55 +13,63 @@
     "image_id": "sha256:6fe804189b0cc51d2f174882a228666ddb8835685bced62ab3aa8b231b7e6af1",
     "repository_digests": [
       "semgrep/semgrep@sha256:6fe804189b0cc51d2f174882a228666ddb8835685bced62ab3aa8b231b7e6af1"
-    ]
+    ],
+    "created": "2026-02-25T22:24:37.791775416Z"
   },
   "gitleaks": {
     "reference": "vibeaudit-gitleaks:8.30.1",
     "image_id": "sha256:b0b171e113fee205125c8426c563089801e7cc1590e2a6f02a7d8eecab1f01f5",
     "repository_digests": [
       "vibeaudit-gitleaks@sha256:b0b171e113fee205125c8426c563089801e7cc1590e2a6f02a7d8eecab1f01f5"
-    ]
+    ],
+    "created": "2026-10-11T09:21:07.894403761+08:00"
   },
   "osv": {
     "reference": "vibeaudit-osv:2.3.5",
     "image_id": "sha256:e536aa94f868fde19a2d447c17e2123f0565ec57c8e23969b1b86acc9ffea5d1",
     "repository_digests": [
       "vibeaudit-osv@sha256:e536aa94f868fde19a2d447c17e2123f0565ec57c8e23969b1b86acc9ffea5d1"
-    ]
+    ],
+    "created": "2026-10-11T09:21:13.41170804+08:00"
   },
   "zap": {
     "reference": "ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef",
     "image_id": "sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef",
     "repository_digests": [
       "ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef"
-    ]
+    ],
+    "created": "2026-08-07T14:58:54.08095198Z"
   },
   "schemathesis": {
     "reference": "vibeaudit-tools:integration",
     "image_id": "sha256:e01fd45fd48bcf4584f942f762a8731a168c8d271981f29cbb7f87f4d2e106df",
     "repository_digests": [
       "vibeaudit-tools@sha256:e01fd45fd48bcf4584f942f762a8731a168c8d271981f29cbb7f87f4d2e106df"
-    ]
+    ],
+    "created": "2026-12-19T22:58:56.457410794+08:00"
   },
   "playwright": {
     "reference": "vibeaudit-tools:integration",
     "image_id": "sha256:e01fd45fd48bcf4584f942f762a8731a168c8d271981f29cbb7f87f4d2e106df",
     "repository_digests": [
       "vibeaudit-tools@sha256:e01fd45fd48bcf4584f942f762a8731a168c8d271981f29cbb7f87f4d2e106df"
-    ]
+    ],
+    "created": "2026-12-19T22:58:56.457410794+08:00"
   },
   "promptfoo": {
     "reference": "vibeaudit-tools:integration",
     "image_id": "sha256:e01fd45fd48bcf4584f942f762a8731a168c8d271981f29cbb7f87f4d2e106df",
     "repository_digests": [
       "vibeaudit-tools@sha256:e01fd45fd48bcf4584f942f762a8731a168c8d271981f29cbb7f87f4d2e106df"
-    ]
+    ],
+    "created": "2026-12-19T22:58:56.457410794+08:00"
   },
   "pyrit": {
     "reference": "vibeaudit-tools:integration",
     "image_id": "sha256:e01fd45fd48bcf4584f942f762a8731a168c8d271981f29cbb7f87f4d2e106df",
     "repository_digests": [
       "vibeaudit-tools@sha256:e01fd45fd48bcf4584f942f762a8731a168c8d271981f29cbb7f87f4d2e106df"
-    ]
+    ],
+    "created": "2026-12-19T22:58:56.457410794+08:00"
   }
 }

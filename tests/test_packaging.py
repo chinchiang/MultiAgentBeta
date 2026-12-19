@@ -165,6 +165,21 @@ def test_provisioning_records_only_a_worker_built_from_a_digest_pinned_base():
         provision.worker_base({"Id": "sha256:" + "b" * 64})
 
 
+def test_provisioning_records_when_each_image_was_built():
+    # A rebuilt image and a build-cache hit both get an ID; only the creation time says which one happened.
+    provision = _provision_script()
+    image = {"Id": "sha256:" + "c" * 64, "Created": "2026-10-11T09:21:07.894403761+08:00",
+             "RepoDigests": ["vibeaudit-osv@sha256:" + "c" * 64]}
+    assert provision.provenance("osv", "vibeaudit-osv:2.3.5", image) == {
+        "reference": "vibeaudit-osv:2.3.5", "image_id": "sha256:" + "c" * 64,
+        "repository_digests": ["vibeaudit-osv@sha256:" + "c" * 64], "created": "2026-10-11T09:21:07.894403761+08:00"}
+    worker = {"Id": "sha256:" + "b" * 64, "Created": "2026-12-19T22:55:01.947796088+08:00",
+              "Config": {"Labels": {provision.BASE_LABEL: DIGEST}}}
+    assert provision.provenance("worker", "vibeaudit-worker:test", worker) == {
+        "reference": "vibeaudit-worker:test", "image_id": "sha256:" + "b" * 64, "repository_digests": [],
+        "created": "2026-12-19T22:55:01.947796088+08:00", "base_image_label": DIGEST}
+
+
 @pytest.mark.skipif(not __import__("os").getenv("VIBEAUDIT_TEST_WORKER_IMAGE"), reason="Real Linux Docker worker image not provisioned")
 def test_provisioned_worker_image_carries_its_digest_pinned_base():
     import os
