@@ -719,3 +719,41 @@ def test_the_tool_image_installs_debian_packages_from_one_fixed_snapshot_at_exac
     assert installs and all(re.fullmatch(r"[a-z0-9][a-z0-9+.-]*=[0-9][A-Za-z0-9.+~:-]*", package)
                             for line in installs for package in line.split() if not package.startswith("-"))
     assert stamp
+
+
+RETRY = ROOT / "scripts" / "retry-rate-limited.sh"
+
+
+def _retry(tmp_path, *outcomes):
+    # A fake command that prints and exits as `outcomes` says, one entry per call: (exit status, output).
+    import subprocess
+    tmp_path.mkdir(parents=True)
+    script = tmp_path / "fake.sh"
+    calls = tmp_path / "calls"
+    cases = "\n".join(f"  {i}) echo '{text}'; exit {code};;" for i, (code, text) in enumerate(outcomes, 1))
+    script.write_text(f"#!/bin/sh\nn=$(($(cat '{calls}' 2>/dev/null || echo 0) + 1)); echo $n > '{calls}'\n"
+                      f"case $n in\n{cases}\nesac\n")
+    result = subprocess.run(["bash", str(RETRY), "sh", str(script)], capture_output=True, text=True,
+                            env={"PATH": "/usr/bin:/bin", "RETRY_DELAY_SECONDS": "0"})
+    return result.returncode, int(calls.read_text()), result.stdout + result.stderr
+
+
+@pytest.mark.skipif(shutil.which("bash") is None or __import__("os").name == "nt", reason="bash and POSIX tools required")
+def test_a_rate_limited_registry_call_is_tried_again_and_any_other_failure_is_not(tmp_path):
+    limited = (1, "toomanyrequests: Rate exceeded")
+    assert _retry(tmp_path / "a", limited, (0, "done"))[:2] == (0, 2)
+    assert _retry(tmp_path / "b", (1, "unexpected status from GET request: 429 Too Many Requests"), (0, "done"))[:2] == (0, 2)
+    assert _retry(tmp_path / "c", (1, "failed to solve: Dockerfile:3: unknown instruction"), (0, "done"))[:2] == (1, 1)
+    status, calls, output = _retry(tmp_path / "d", *[limited] * 7)
+    assert (status, calls) == (1, 6) and "still rate-limited after 6 tries" in output
+
+
+def test_every_image_the_integration_workflow_builds_or_pulls_survives_a_registry_rate_limit():
+    # A registry that rate-limits a shared runner fails the job before any test runs (PR #199's docker job, ECR Public
+    # on the worker build): every docker build and docker pull goes through the retry script or a retry loop.
+    lines = [line.strip() for line in (ROOT / ".github" / "workflows" / "integration.yml").read_text(encoding="utf-8").splitlines()]
+    calls = [line for line in lines if re.search(r"\bdocker (build|pull)\b", line) and not line.startswith("#")]
+    assert calls
+    unguarded = [line for line in calls if not line.startswith("bash scripts/retry-rate-limited.sh docker ")
+                 and not line.startswith("for attempt in ")]
+    assert unguarded == []
