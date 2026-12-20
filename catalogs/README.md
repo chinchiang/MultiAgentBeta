@@ -25,7 +25,7 @@ Hash 只能檢測相對於可信 manifest 的變動，不是 OWASP 簽章；整�
 
 - 官方 LLM 2026 landing page 的日期為 8 月 3 日，repository README 為 8 月 4 日；內容明確指向同一 2026 版。此差異不影響本地 ID 核對。
 - 舊 `/llm-top-10/` 網頁仍顯示 2025，未用它生成 2026 ID。
-- 官方 LLM／Agentic PDF 下載在此環境導向 no-access HTML，未取得 PDF；不宣稱 PDF 與 Markdown 相等，也不把 HTML 保存為 PDF。來源內容以公開官方 canonical repository 與官方公告互證。無登入或存取限制繞過。
+- 官方 LLM／Agentic PDF 下載在此環境導向 no-access HTML，未取得 PDF（當時得到的頁面保存為 `sources/llm-2026-download-denied.html` 與 `sources/agentic-2026-download-denied.html`，`source-lock.json` 記錄其 sha256；它們是佐證，不是 catalog 的來源，`refresh-catalog.py --fetch` 重寫 lock 時不會保留這兩筆）；不宣稱 PDF 與 Markdown 相等，也不把 HTML 保存為 PDF。來源內容以公開官方 canonical repository 與官方公告互證。無登入或存取限制繞過。
 - Agentic repository 仍有歷史初稿，不能以 `ASI01` 的舊草稿名稱取代正式發布名稱。此目錄使用官方發布公告與 final LLM2026 的 ASI mapping。
 - ASI02、ASI05 的發布公告使用簡稱，JSON 保留正式 mapping 的完整名稱。
 - WSTG 4.2 官方 checklist 有 98 列、97 個不同 ID；Buffer Overflow 與 Format String Injection 共用 `WSTG-INPV-13`。本地以同一真實 ID 合併，保留兩個子項名稱與目的，不自創替代識別碼。最終目錄共有 345 + 97 + 10 + 10 = 462 個不同 ID。
@@ -60,7 +60,7 @@ Hashes can only detect changes relative to a trusted manifest; they are not an O
 
 - The official LLM 2026 landing page is dated August 3, while the repository README is dated August 4; the content clearly refers to the same 2026 edition. This discrepancy does not affect local ID verification.
 - The old `/llm-top-10/` page still shows 2025; it was not used to generate the 2026 IDs.
-- Official LLM/Agentic PDF downloads redirect to no-access HTML in this environment, so no PDF was obtained; we do not claim the PDFs are equal to the Markdown, nor do we save the HTML as PDFs. The source content is cross-checked against the public official canonical repositories and the official announcements. No login or access restrictions were bypassed.
+- Official LLM/Agentic PDF downloads redirect to no-access HTML in this environment, so no PDF was obtained (the pages returned then are kept as `sources/llm-2026-download-denied.html` and `sources/agentic-2026-download-denied.html`, with their sha256 in `source-lock.json`; they are evidence, not catalog sources, and `refresh-catalog.py --fetch` drops both entries when it rewrites the lock); we do not claim the PDFs are equal to the Markdown, nor do we save the HTML as PDFs. The source content is cross-checked against the public official canonical repositories and the official announcements. No login or access restrictions were bypassed.
 - The Agentic repository still contains historical drafts; the old draft names under `ASI01` must not replace the official release names. This catalog uses the official release announcement and the final LLM2026 ASI mapping.
 - The release announcements use short names for ASI02 and ASI05; the JSON keeps the full names from the official mapping.
 - The official WSTG 4.2 checklist has 98 rows and 97 distinct IDs; Buffer Overflow and Format String Injection share `WSTG-INPV-13`. Locally they are merged under the same real ID, keeping both sub-item names and purposes, without inventing substitute identifiers. The final catalog contains 345 + 97 + 10 + 10 = 462 distinct IDs in total.

@@ -6,7 +6,7 @@
 
 .gitattributes sets * -text, so Git never converts line endings: a CRLF file rewritten with LF, or an LF line pasted
 into a CRLF file, reaches the commit as it is. The upstream pages and files under catalogs/sources/ are kept byte for
-byte as fetched (catalogs/source-lock.json pins most by sha256), so they are exempt. A file without NUL bytes is text.
+byte as fetched (catalogs/source-lock.json pins all by sha256), so they are exempt. A file without NUL bytes is text.
 """
 from pathlib import Path
 import subprocess
