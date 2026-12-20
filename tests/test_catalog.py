@@ -1,5 +1,8 @@
+import hashlib
 import json
 import shutil
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -76,9 +79,6 @@ def test_entries_filter_by_standard_and_are_copies():
 
 def test_every_tracked_source_file_is_pinned_in_the_source_lock():
     # A capture nothing pins can sit in catalogs/sources/ unnoticed: two no-access pages did until #199.
-    import hashlib
-    import subprocess
-    from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     # :/ and --full-name name the paths from the top of the Git checkout, so the list is the same when the tests run from
     # a copy inside it (scripts/mutation-test.py copies them and catalogs/ into the ignored mutants/).
