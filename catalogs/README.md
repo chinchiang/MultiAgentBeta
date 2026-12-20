@@ -1,6 +1,6 @@
 # 固定版本的標準目錄
 
-應用程式只從此目錄載入資料，不在評估期間連外更新。`manifest.json` 保存每個集合與原始檔的 SHA-256；`source-lock.json` 保存抓取時間、官方 URL 與可用的精確 Git commit。
+應用程式只從此目錄載入資料，不在評估期間連外更新。`manifest.json` 保存每個集合與原始檔的 SHA-256；`source-lock.json` 保存可取得的抓取時間、官方 URL 與精確 Git commit；兩個 no-access 佐證頁面（見下方「已記錄的來源差異」）沒有記錄抓取時間與 URL。
 
 採用 ASVS 5.0.0 正式 release tag、WSTG 4.2 tag、LLM Top 10 2026 canonical final sources，以及 Agentic 2026。原始資料與衍生 catalog 的授權為 **CC-BY-SA-4.0**，歸屬 OWASP Foundation 與各專案貢獻者；這些內容的授權獨立於工具程式碼的 Apache-2.0。授權原文保存於 `sources/asvs-LICENSE.md` 與 `sources/wstg-LICENSE.txt`，LLM repository README 也明確載明同一授權。依 CC-BY-SA 使用、散布或改編時須保留署名與相同授權。
 
@@ -35,7 +35,7 @@ Hash 只能檢測相對於可信 manifest 的變動，不是 OWASP 簽章；整�
 ---
 # Version-pinned standards catalogs
 
-The application loads data only from this directory and never fetches updates over the network during an evaluation. `manifest.json` stores the SHA-256 of every collection and original file; `source-lock.json` stores the fetch time, the official URLs, and the exact Git commits used where available.
+The application loads data only from this directory and never fetches updates over the network during an evaluation. `manifest.json` stores the SHA-256 of every collection and original file; `source-lock.json` stores, where available, the fetch time, the official URL and the exact Git commit; the two no-access evidence pages (see Documented source discrepancies below) have no recorded fetch time or URL.
 
 It adopts the official ASVS 5.0.0 release tag, the WSTG 4.2 tag, the LLM Top 10 2026 canonical final sources, and Agentic 2026. The original data and the derived catalogs are licensed **CC-BY-SA-4.0**, attributed to the OWASP Foundation and each project's contributors; the licensing of this content is independent of the tool code's Apache-2.0. The license texts are kept in `sources/asvs-LICENSE.md` and `sources/wstg-LICENSE.txt`, and the LLM repository README also explicitly states the same license. When using, distributing, or adapting under CC-BY-SA, attribution and the same license must be preserved.
 

@@ -190,7 +190,7 @@
     "sha256": "7fa811a8443b11ee25c597b0751dd63812a735c37a04226936cb1cb7283a2c0c",
     "final_url": "https://genai.owasp.org/no-access/",
     "retrieved_at": null,
-    "note": "Evidence, not a catalog source: the page the official OWASP LLM 2026 PDF download returned. The requested PDF URL and the retrieval time were not recorded; final_url is the page's own canonical URL. refresh-catalog.py --fetch rewrites this file from its SPECS and drops this entry."
+    "note": "Evidence, not a catalog source: a no-access page that, judging by its file name, the official OWASP LLM 2026 PDF download returned; the page itself does not name the PDF requested. The requested PDF URL and the retrieval time were not recorded; final_url is the page's own canonical URL. refresh-catalog.py --fetch rewrites this file from its SPECS and drops this entry."
   },
   "agentic-2026-download-denied.html": {
     "url": null,
@@ -199,6 +199,6 @@
     "sha256": "0924fc116ed798740e998083d369a2b065c6b5ca915ded402ba55ebc4ad4828d",
     "final_url": "https://genai.owasp.org/no-access/",
     "retrieved_at": null,
-    "note": "Evidence, not a catalog source: the page the official OWASP Agentic 2026 PDF download returned. The requested PDF URL and the retrieval time were not recorded; final_url is the page's own canonical URL. refresh-catalog.py --fetch rewrites this file from its SPECS and drops this entry."
+    "note": "Evidence, not a catalog source: a no-access page that, judging by its file name, the official OWASP Agentic 2026 PDF download returned; the page itself does not name the PDF requested. The requested PDF URL and the retrieval time were not recorded; final_url is the page's own canonical URL. refresh-catalog.py --fetch rewrites this file from its SPECS and drops this entry."
   }
 }
