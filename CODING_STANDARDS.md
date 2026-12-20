@@ -25,7 +25,7 @@
 
 - PR 內文、`docs/VALIDATION.md` 與 `docs/image-validation.json` 裡每一句「跑了什麼、結果如何」，都寫出它根據的產物（收據、指令輸出、`docker image inspect`、CI log）；從結束碼、流程或前提推出的結論，標明是推論並寫出依據。兩者都沒有的句子要回報。
 - 常見的推論：`verify-linux.sh` 結束碼 0 不代表前端檢查有跑，它的最後一行列出略過的階段；映像 ID 變了不代表重建過，要看 `docs/runtime-images.json` 的 `created`。
-- diff 新增或刪除了測試、案例時，PR 內文裡的數字（測試數、案例數、先紅時失敗的組成）要是改動後重新量的值；沿用改動前的數字要回報。
+- diff 新增或刪除了測試、案例時，PR 內文裡的數字（測試數、案例數、紅燈轉綠前失敗的組成）與 diff 增減後的數量對不上，就要回報。
 
 ---
 
@@ -55,5 +55,5 @@ Read these when reviewing a diff; implementation does not need them. They hold o
 ## Evidence
 
 - Every statement of what ran and how it came out, in a PR body, `docs/VALIDATION.md` or `docs/image-validation.json`, names the artefact it rests on (a receipt, command output, `docker image inspect`, a CI log); a conclusion drawn from an exit status, a workflow or a precondition is marked as an inference and says what it rests on. Report a statement that does neither.
-- Common inferences: `verify-linux.sh` exiting 0 does not mean the frontend checks ran, since its last line names the skipped stages; a changed image ID does not mean a rebuild, which the `created` field in `docs/runtime-images.json` tells.
-- When the diff adds or removes tests or cases, the numbers in the PR body (test counts, case counts, the makeup of what failed while a test was red) are measured after the change; report a number carried over from before it.
+- Common inferences: `verify-linux.sh` exiting 0 does not mean the frontend checks ran, since its last line names the skipped stages; a changed image ID does not mean a rebuild; check the `created` field in `docs/runtime-images.json`.
+- When the diff adds or removes tests or cases, report a number in the PR body (test counts, case counts, the makeup of what failed before a test went green) that does not match the count after those additions and removals.
