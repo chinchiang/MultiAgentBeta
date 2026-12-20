@@ -97,8 +97,12 @@ def main():
     args = parser.parse_args()
     (ROOT / "sources").mkdir(parents=True, exist_ok=True)
     if args.fetch:
+        previous = json.loads((ROOT / "source-lock.json").read_text(encoding="utf-8")) if (ROOT / "source-lock.json").is_file() else {}
         with ThreadPoolExecutor(max_workers=5) as pool:
             lock = dict(pool.map(fetch, SPECS.items()))
+        # An entry with a note and no spec is kept evidence (the no-access pages behind catalogs/README.md's "no PDF was
+        # obtained"): nothing fetches it again, so it carries over instead of dropping out of the rewritten lock.
+        lock |= {name: entry for name, entry in previous.items() if "note" in entry and name not in SPECS}
         write_json(ROOT / "source-lock.json", lock)
     else:
         lock = json.loads((ROOT / "source-lock.json").read_text(encoding="utf-8"))
