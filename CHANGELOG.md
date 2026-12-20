@@ -12,7 +12,7 @@
 - 選用的保存期限 `VIBEAUDIT_RUN_RETENTION_DAYS`：設定天數後，控制台啟動時清除更舊的已完成 run。預設不自動清除任何 run。
 - CI 加上 pip-audit、涵蓋率報告與前端 Prettier 格式檢查；ruff 加入 S、UP、SIM 規則。
 - 本機的 pre-commit hook（`scripts/git-hooks/pre-commit`）在 commit 前跑 `package-release.py --check`，所以已 `git add` 卻沒列進 `source-manifest.sha256` 的檔案在本機就會擋下，不必等 CI 的 frontend job 失敗。`scripts/dev-env.sh` 在這個 repo 自己的 `core.hooksPath` 沒設定時把它設成 `scripts/git-hooks`；已設成其他值時保留並提示 hook 沒有啟用，蓋過這個 repo 以外的設定（global 或 system）時也會提示。
-- 換行檢查（`scripts/check-line-endings.py`）：`tests/test_line_endings.py` 要求每個被追蹤的文字檔只用一種換行（CRLF 或 LF）；pre-commit 以 `--staged` 檢查 staged 的檔案，換行與 HEAD 不同（改名的檔案與舊路徑比對，不受使用者的 `diff.renames` 設定影響；symlink 換成的檔案當成新檔案）或混用時擋下，symlink 與 submodule 不讀。`.gitattributes` 設定 `* -text`，Git 不轉換換行，原本只能靠修改的人自己數。`catalogs/sources/` 是原樣保存的上游擷取（其中 5 個 HTML 本來就混用），不檢查。
+- 換行檢查（`scripts/check-line-endings.py`）：`tests/test_line_endings.py` 要求每個被追蹤的文字檔只用一種換行（CRLF 或 LF）；pre-commit 以 `--staged` 檢查 staged 的檔案，換行與 HEAD 不同（改名的檔案與舊路徑比對，不受使用者的 `diff.renames` 設定影響；symlink 換成的檔案當成新檔案）或混用時擋下，symlink 與 submodule 不讀。`.gitattributes` 設定 `* -text`，Git 不轉換換行，原本只能靠修改的人自己數。`catalogs/sources/` 是原樣保存的上游擷取（其中 3 個 HTML 本來就混用），不檢查。
 - `scripts/provision-runtime.py` 在 `runtime-images.json` 記錄每個映像的建立時間（`created`，Docker 回報的 `Created`）。映像 ID 變了不代表重建過：命中建置快取的映像從另一個映像儲存讀出時 ID 也會不同，原本要另外跑 `docker image inspect` 才分得出來。`docs/runtime-images.json` 以 2026-12-19 provision 的同一批映像重產，ID 都沒變。
 
 ### 變更
@@ -27,6 +27,7 @@
 
 ### 移除
 - 未使用的相依 `langgraph-checkpoint-postgres` 與 `psycopg` 的 pool 附加套件。
+- `catalogs/sources/agentic-2026-download-denied.html` 與 `llm-2026-download-denied.html`：v0.2.0 匯入時就在，但不在 `catalogs/source-lock.json`、`catalogs/manifest.json`，也沒有任何程式或文件引用。
 
 ### 修正
 - 審查員的備援原本只比對操作者填的家族標籤：與另一位審查員同一個模型（provider、model_id、endpoint 相同）、只換了家族名稱的備援會通過驗證，那位審查員拒答時兩份審查出自同一個模型，家族多樣性閘門仍放行。一個備援也能同時代替多位審查員，這種設定一定過不了閘門，卻要等三份審查都付費後才失敗。現在建立 run 時就拒絕：審查員的備援不得與其他審查員、或其他審查員的備援使用相同的模型設定或家族，一個備援只能代替一位審查員。
@@ -90,7 +91,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - An optional retention window, `VIBEAUDIT_RUN_RETENTION_DAYS`: with a number of days set, the console prunes older completed runs at startup. By default no run is pruned automatically.
 - CI gained pip-audit, a coverage report and a Prettier format check for the console; ruff gained the S, UP and SIM rules.
 - A local pre-commit hook (`scripts/git-hooks/pre-commit`) runs `package-release.py --check` before each commit, so a file that is staged with `git add` but missing from `source-manifest.sha256` is stopped locally instead of failing CI's frontend job. `scripts/dev-env.sh` sets this repository's own `core.hooksPath` to `scripts/git-hooks` when it is unset; a different value already set here is kept, with a notice that the hook is off, and overriding a value set outside this repository (global or system) is announced too.
-- A line-ending check (`scripts/check-line-endings.py`): `tests/test_line_endings.py` requires each tracked text file to use one line ending (CRLF or LF), and pre-commit runs it with `--staged`, stopping a staged file whose ending differs from HEAD's (a renamed file is compared with its old path whatever the user's `diff.renames` says; a symlink turned into a file counts as new) or mixes the two; symlinks and submodules are not read. `.gitattributes` sets `* -text`, so Git converts nothing and the only check used to be the editor counting. `catalogs/sources/` holds upstream captures kept byte for byte (five of its HTML files already mix the two) and is not checked.
+- A line-ending check (`scripts/check-line-endings.py`): `tests/test_line_endings.py` requires each tracked text file to use one line ending (CRLF or LF), and pre-commit runs it with `--staged`, stopping a staged file whose ending differs from HEAD's (a renamed file is compared with its old path whatever the user's `diff.renames` says; a symlink turned into a file counts as new) or mixes the two; symlinks and submodules are not read. `.gitattributes` sets `* -text`, so Git converts nothing and the only check used to be the editor counting. `catalogs/sources/` holds upstream captures kept byte for byte (three of its HTML files already mix the two) and is not checked.
 - `scripts/provision-runtime.py` records each image's creation time in `runtime-images.json` (`created`, Docker's `Created`). A changed image ID does not mean a rebuild: an image from the build cache read from another image store gets another ID too, and telling the two apart used to take a separate `docker image inspect`. `docs/runtime-images.json` is regenerated from the same images provisioned on 2026-12-19; no ID changed.
 
 ### Changed
@@ -105,6 +106,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 
 ### Removed
 - The unused dependencies `langgraph-checkpoint-postgres` and the `psycopg` pool extra.
+- `catalogs/sources/agentic-2026-download-denied.html` and `llm-2026-download-denied.html`: present since the v0.2.0 import, but listed in neither `catalogs/source-lock.json` nor `catalogs/manifest.json` and referenced by no code or document.
 
 ### Fixed
 - A reviewer's fallback was compared only by the family label the operator writes: a fallback running another reviewer's model (same provider, model_id and endpoint) under a new family name passed validation, so when that reviewer refused, two reviews came from one model and the family diversity gate still let them through. One fallback could also stand in for several reviewers, a setup that can never pass the gate yet failed only after all three reviews had been paid for. Both are now refused when the run is created: a reviewer's fallback may not share a model configuration or family with another reviewer or another reviewer's fallback, and a fallback stands in for at most one reviewer.
