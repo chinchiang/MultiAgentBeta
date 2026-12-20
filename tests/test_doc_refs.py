@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-# Every test after the first runs git in a throwaway repository (tests/conftest.py).
+# Every test but the first runs git in a throwaway repository; the first only reads files, so the mark is harmless
+# there (isolated_git, tests/conftest.py).
 pytestmark = pytest.mark.usefixtures("isolated_git")
 
 ROOT = Path(__file__).resolve().parents[1]
