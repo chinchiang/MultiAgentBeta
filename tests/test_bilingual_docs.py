@@ -60,3 +60,16 @@ def test_document_titles_name_the_current_release():
 def test_sample_report_is_the_report_generators_output():
     # docs/sample-report.md is the Chinese and English Markdown export of the run stored in docs/sample-report.json.
     subprocess.run([sys.executable, "scripts/render-sample-report.py", "--check"], cwd=ROOT, check=True)
+
+
+def unreleased_entries(half):
+    # The entries under each ### heading of the first ## section, which is the unreleased one: the counts, in order.
+    section = re.split(r"^## ", half, flags=re.M)[1]
+    return [len(re.findall(r"^- ", part, flags=re.M)) for part in re.split(r"^### ", section, flags=re.M)[1:]]
+
+
+def test_each_unreleased_changelog_section_has_as_many_entries_in_both_halves():
+    # The heading counts match even when one half gains an entry the other lacks; an entry is one line starting "- ".
+    chinese, english = halves("CHANGELOG.md")
+    assert chinese.split("\n## ", 1)[1].startswith("[未發佈]") and english.split("\n## ", 1)[1].startswith("[Unreleased]")
+    assert unreleased_entries(chinese) and unreleased_entries(chinese) == unreleased_entries(english)
