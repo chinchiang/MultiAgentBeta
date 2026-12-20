@@ -3,8 +3,10 @@
 # exists: package-release.py lists files with git ls-files, so a file staged with git add but missing from
 # source-manifest.sha256 fails here. It hashes the working tree, not the index, so after a partial git add -p CI decides.
 # Then each staged file must keep the line ending it has at HEAD and not mix CRLF with LF (scripts/check-line-endings.py).
-# Last, the documentation tests (a few seconds): the bilingual structure, the README tree, doc line references, line
-# endings and packaging records, which a wording change most often breaks.
+# Last, the documentation tests (about 3 seconds): the bilingual structure, the README tree, doc line references, line
+# endings and packaging records, which a wording change most often breaks. They run with git's GIT_INDEX_FILE, so
+# what they list is this commit's index; the ones that run git in a throwaway repository clear GIT_* themselves
+# (tests/conftest.py, isolated_git).
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 python=.venv/bin/python
@@ -12,7 +14,7 @@ python=.venv/bin/python
 if [ ! -x "$python" ]; then
   python=$(command -v python3 || command -v python || true)
   if [ -z "$python" ]; then
-    printf '%s\n' 'pre-commit: no Python for the manifest and line-ending checks (.venv, python3 or python); sh scripts/dev-env.sh venv creates .venv.' >&2
+    printf '%s\n' 'pre-commit: no Python for the manifest, line-ending and documentation checks (.venv, python3 or python); sh scripts/dev-env.sh venv creates .venv.' >&2
     exit 1
   fi
 fi
@@ -26,12 +28,9 @@ if ! "$python" scripts/check-line-endings.py --staged; then
   printf '%s\n' 'pre-commit: restore the line ending each file listed above has at HEAD, git add it and commit again.' >&2
   failed=1
 fi
-# Git exports GIT_INDEX_FILE to hooks, as an absolute path to this commit's index under git commit -a; the tests run
-# git in throwaway repositories, so they get a shell without it, or they would write into this commit's index.
 if "$python" -c "import pytest" 2>/dev/null; then
-  if ! (unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX
-        PYTHONPATH=backend "$python" -m pytest -q -rfEs -p no:cacheprovider tests/test_bilingual_docs.py \
-          tests/test_architecture_docs.py tests/test_doc_refs.py tests/test_line_endings.py tests/test_packaging.py); then
+  if ! PYTHONPATH=backend "$python" -m pytest -q -rfEs -p no:cacheprovider tests/test_bilingual_docs.py \
+       tests/test_architecture_docs.py tests/test_doc_refs.py tests/test_line_endings.py tests/test_packaging.py; then
     printf '%s\n' 'pre-commit: the documentation tests above failed; fix them and commit again.' >&2
     failed=1
   fi

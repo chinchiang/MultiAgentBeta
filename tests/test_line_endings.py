@@ -2,6 +2,11 @@ import importlib.util
 import subprocess
 from pathlib import Path
 
+import pytest
+
+# The staged checks run git in throwaway repositories (tests/conftest.py).
+pytestmark = pytest.mark.usefixtures("isolated_git")
+
 ROOT = Path(__file__).resolve().parents[1]
 
 

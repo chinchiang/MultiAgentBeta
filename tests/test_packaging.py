@@ -79,6 +79,7 @@ def _release_script():
     return module
 
 
+@pytest.mark.usefixtures("isolated_git")
 def test_release_ships_tracked_files_and_the_built_ui_only(tmp_path):
     import subprocess
     release = _release_script()
