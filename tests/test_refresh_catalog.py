@@ -30,3 +30,23 @@ def test_fetch_keeps_the_evidence_entries_it_does_not_fetch(tmp_path, monkeypatc
     monkeypatch.setattr(sys, "argv", ["refresh-catalog.py", "--fetch"])
     assert script.main() == 0
     assert (catalogs / "source-lock.json").read_bytes() == recorded
+
+
+def test_fetch_prefers_what_it_fetched_over_a_kept_entry_of_the_same_name(tmp_path, monkeypatch):
+    # Once a spec names a file that only a kept evidence entry named before, the fetched entry is the one recorded:
+    # the old entry, note and all, must not overwrite it.
+    catalogs = tmp_path / "catalogs"
+    shutil.copytree(REPO / "catalogs", catalogs)
+    lock = json.loads((catalogs / "source-lock.json").read_bytes())
+    script = _script(catalogs)
+    name = "llm-2026-download-denied.html"
+    script.source(name, "https://genai.owasp.org/example.pdf")
+    fetched = {"url": "https://genai.owasp.org/example.pdf", "commit": None, "file": "sources/" + name,
+               "sha256": lock[name]["sha256"], "final_url": "https://genai.owasp.org/example.pdf",
+               "retrieved_at": "2026-12-20T00:00:00+00:00"}
+    monkeypatch.setattr(script, "fetch", lambda item: (item[0], fetched if item[0] == name else lock[item[0]]))
+    monkeypatch.setattr(sys, "argv", ["refresh-catalog.py", "--fetch"])
+    assert script.main() == 0
+    rewritten = json.loads((catalogs / "source-lock.json").read_bytes())
+    assert rewritten[name] == fetched
+    assert rewritten["agentic-2026-download-denied.html"] == lock["agentic-2026-download-denied.html"]
