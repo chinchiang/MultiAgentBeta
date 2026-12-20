@@ -72,3 +72,21 @@ def test_entries_filter_by_standard_and_are_copies():
     assert len(registry.entries()) == sum(counts.values())
     llm[0]["title"] = "corrupted"
     assert next(e for e in registry.entries("LLM") if e["id"] == llm[0]["id"])["title"] != "corrupted"
+
+
+def test_every_tracked_source_file_is_pinned_in_the_source_lock():
+    # A capture nothing pins can sit in catalogs/sources/ unnoticed: two no-access pages did until #199.
+    import hashlib
+    import subprocess
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    # :/ and --full-name name the paths from the top of the Git checkout, so the list is the same when the tests run from
+    # a copy inside it (scripts/mutation-test.py copies them and catalogs/ into the ignored mutants/).
+    listed = subprocess.run(["git", "ls-files", "-z", "--full-name", ":/catalogs/sources/"], cwd=root, capture_output=True,
+                            check=True).stdout
+    tracked = sorted(name for name in listed.decode("utf-8").split("\0") if name)
+    lock = json.loads((root / "catalogs" / "source-lock.json").read_text(encoding="utf-8"))
+    pinned = {"catalogs/" + entry["file"]: entry["sha256"] for entry in lock.values()}
+    assert tracked
+    assert [name for name in tracked if name not in pinned] == []
+    assert {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in tracked} == {name: pinned[name] for name in tracked}
