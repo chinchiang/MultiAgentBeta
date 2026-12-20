@@ -9,6 +9,7 @@ def isolated_git(monkeypatch):
 
     A pre-commit hook gets GIT_INDEX_FILE, under git commit -a the absolute path of this commit's index, and git -c
     passes its settings in GIT_CONFIG_PARAMETERS; inherited, the throwaway repository's git would write into this
-    checkout's index or take on those settings. Tests that read this checkout's own index do not use this fixture."""
+    checkout's index or take on those settings. Tests that read this checkout's own index (test_bilingual_docs,
+    test_architecture_docs, test_every_tracked_text_file_keeps_one_line_ending) keep GIT_INDEX_FILE and do not use it."""
     for name in [name for name in os.environ if name.startswith("GIT_")]:
         monkeypatch.delenv(name)
