@@ -10,6 +10,9 @@ from pathlib import Path
 
 import pytest
 
+# Every test after the first runs git in a throwaway repository (tests/conftest.py).
+pytestmark = pytest.mark.usefixtures("isolated_git")
+
 ROOT = Path(__file__).resolve().parents[1]
 
 

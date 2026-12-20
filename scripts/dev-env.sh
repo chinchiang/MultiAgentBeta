@@ -28,9 +28,9 @@ if [ "$(cat "$lock_stamp" 2>/dev/null || true)" != "$lock_hash" ]; then
   "$py" -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock.txt -r requirements.dev.lock.txt
   printf '%s' "$lock_hash" > "$lock_stamp"
 fi
-# Git hooks: the pre-commit hook in scripts/git-hooks runs the manifest check. Only this repository's own setting is
-# written, and only when unset. A different value already set here is kept, with a notice that the manifest check is
-# off; a value set outside this repository (global or system) is overridden, with a notice that its hooks stop running
+# Git hooks: the pre-commit hook in scripts/git-hooks runs the manifest and line-ending checks and the documentation
+# tests. Only this repository's own setting is written, and only when unset. A different value already set here is
+# kept, with a notice that those checks are off; a value set outside this repository (global or system) is overridden, with a notice that its hooks stop running
 # here. Outside a Git checkout (an unpacked release) there is nothing to set.
 if git rev-parse --git-dir >/dev/null 2>&1; then
   local_hooks=$(git config --local --get core.hooksPath || true)
@@ -39,7 +39,7 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
     git config --local core.hooksPath scripts/git-hooks
     [ -z "$other_hooks" ] || printf '%s\n' "dev-env: core.hooksPath set to scripts/git-hooks in this repository; the hooks in $other_hooks no longer run here." >&2
   elif [ "$local_hooks" != scripts/git-hooks ]; then
-    printf '%s\n' "dev-env: core.hooksPath is $local_hooks, so scripts/git-hooks/pre-commit (the manifest check) does not run; git config --local core.hooksPath scripts/git-hooks turns it on." >&2
+    printf '%s\n' "dev-env: core.hooksPath is $local_hooks, so scripts/git-hooks/pre-commit (the manifest and line-ending checks and the documentation tests) does not run; git config --local core.hooksPath scripts/git-hooks turns it on." >&2
   fi
 fi
 [ "${1:-}" = "venv" ] && exit 0
