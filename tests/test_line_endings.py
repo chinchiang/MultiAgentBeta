@@ -6,7 +6,6 @@ import pytest
 
 # The tests that build a throwaway repository use isolated_git (tests/conftest.py); the first reads this checkout's
 # own index and keeps the GIT_INDEX_FILE a pre-commit hook passes.
-GIT = pytest.mark.usefixtures("isolated_git")
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,7 +45,7 @@ def test_a_file_is_crlf_lf_mixed_or_neither():
     assert ending(b"\x89PNG\r\n\x1a\n\0") is None
 
 
-@GIT
+@pytest.mark.usefixtures("isolated_git")
 def test_a_commit_keeps_each_files_line_ending(tmp_path):
     git = _repo(tmp_path, {"crlf.txt": b"a\r\nb\r\n", "lf.txt": b"a\nb\n", "catalogs/sources/page.html": b"a\r\nb\n"})
     git("commit", "-q", "-m", "start")
@@ -65,13 +64,13 @@ def test_a_commit_keeps_each_files_line_ending(tmp_path):
     ]
 
 
-@GIT
+@pytest.mark.usefixtures("isolated_git")
 def test_a_new_file_or_a_first_commit_may_take_either_ending(tmp_path):
     _repo(tmp_path, {"crlf.txt": b"a\r\n", "lf.txt": b"a\n"})
     assert _script().staged_problems(tmp_path) == []
 
 
-@GIT
+@pytest.mark.usefixtures("isolated_git")
 def test_the_staged_check_reads_the_index_not_the_working_tree(tmp_path):
     git = _repo(tmp_path, {"crlf.txt": b"a\r\n"})
     git("commit", "-q", "-m", "start")
@@ -81,7 +80,7 @@ def test_the_staged_check_reads_the_index_not_the_working_tree(tmp_path):
     assert _script().staged_problems(tmp_path) == []
 
 
-@GIT
+@pytest.mark.usefixtures("isolated_git")
 def test_a_renamed_file_keeps_the_line_ending_it_had_under_its_old_name(tmp_path):
     git = _repo(tmp_path, {"old.txt": b"".join(b"line %d\r\n" % n for n in range(9))})
     git("commit", "-q", "-m", "start")
@@ -91,7 +90,7 @@ def test_a_renamed_file_keeps_the_line_ending_it_had_under_its_old_name(tmp_path
     assert _script().staged_problems(tmp_path) == [("new.txt", "was CRLF at HEAD (as old.txt), staged as LF")]
 
 
-@GIT
+@pytest.mark.usefixtures("isolated_git")
 def test_symlinks_and_submodules_are_not_read_as_files(tmp_path):
     git = _repo(tmp_path, {"lf.txt": b"a\n"})
     git("commit", "-q", "-m", "start")
@@ -102,7 +101,7 @@ def test_symlinks_and_submodules_are_not_read_as_files(tmp_path):
     assert _script().staged_problems(tmp_path) == []
 
 
-@GIT
+@pytest.mark.usefixtures("isolated_git")
 def test_the_users_rename_setting_does_not_hide_a_copy_or_a_rename(tmp_path):
     # git diff reads diff.renames from the user's configuration: copies would label a copy C, false a rename A.
     lines = lambda end, count: b"".join(b"line %d" % n + end for n in range(count))
@@ -123,7 +122,7 @@ def test_the_users_rename_setting_does_not_hide_a_copy_or_a_rename(tmp_path):
         ], setting
 
 
-@GIT
+@pytest.mark.usefixtures("isolated_git")
 def test_a_symlink_replaced_by_a_file_is_checked_like_a_new_file(tmp_path):
     git = _repo(tmp_path, {"lf.txt": b"a\n"})
     (tmp_path / "mixed").symlink_to("lf.txt")
