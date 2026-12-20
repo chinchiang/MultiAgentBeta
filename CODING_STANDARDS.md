@@ -56,4 +56,4 @@ Read these when reviewing a diff; implementation does not need them. They hold o
 
 - Every statement of what ran and how it came out, in a PR body, `docs/VALIDATION.md` or `docs/image-validation.json`, names the artefact it rests on (a receipt, command output, `docker image inspect`, a CI log); a conclusion drawn from an exit status, a workflow or a precondition is marked as an inference and says what it rests on. Report a statement that does neither.
 - Common inferences: `verify-linux.sh` exiting 0 does not mean the frontend checks ran, since its last line names the skipped stages; a changed image ID does not mean a rebuild; check the `created` field in `docs/runtime-images.json`.
-- When the diff adds or removes tests or cases, report any number in the PR body that does not match what was measured after the change (test counts, case counts, the makeup of what failed before going from red to green).
+- When the diff adds or removes tests or cases, report any number in the PR body that does not match what was measured after the change (test counts, case counts, the makeup of what failed before the test went from red to green).
