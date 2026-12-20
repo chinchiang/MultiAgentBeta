@@ -1,5 +1,6 @@
 #!/bin/bash
-# Prepare a Claude Code session, local or cloud, so pytest, the manifest check and the frontend typecheck run.
+# Prepare a Claude Code session, local or cloud, so pytest, the manifest and line-ending checks, the documentation
+# tests and the frontend typecheck run.
 set -euo pipefail
 
 root="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
@@ -7,7 +8,8 @@ cd "$root"
 
 # Python: the hash-checked .venv, reinstalled only when requirements.lock.txt or requirements.dev.lock.txt changes (the rest of the machine's
 # environment, PostgreSQL and the scanner runtime, is scripts/dev-env.sh run in full).
-# It also points this repository's core.hooksPath, when unset, at scripts/git-hooks, whose pre-commit hook runs the manifest check.
+# It also points this repository's core.hooksPath, when unset, at scripts/git-hooks, whose pre-commit hook runs the manifest and
+# line-ending checks and the documentation tests.
 sh scripts/dev-env.sh venv
 
 # Frontend: install exactly the lockfile once; later sessions reuse the cached node_modules.

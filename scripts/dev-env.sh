@@ -30,8 +30,9 @@ if [ "$(cat "$lock_stamp" 2>/dev/null || true)" != "$lock_hash" ]; then
 fi
 # Git hooks: the pre-commit hook in scripts/git-hooks runs the manifest and line-ending checks and the documentation
 # tests. Only this repository's own setting is written, and only when unset. A different value already set here is
-# kept, with a notice that those checks are off; a value set outside this repository (global or system) is overridden, with a notice that its hooks stop running
-# here. Outside a Git checkout (an unpacked release) there is nothing to set.
+# kept, with a notice that those checks are off; a value set outside this repository (global or system) is
+# overridden, with a notice that its hooks stop running here. Outside a Git checkout (an unpacked release) there is
+# nothing to set.
 if git rev-parse --git-dir >/dev/null 2>&1; then
   local_hooks=$(git config --local --get core.hooksPath || true)
   if [ -z "$local_hooks" ]; then
