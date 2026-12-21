@@ -62,14 +62,18 @@ def test_sample_report_is_the_report_generators_output():
     subprocess.run([sys.executable, "scripts/render-sample-report.py", "--check"], cwd=ROOT, check=True)
 
 
+def unreleased_section(half):
+    # The first ## section of a CHANGELOG half, which is the unreleased one.
+    return re.split(r"^## ", half, flags=re.M)[1]
+
+
 def unreleased_entries(half):
-    # The entries under each ### heading of the first ## section, which is the unreleased one: the counts, in order.
-    section = re.split(r"^## ", half, flags=re.M)[1]
-    return [len(re.findall(r"^- ", part, flags=re.M)) for part in re.split(r"^### ", section, flags=re.M)[1:]]
+    # The number of entries under each ### heading of the unreleased section, in order.
+    return [len(re.findall(r"^- ", part, flags=re.M)) for part in re.split(r"^### ", unreleased_section(half), flags=re.M)[1:]]
 
 
 def test_each_unreleased_changelog_section_has_as_many_entries_in_both_halves():
     # The heading counts match even when one half gains an entry the other lacks; an entry is one line starting "- ".
     chinese, english = halves("CHANGELOG.md")
-    assert chinese.split("\n## ", 1)[1].startswith("[未發佈]") and english.split("\n## ", 1)[1].startswith("[Unreleased]")
+    assert unreleased_section(chinese).startswith("[未發佈]") and unreleased_section(english).startswith("[Unreleased]")
     assert unreleased_entries(chinese) and unreleased_entries(chinese) == unreleased_entries(english)
