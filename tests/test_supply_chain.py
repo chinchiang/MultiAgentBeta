@@ -5,8 +5,10 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import re
 import shutil
+import subprocess
 import tomllib
 import urllib.error
 from importlib import metadata
@@ -724,21 +726,24 @@ def test_the_tool_image_installs_debian_packages_from_one_fixed_snapshot_at_exac
 RETRY = ROOT / "scripts" / "retry-rate-limited.sh"
 
 
-def _retry(tmp_path, *outcomes):
+def _retry(tmp_path, *outcomes, delay="0", path="/usr/bin:/bin", args=None):
     # A fake command that prints and exits as `outcomes` says, one entry per call: (exit status, output).
-    import subprocess
     tmp_path.mkdir(parents=True)
     script = tmp_path / "fake.sh"
     calls = tmp_path / "calls"
     cases = "\n".join(f"  {i}) echo '{text}'; exit {code};;" for i, (code, text) in enumerate(outcomes, 1))
     script.write_text(f"#!/bin/sh\nn=$(($(cat '{calls}' 2>/dev/null || echo 0) + 1)); echo $n > '{calls}'\n"
                       f"case $n in\n{cases}\nesac\n")
-    result = subprocess.run(["bash", str(RETRY), "sh", str(script)], capture_output=True, text=True,
-                            env={"PATH": "/usr/bin:/bin", "RETRY_DELAY_SECONDS": "0"})
-    return result.returncode, int(calls.read_text()), result.stdout + result.stderr
+    command = ["sh", str(script)] if args is None else args
+    result = subprocess.run(["bash", str(RETRY), *command], capture_output=True, text=True,
+                            env={"PATH": path, "RETRY_DELAY_SECONDS": delay})
+    return result.returncode, int(calls.read_text()) if calls.exists() else 0, result.stdout + result.stderr
 
 
-@pytest.mark.skipif(shutil.which("bash") is None or __import__("os").name == "nt", reason="bash and POSIX tools required")
+POSIX = pytest.mark.skipif(shutil.which("bash") is None or os.name == "nt", reason="bash and POSIX tools required")
+
+
+@POSIX
 def test_a_rate_limited_registry_call_is_tried_again_and_any_other_failure_is_not(tmp_path):
     limited = (1, "toomanyrequests: Rate exceeded")
     assert _retry(tmp_path / "a", limited, (0, "done"))[:2] == (0, 2)
@@ -746,6 +751,21 @@ def test_a_rate_limited_registry_call_is_tried_again_and_any_other_failure_is_no
     assert _retry(tmp_path / "c", (1, "failed to solve: Dockerfile:3: unknown instruction"), (0, "done"))[:2] == (1, 1)
     status, calls, output = _retry(tmp_path / "d", *[limited] * 7)
     assert (status, calls) == (1, 6) and "still rate-limited after 6 tries" in output
+
+
+@POSIX
+def test_the_retry_script_refuses_to_run_without_what_it_needs(tmp_path):
+    # Each of these stops with exit 2 before the command runs, rather than passing for success or failing silently.
+    status, calls, output = _retry(tmp_path / "noargs", (0, "done"), args=[])
+    assert (status, calls) == (2, 0) and "usage" in output
+    status, calls, output = _retry(tmp_path / "delay", (0, "done"), delay="30s")
+    assert (status, calls) == (2, 0) and "RETRY_DELAY_SECONDS" in output
+    fakebin = tmp_path / "bin"
+    fakebin.mkdir()
+    (fakebin / "mktemp").write_text("#!/bin/sh\nexit 1\n")
+    (fakebin / "mktemp").chmod(0o755)
+    status, calls, output = _retry(tmp_path / "mktemp", (0, "done"), path=f"{fakebin}:/usr/bin:/bin")
+    assert (status, calls) == (2, 0) and "mktemp" in output
 
 
 def test_every_image_the_integration_workflow_builds_or_pulls_survives_a_registry_rate_limit():

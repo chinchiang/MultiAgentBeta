@@ -5,8 +5,14 @@
 # Up to 6 tries, waiting RETRY_DELAY_SECONDS (default 30) times the try number in between. Any other failure, such as
 # a broken Dockerfile, stops at once with the command's own exit status, so it costs no waiting.
 set -uo pipefail
+# Each of these stops before the command runs: a missing command would pass for success, a bad delay would fail only
+# after the first rate limit, and without a log no rate limit could be seen.
+[ $# -gt 0 ] || { printf '%s\n' 'retry-rate-limited: usage: retry-rate-limited.sh <command> [<argument>...]' >&2; exit 2; }
 delay="${RETRY_DELAY_SECONDS:-30}"
-log=$(mktemp)
+case "$delay" in
+  ''|*[!0-9]*) printf '%s\n' "retry-rate-limited: RETRY_DELAY_SECONDS must be a whole number of seconds, not '$delay'" >&2; exit 2;;
+esac
+log=$(mktemp) || { printf '%s\n' 'retry-rate-limited: mktemp failed, so a rate limit could not be told from another failure' >&2; exit 2; }
 trap 'rm -f "$log"' EXIT
 for attempt in 1 2 3 4 5 6; do
   "$@" 2>&1 | tee "$log"
