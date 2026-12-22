@@ -1,0 +1,35 @@
+"""Offline check of the native converter exposure, independent of package CVE checks."""
+import ctypes
+import errno
+import locale
+import os
+import sys
+from pathlib import Path
+
+
+def verify():
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.gnu_get_libc_version.restype = ctypes.c_char_p
+    libc.iconv_open.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+    libc.iconv_open.restype = ctypes.c_void_p
+    libc.iconv_close.argtypes = [ctypes.c_void_p]
+    if os.getuid() == 0 or os.environ.get("GCONV_PATH") or os.environ.get("LOCPATH"):
+        raise RuntimeError("Unexpected runtime identity or locale search path")
+    if locale.setlocale(locale.LC_CTYPE) not in {"C", "C.UTF-8", "C.utf8"} or sys.getfilesystemencoding() != "utf-8":
+        raise RuntimeError("C or C.UTF-8 locale and Python UTF-8 required")
+    for source, target in ((b"UTF-8", b"UTF-8"), (b"CP1255", b"UTF-8"), (b"UTF-8", b"CP1255")):
+        handle = libc.iconv_open(target, source)
+        if handle == ctypes.c_void_p(-1).value:
+            if source == target or ctypes.get_errno() != errno.EINVAL:
+                raise RuntimeError("Unexpected converter error")
+        else:
+            libc.iconv_close(handle)
+            if source != target:
+                raise RuntimeError("Native CP1255 conversion still available")
+    if any(Path("/usr/lib").glob("*/gconv/CP1255.so")):
+        raise RuntimeError("Native CP1255 module still present")
+    print("glibc", libc.gnu_get_libc_version().decode(), "UTF-8 available, native CP1255 disabled")
+
+
+if __name__ == "__main__":
+    verify()

@@ -62,6 +62,12 @@ jobs:
       - name: Build tools
         run: |
           bash scripts/retry-rate-limited.sh docker build -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:audit deploy/worker
+      - name: Check glibc exposure without changing vulnerability classification
+        run: |
+          for role in worker gitleaks osv tools; do
+            docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+              -v "$PWD/scripts/verify-glibc.py:/verify.py:ro" --entrypoint python3 "vibeaudit-$role:audit" -I /verify.py
+          done
       - name: Verify the native Python binding in isolation
         run: |
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges vibeaudit-tools:audit -c '

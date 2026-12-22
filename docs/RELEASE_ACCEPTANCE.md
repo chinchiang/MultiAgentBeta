@@ -2,6 +2,10 @@
 
 **2026-12-22 判定：阻擋發行。** 合併程式碼不會發布產品。歷史整合收據對應當時的映像。新版本仍需完成下列驗收。
 
+## Phase 2.6.4 glibc 暫時緩解
+
+[CVE-2026-146838](https://security-tracker.debian.org/tracker/CVE-2026-146838) 仍影響 Debian 13 鎖定的 glibc。執行映像不提供原生 CP1255 轉碼模組。CI 在唯讀、斷網環境檢查雙向轉碼不可用及 UTF-8 正常，保留 Python 自身的字元編碼支援。此項措施只縮減暴露面，不涵蓋主機、外部映像或自訂模組。保留套件紀錄、風險追蹤及合併阻擋。待 Debian 發布穩定修補後，更新基底索引、完整套件鎖與版本斷言，雙架構重掃並審查是否移除暫時措施。
+
 ## Phase 2.6.3 候選映像與待修項目
 
 [逐筆追蹤](phase-2-6-3-risks.csv)涵蓋 16 筆 Debian 公告及 1 筆 Pillow 公告。下文保留歷史結果。比較 #207 與 [#208 稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51010652308)，相同套件版本增加了 CVE-2026-146838（glibc），涉及 libc6 和 libc-bin。新公告未納入允許集合。追蹤清單的 P1、P2 表示處理優先順序，所有列均待查。映像欄位描述候選佈局，各架構收據才是實際安裝與命中的依據。
@@ -69,6 +73,10 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 # Phase 2.5 security remediation and release acceptance
 
 **Release blocked on 2026-12-22.** Merging does not publish a release. Historical integration receipts cover earlier images. The new build still needs the checks below.
+
+## Phase 2.6.4 temporary glibc mitigation
+
+[CVE-2026-146838](https://security-tracker.debian.org/tracker/CVE-2026-146838) remains open for the pinned Debian 13 glibc. Runtime images omit the native CP1255 conversion module. CI verifies both directions are unavailable and UTF-8 works offline on a read-only filesystem. Python codecs remain available. This reduces exposure within these images only. Hosts, external images and custom modules require separate review. Preserve package records, risk tracking and merge blocking. After a stable fix, update the base index, inventory and version checks, rescan both architectures and review retiring the mitigation.
 
 ## Phase 2.6.3 candidates and outstanding fixes
 

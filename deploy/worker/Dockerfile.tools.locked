@@ -43,6 +43,9 @@ RUN --mount=type=bind,from=node,source=/usr/local/lib/node_modules/npm,target=/o
  && node /opt/npm/bin/npm-cli.js ci --ignore-scripts --no-audit --no-fund \
  && ln -s /opt/vibe-tools/node_modules/.bin/promptfoo /usr/local/bin/promptfoo
 RUN mkdir -p /node_modules && ln -s /opt/vibe-tools/node_modules/playwright /node_modules/playwright
+# Temporary containment for CVE-2026-146838. Retain the libc package records.
+RUN --network=none python3 -I -c 'from pathlib import Path; module, = Path("/usr/lib").glob("*/gconv/CP1255.so"); module.unlink()'
+ENV LANG=C.UTF-8 LC_ALL=C.UTF-8
 ENV HOME=/tmp DO_NOT_TRACK=1 PROMPTFOO_DISABLE_TELEMETRY=1
 WORKDIR /tmp
 USER 65533:65533
