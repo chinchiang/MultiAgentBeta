@@ -100,6 +100,9 @@ jobs:
           canvas.drawString(10, 10, "fixture")
           canvas.save()
           assert pdf.getvalue().startswith(b"%PDF")
+          from pypdf import PdfReader
+          assert importlib.metadata.version("pypdf") == "7.2.0"
+          assert "fixture" in PdfReader(pdf).pages[0].extract_text()
           for name in ("pyrit", "reportlab"):
               d = importlib.metadata.distribution(name)
               sources = [Path(d.locate_file(f)) for f in d.files if str(f).endswith(".py")]
