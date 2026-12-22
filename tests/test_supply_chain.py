@@ -265,6 +265,7 @@ def packaged(tmp_path, monkeypatch):
     for name in ("pyproject.toml", "requirements.lock.txt", "frontend/package-lock.json", "docs/VALIDATION.md", *TOOL_IMAGE_INPUTS):
         (repo / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, repo / name)
+    shutil.copytree(ROOT / "deploy/scanners/locks", repo / "deploy/scanners/locks")
     (repo / "frontend" / "dist").mkdir(parents=True)
     (repo / "frontend" / "dist" / "index.html").write_text("<html>")
     subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
@@ -390,6 +391,18 @@ def test_the_release_archive_carries_a_tool_image_sbom_per_architecture_and_one_
     # One list names every file the release publishes with its sha256, in the format sha256sum -c reads.
     sums = (tmp_path / f"vibe-audit-{module.VERSION}.SHA256SUMS").read_text(encoding="ascii")
     published = [f"vibe-audit-{module.VERSION}.zip", f"vibe-audit-{module.VERSION}.cdx.json", *(path.name for path in tools.values())]
+    with zipfile.ZipFile(result["archive"]) as archive:
+        for role in ("gitleaks", "osv"):
+            for arch in TOOL_IMAGE_ARCHITECTURES:
+                name = f"{role}-{arch}"
+                path = Path(result["scanner_sboms"][name])
+                published.append(path.name)
+                assert archive.read(f"vibe-audit/{name}.cdx.json") == path.read_bytes()
+                bill = json.loads(path.read_bytes())
+                locks = ROOT / "deploy/scanners/locks" / role
+                assert bill["metadata"]["component"]["hashes"][0]["content"] + f"  scanner-{arch}" in (locks / "SHA256SUMS").read_text()
+                expected = {tuple(line.split()[:2]) for line in (locks / "modules.lock").read_text().splitlines()}
+                assert {(c["name"], c["version"]) for c in bill["components"]} == expected | {("stdlib", "v1.27.5")}
     assert sums == "".join(hashlib.sha256((tmp_path / name).read_bytes()).hexdigest() + "  " + name + "\n" for name in published)
     assert result["tools_sboms"] == {arch: str(path) for arch, path in tools.items()}
     assert result["checksums"] == str(tmp_path / f"vibe-audit-{module.VERSION}.SHA256SUMS")
@@ -935,6 +948,12 @@ def test_ci_summary_excludes_untrusted_text(monkeypatch, capsys):
 
 def test_native_build_pins_and_install_step_are_required(tmp_path):
     entries = drift().native_pins()
+    assert ("Go", "stdlib", "1.27.5", "deploy/scanners/build.sh") in entries
+    assert ("Go", "golang.org/x/crypto", "0.60.0", "deploy/scanners/locks/gitleaks/go.mod") in entries
+    shutil.copytree(ROOT / "deploy/scanners/locks", tmp_path / "deploy/scanners/locks")
+    (tmp_path / "deploy/scanners/locks/osv/go.sum").write_text("")
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        drift().scanner_pins(tmp_path)
     assert ("PyPI", "maturin", "1.16.0", "deploy/worker/base2048/maturin.txt") in entries
     assert ("crates.io", "pyo3", "0.29.0", "deploy/worker/base2048/Cargo.lock") in entries
     with pytest.raises(ValueError, match="Missing locked base2048"):
@@ -964,7 +983,13 @@ def test_image_checks_require_scanner_evidence_and_complete_comparison(tmp_path)
     results.append({"Class": "lang-pkgs", "Type": "gobinary", "Target": "usr/local/bin/osv-scanner"})
     with pytest.raises(ValueError, match="standard library"):
         audit.required_packages("osv", set(), results)
-    expected = audit.required_packages("osv", {"pkg:golang/stdlib@v1.27.3"}, results)
+    lines = (ROOT / "deploy/scanners/locks/osv/modules.lock").read_text().splitlines()
+    actual = {f"pkg:golang/{name.lower()}@{version}" for name, version, _ in map(str.split, lines)}
+    actual.add("pkg:golang/stdlib@v1.27.5")
+    for wrong in (actual | {"pkg:golang/stdlib@v1.27.3"}, actual - {audit.SCANNERS["osv"][1]}):
+        with pytest.raises(ValueError, match="Go inventory"):
+            audit.required_packages("osv", wrong, results)
+    expected = audit.required_packages("osv", actual, results)
     assert audit.SCANNERS["osv"][1] in expected
     assert any(item.startswith("pkg:deb/debian/libc6@") for item in expected)
     with pytest.raises(ValueError, match="Incomplete"):
@@ -976,6 +1001,15 @@ def test_image_checks_require_scanner_evidence_and_complete_comparison(tmp_path)
             {"Severity": "CRITICAL", "VulnerabilityID": "TEST-1", "PkgName": "pkg", "InstalledVersion": "1"}, {"Severity": "LOW", "VulnerabilityID": "TEST-2"}
         ]}]}))
     assert audit.advisory_diff(tmp_path, roles)["added"] == ["TEST-1"]
+    baseline = tmp_path / "prior.csv"
+    baseline.write_text("advisory,current_amd64_priority,current_amd64_and_fixes\nTEST-1,P1,osv/pkg@1\n")
+    for role in roles:
+        result = {"Type": "gobinary", "Vulnerabilities": [
+            {"Severity": "HIGH", "VulnerabilityID": "TEST-1", "PkgName": "pkg", "InstalledVersion": "1"}
+        ]} if role == "osv" else {}
+        (tmp_path / role / "vulnerabilities.json").write_text(json.dumps({"Results": [result]}))
+    changes = audit.advisory_diff(tmp_path, roles, baseline)
+    assert not changes["added"] and audit.blocked_for_pr(changes, [])
 
 
 def test_pr_image_gate_uses_base_commit_and_never_skips_the_matrix():

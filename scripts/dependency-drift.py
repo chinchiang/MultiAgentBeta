@@ -240,8 +240,36 @@ def markdown(rows, show_all):
     return "\n".join(lines) + "\n"
 
 
+def scanner_pins(root):
+    directory = root / "deploy/scanners/locks"
+    if root != ROOT and not directory.exists():
+        return []  # PR base before scanner builds were introduced.
+    entries = [("Go", "stdlib", "1.27.5", "deploy/scanners/build.sh")]
+    for role in ("gitleaks", "osv"):
+        path = directory / role / "go.mod"
+        lines = path.read_text(encoding="ascii").splitlines()
+        if lines[:5] != [f"module vibeaudit.local/{role}", "", "go 1.27.5", "", "require ("] or lines[-1] != ")":
+            raise ValueError("Unexpected scanner module format")
+        sums = set(path.with_name("go.sum").read_text(encoding="ascii").splitlines())
+        locked = set()
+        for line in lines[5:-1]:
+            match = re.fullmatch(r"\s+(\S+) (v\S+) // indirect", line)
+            if not match:
+                raise ValueError("Invalid scanner pin")
+            name, version = match.groups()
+            locked.add((name, version))
+            entries.append(("Go", name, version[1:], path.relative_to(root).as_posix()))
+        verified = {tuple(line.split()[:2]) for line in sums if re.fullmatch(r"\S+ v\S+ h1:[A-Za-z0-9+/]{43}=", line)}
+        embedded = path.with_name("modules.lock").read_text(encoding="ascii").splitlines()
+        if not embedded or not locked <= verified or any(
+            line not in sums or tuple(line.split()[:2]) not in locked for line in embedded
+        ):
+            raise ValueError("Scanner dependency checksum mismatch")
+    return entries
+
+
 def native_pins(root=ROOT):
-    """Additional OSV inputs for the isolated wheel builder."""
+    """Additional OSV inputs for the isolated wheel builder and scanners."""
     directory = root / "deploy/worker/base2048"
     builder = PIN.match((directory / "maturin.txt").read_text(encoding="ascii"))
     if not builder:
@@ -255,7 +283,7 @@ def native_pins(root=ROOT):
         entries.append(("crates.io", crate["name"], crate["version"], "deploy/worker/base2048/Cargo.lock"))
     if len(entries) == 1:
         raise ValueError("No locked Rust dependencies")
-    return entries
+    return entries + scanner_pins(root)
 
 
 def advisory_report():

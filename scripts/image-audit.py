@@ -50,7 +50,12 @@ def required_packages(role, actual, results):
             raise ValueError("Missing scanner binary result")
         if not any(p.startswith("pkg:golang/stdlib@v") for p in actual):
             raise ValueError("Missing Go standard library")
-        required.add(module)
+        lines = (ROOT / "deploy/scanners/locks" / role / "modules.lock").read_text(encoding="ascii").splitlines()
+        locked = {f"pkg:golang/{name.lower()}@{version}" for name, version, _ in map(str.split, lines)}
+        locked.add("pkg:golang/stdlib@v1.27.5")
+        if module not in locked or {p for p in actual if p.startswith("pkg:golang/")} != locked:
+            raise ValueError("Unexpected Go inventory")
+        required.update(locked)
     return required
 
 
@@ -72,17 +77,20 @@ def advisory_diff(directory, roles, baseline=ROOT / BASELINE):
         raise ValueError("Incomplete image set")
     prior = known_high(baseline)
     matches = set()
+    embedded = set()
     for role in roles:
         data = read(directory / role / "vulnerabilities.json")
         for result in data["Results"]:
             for item in result.get("Vulnerabilities", []):
                 if item["Severity"] in {"HIGH", "CRITICAL"}:
                     key = f"{role}/{item['PkgName']}@{item['InstalledVersion']}"
+                    if result.get("Type") == "gobinary":
+                        embedded.add(key)
                     matches.add((item["VulnerabilityID"], key, item["Severity"]))
     current = {v for v, _, _ in matches}
     previous = {v for v, _ in prior}
     regressions = [{"advisory": v, "component": key, "severity": level}
-                   for v, key, level in sorted(matches) if level == "CRITICAL" or (v, key) not in prior]
+                   for v, key, level in sorted(matches) if level == "CRITICAL" or key in embedded or (v, key) not in prior]
     return {"baseline": "phase-2-5 amd64", "added": sorted(current - previous),
             "still_detected": sorted(current & previous), "no_longer_detected": sorted(previous - current),
             "regressions": regressions}

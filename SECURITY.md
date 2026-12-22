@@ -35,7 +35,7 @@ PR 的 `dependency-regressions` 用同一次 OSV 查詢檢查相對於基底新�
 
 ## 驗證發行物
 
-發行物由 `.github/workflows/release.yml` 在推上版本 tag 時於 GitHub Actions 建置，不在維護者的電腦上打包。每個 Release 附上 zip、zip 內同樣附帶的 CycloneDX SBOM、工具映像的 SBOM（amd64 與 arm64 各一份：`-tools-amd64.cdx.json`、`-tools-arm64.cdx.json`）與 `SHA256SUMS`，每個檔案都有 GitHub 以 Sigstore 簽署的建置來源證明（build provenance）。下載後：
+發行物由 `.github/workflows/release.yml` 在推上版本 tag 時於 GitHub Actions 建置，不在維護者的電腦上打包。每個 Release 附上 zip、zip 內同樣附帶的 CycloneDX SBOM、工具映像的 SBOM（amd64 與 arm64 各一份：`-tools-amd64.cdx.json`、`-tools-arm64.cdx.json`）、兩個掃描器各架構的執行檔 SBOM 與 `SHA256SUMS`，每個檔案都有 GitHub 以 Sigstore 簽署的建置來源證明（build provenance）。下載後：
 
 ```sh
 sha256sum -c vibe-audit-<版本>.SHA256SUMS
@@ -83,7 +83,7 @@ Every PR runs `image-regressions` against the base commit's `docs/phase-2-5-advi
 
 ## Verifying a Release
 
-Releases are built by `.github/workflows/release.yml` in GitHub Actions when a version tag is pushed, not packaged on a maintainer's machine. Each release carries the zip, the CycloneDX SBOM it also holds, the tool image's SBOMs (one each for amd64 and arm64: `-tools-amd64.cdx.json`, `-tools-arm64.cdx.json`) and `SHA256SUMS`, and every file has build provenance signed by GitHub through Sigstore. After downloading:
+Releases are built by `.github/workflows/release.yml` in GitHub Actions when a version tag is pushed, not packaged on a maintainer's machine. Each release carries the zip, the CycloneDX SBOM it also holds, the tool image's SBOMs (one each for amd64 and arm64: `-tools-amd64.cdx.json`, `-tools-arm64.cdx.json`), per-architecture executable SBOMs for both scanners and `SHA256SUMS`, and every file has build provenance signed by GitHub through Sigstore. After downloading:
 
 ```sh
 sha256sum -c vibe-audit-<version>.SHA256SUMS

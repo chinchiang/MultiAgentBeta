@@ -28,6 +28,10 @@
 | platform | [Python 3.12 slim trixie](https://hub.docker.com/_/python/tags?name=3.12-slim-trixie) 的多架構摘要仍為 `d3483490…70c14`。[Debian](https://security-tracker.debian.org/tracker/) 對 sqlite3 六筆、util-linux 四筆、ncurses、systemd、acl、dpkg、perl 各一筆的 trixie 狀態均為 open。追蹤穩定版更新，有修補後同步檢查基底摘要、快照與鎖定版本。|
 | tools | [PyRIT 1.1.0](https://pypi.org/pypi/pyrit/1.1.0/json) 要求 Pillow ≥12.2.0，也依賴 [ReportLab 5.0.1](https://pypi.org/pypi/reportlab/5.0.1/json) 這個已鎖定的版本，後者要求 Pillow ≥9.0.0。`--pillow` 核對兩者的無條件相依。待 PyPI 列出修補版後更新雜湊、重建工具映像並複查。|
 
+**掃描器重建候選版**　保留上表為歷史基準。兩個 `-va1` 映像改由 Go 1.27.5 建置。Gitleaks 更新 x/crypto 至 0.60.0、x/text 至 0.44.0、compress 至 1.20.2，並更新 brotli、rardecode/v2、xz、x/sys 和 x/sync。OSV-Scanner 保留原模組版本。Go 代理伺服器記錄的 Gitleaks 來源為 `8d1f98c7967eb1e79cb44ac6241a124e145d2165`，GitHub 標籤為 `83d9cd684c87d95d656c1458ef04895a7f1cbd8e`。比對只見發行設定與測試符號連結差異。OSV-Scanner 來源為 `5c1b03db0f3b2748c69987dccbe5b360ed0135f7`。
+
+更新時檢閱 `deploy/scanners/locks` 的 go.mod、go.sum 與授權。兩個架構均須以斷網編譯驗證內嵌清單（modules.lock）與執行檔 SHA256SUMS，再比對實際映像。發行 SBOM 只列執行檔與內嵌元件，Go h1 為模組內容校驗值。任何 Go HIGH 或 CRITICAL 都會擋下 PR。若驗收失敗，停用候選映像並還原整組變更，舊映像仍受發行限制。
+
 每次稽核的 `openvex.json` 以映像 ID 列出當次 HIGH 與 CRITICAL，狀態一律為 `under_investigation`。這份紀錄不授予豁免，也不涵蓋僅由 OSV 或 PyPI 回報的公告。
 
 ## 發行路徑與證據
@@ -69,6 +73,10 @@ The [register](phase-2-5-advisories.csv) groups Trivy matches by advisory ID. Ar
 | platform | 2 P0, 33 P2 | 15 P2 | Review Debian advisories and digests weekly |
 | scanner | 60 P1, 2 P2 | 42 P1 | Track upstream releases or reviewed reproducible Go builds |
 | tools | 22 P1 | 0 | Mount npm only during builds and track Pillow separately |
+
+**Scanner rebuild candidate**  The table above records the historical baseline. Both `-va1` images use Go 1.27.5. Gitleaks moves to x/crypto 0.60.0, x/text 0.44.0 and compress 1.20.2, with updates to brotli, rardecode/v2, xz, x/sys and x/sync. OSV-Scanner retains its module versions. The Go proxy records Gitleaks at `8d1f98c7967eb1e79cb44ac6241a124e145d2165`, while the GitHub tag points to `83d9cd684c87d95d656c1458ef04895a7f1cbd8e`. Only release configuration and a test symlink differed in the comparison. OSV-Scanner comes from `5c1b03db0f3b2748c69987dccbe5b360ed0135f7`.
+
+Review go.mod, go.sum and licenses under `deploy/scanners/locks` on updates. Verify modules.lock and executable SHA256SUMS by compiling offline for both architectures, then compare actual images. Release scanner SBOMs cover executables and embedded components only. Go h1 is the module content checksum. Any Go HIGH or CRITICAL fails the PR check. If acceptance fails, disable the candidate and revert the changes together. Release restrictions still apply to older images.
 
 On the same database, 63 original IDs left the HIGH/CRITICAL list, 56 remain and OSV-Scanner 2.8.0 adds CVE-2026-97050. Gitleaks 8.30.1 and OSV-Scanner have 41 and 5 embedded Go package matches including shared IDs. OSV needs Go 1.27.5 or later in place of 1.27.3. Both require replacement binaries.
 
