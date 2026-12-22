@@ -745,12 +745,13 @@ def test_the_tool_image_recipe_builds_from_the_images_its_locked_build_does():
         return froms
     recipe = (ROOT / "deploy/worker/Dockerfile.tools.locked").read_text(encoding="utf-8")
     *locked, projection = dockerfile_froms(recipe)
+    assert locked.pop(4)[1:] == ("scratch", "tools-python")
     assert projection[1:] == ("scratch", "tools-node")
     assert all(re.fullmatch(r"\S+@sha256:[0-9a-f]{64}", image) for _, image, _ in locked)
     # Two files that both read as no FROM at all would otherwise compare equal.
     assert locked
     # The native build stages do not participate in the amd64 lock refresh.
-    assert [alias for _, _, alias in locked] == ["node", "buildpython", "base2048", "tools-python", ""]
+    assert [alias for _, _, alias in locked] == ["node", "buildpython", "base2048", "python-deps", ""]
     assert locked[1][1] == locked[-2][1] == locked[-1][1]
     assert pinned_froms("Dockerfile.tools") == [locked[0], locked[-1]]
 
@@ -1112,7 +1113,10 @@ def test_platform_lock_cannot_expand_itself(tmp_path):
     spec.loader.exec_module(audit)
     lock = audit.read(ROOT / audit.BASELINE)
     assert set(lock["platforms"]) == {"amd64", "arm64"}
-    assert audit.debian_inventory(lock, "amd64", "tools") != audit.debian_inventory(lock, "arm64", "tools")
+    for arch in ("amd64", "arm64"):
+        packages = {p.split("/")[-1].split("@")[0] for p in audit.debian_inventory(lock, arch, "tools")}
+        assert {"libsqlite3-0", "libodbc2", "libltdl7"} <= packages
+        assert not packages & {"dpkg", "util-linux", "perl-base", "libc-bin", "bash"}
     for arch in lock["platforms"]:
         allowed = audit.reviewed_high(ROOT / "docs/phase-2-5-advisories.csv", arch)
         assert allowed == audit.platform_high(lock, arch)

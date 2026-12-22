@@ -49,7 +49,8 @@ def required_packages(role, actual, results):
         raise ValueError("Missing language scan")
     required = {"pkg:deb/debian/base-files@13.8+deb13u8", "pkg:deb/debian/libc6@2.41-12+deb13u6"}
     if role == "tools":
-        required.add("pkg:pypi/pip@25.0.1")
+        if any(p.startswith("pkg:pypi/pip@") for p in actual):
+            raise ValueError("Unexpected installer in Python runtime")
         if "node-pkg" in types or any(p.startswith("pkg:npm/") for p in actual):
             raise ValueError("Node packages in Python runtime")
     elif role == "tools-node":

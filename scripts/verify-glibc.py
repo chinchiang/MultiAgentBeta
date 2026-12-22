@@ -17,7 +17,8 @@ def verify():
         raise RuntimeError("Unexpected runtime identity or locale search path")
     if locale.setlocale(locale.LC_CTYPE) not in {"C", "C.UTF-8", "C.utf8"} or sys.getfilesystemencoding() != "utf-8":
         raise RuntimeError("C or C.UTF-8 locale and Python UTF-8 required")
-    for source, target in ((b"UTF-8", b"UTF-8"), (b"CP1255", b"UTF-8"), (b"UTF-8", b"CP1255")):
+    for source, target in ((b"UTF-8", b"UTF-8"), (b"CP1255", b"UTF-8"), (b"UTF-8", b"CP1255"),
+                           (b"CP1258", b"UTF-8"), (b"UTF-8", b"CP1258")):
         handle = libc.iconv_open(target, source)
         if handle == ctypes.c_void_p(-1).value:
             if source == target or ctypes.get_errno() != errno.EINVAL:
@@ -25,10 +26,10 @@ def verify():
         else:
             libc.iconv_close(handle)
             if source != target:
-                raise RuntimeError("Native CP1255 conversion still available")
-    if any(Path("/usr/lib").glob("*/gconv/CP1255.so")):
-        raise RuntimeError("Native CP1255 module still present")
-    print("glibc", libc.gnu_get_libc_version().decode(), "UTF-8 available, native CP1255 disabled")
+                raise RuntimeError("Native CP1255/CP1258 conversion still available")
+    if any(Path("/usr/lib").glob("*/gconv/CP125[58].so")):
+        raise RuntimeError("Native CP1255/CP1258 module still present")
+    print("glibc", libc.gnu_get_libc_version().decode(), "UTF-8 available, native CP1255/CP1258 disabled")
 
 
 if __name__ == "__main__":

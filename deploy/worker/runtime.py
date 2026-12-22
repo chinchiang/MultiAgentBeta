@@ -19,7 +19,7 @@ def query(*argv):
     return subprocess.check_output(argv, text=True)  # noqa: S603
 
 
-def assemble(node=False):
+def assemble(node=False, python_tools=False):
     # The mounted worker uses asyncio, SSL, subprocess and ctypes. UUID falls back
     # to the standard library implementation without the optional _uuid extension.
     std = Path("/usr/local/lib/python3.12")
@@ -35,6 +35,26 @@ def assemble(node=False):
     owners = {"base-files", "ca-certificates"}
     paths = set()
     binaries = [Path("/usr/local/bin/python3.12"), *(ROOT / std.relative_to("/") / "lib-dynload").glob("*.so")]
+    if python_tools:
+        # Keep SQLite and the locked Python closure, excluding the base image's installer.
+        lib = ROOT / std.relative_to("/")
+        shutil.copytree(std / "sqlite3", lib / "sqlite3")
+        sqlite, = (std / "lib-dynload").glob("_sqlite3.*.so")
+        install(str(sqlite))
+        binaries.append(sqlite)
+        site = std / "site-packages"
+        shutil.copytree(site, lib / "site-packages", symlinks=True, ignore=lambda d, names: {
+            n for n in names if n == "__pycache__" or (Path(d) == site and (n == "pip" or n.startswith("pip-")))})
+        install("/usr/local/bin/st")
+        for alias in ("python", "python3.12"):
+            (ROOT / "usr/local/bin" / alias).symlink_to("python3")
+        # Wheel extensions load these libraries dynamically. Scan only trusted Debian binaries with ldd.
+        for name in ("libodbc.so.2", "libstdc++.so.6", "libgcc_s.so.1", "libpthread.so.0", "librt.so.1",
+                     "libdl.so.2", "libutil.so.1", "libresolv.so.2"):
+            library, = Path("/usr/lib").glob("*-linux-gnu/" + name)
+            paths.add(str(library).removeprefix("/usr"))
+            if name in {"libodbc.so.2", "libstdc++.so.6"}:
+                binaries.append(library)
     if node:
         binaries.append(Path("/usr/local/bin/node"))
         # Promptfoo loads the libSQL native addon at runtime.
@@ -80,4 +100,4 @@ def assemble(node=False):
 
 
 if __name__ == "__main__":
-    assemble(sys.argv[1:] == ["--node"])
+    assemble(sys.argv[1:] == ["--node"], sys.argv[1:] == ["--python-tools"])

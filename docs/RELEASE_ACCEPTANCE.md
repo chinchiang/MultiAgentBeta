@@ -2,6 +2,12 @@
 
 **2026-12-22 判定：阻擋發行。** 合併程式碼不會發布產品。歷史整合收據對應當時的映像。新版本仍需完成下列驗收。
 
+## Phase 2.6.5 Python 工具映像
+
+從鎖定的建置環境複製 Python、工具及必要共用函式庫，保留 14 個 Debian 套件的版本與著作權記錄。對照 #213 的 89 個套件，排除套件管理器、Shell 與 util-linux。僅保留原先已審查的六筆 SQLite 命中作為回歸比較，所有 HIGH 仍阻擋發行。原生 CP1255、CP1258 轉碼必須停用。必須在兩架構重建、比對軟體物料清單（SBOM）並完成工具整合測試。
+
+PyRIT 的文字中繼使用 SQLite，且 PyRIT 與 ReportLab 仍要求 Pillow。Schemathesis 透過 st 執行。兩者暫時共用 Python 映像，分開執行時仍會帶入對方相依。若要再拆分，先各自鎖定完整相依並驗證 Schemathesis 可排除 Pillow。歷史公告表保留原始範圍。
+
 ## Phase 2.6.4 glibc 暫時緩解
 
 [CVE-2026-146838](https://security-tracker.debian.org/tracker/CVE-2026-146838) 仍影響 Debian 13 鎖定的 glibc。執行映像不提供原生 CP1255 轉碼模組。CI 在唯讀、斷網環境檢查雙向轉碼不可用及 UTF-8 正常，保留 Python 自身的字元編碼支援。此項措施只縮減暴露面，不涵蓋主機、外部映像或自訂模組。保留套件紀錄、風險追蹤及合併阻擋。待 Debian 發布穩定修補後，更新基底索引、完整套件鎖與版本斷言，雙架構重掃並審查是否移除暫時措施。
@@ -73,6 +79,12 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 # Phase 2.5 security remediation and release acceptance
 
 **Release blocked on 2026-12-22.** Merging does not publish a release. Historical integration receipts cover earlier images. The new build still needs the checks below.
+
+## Phase 2.6.5 Python tool image
+
+Copy Python, tools and required shared libraries from the pinned builder. Retain versions and copyrights for 14 Debian packages, down from 89 in #213. Exclude package managers, shells and util-linux. Retain only the six reviewed SQLite matches for regression comparison. All HIGH matches still block releases. Native CP1255 and CP1258 conversions must be unavailable. Rebuild both architectures, compare SBOMs and run the tool integration suite.
+
+The PyRIT text relay uses SQLite. PyRIT and ReportLab still require Pillow. Schemathesis runs via st. Both tools still share an image and carry each other's dependencies. A further split requires separate locked closures and verification that Schemathesis can omit Pillow. Historical registers retain their original scope.
 
 ## Phase 2.6.4 temporary glibc mitigation
 

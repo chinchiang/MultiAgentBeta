@@ -79,11 +79,13 @@ jobs:
           docker run "${flags[@]}" --entrypoint node vibeaudit-tools-node:audit -e 'require("playwright")'
           docker run "${flags[@]}" vibeaudit-tools:audit -I -c '
           import shutil
-          assert shutil.which("st") and not any(shutil.which(name) for name in ("node", "npm", "promptfoo"))'
+          assert shutil.which("st") and not any(shutil.which(name) for name in ("node", "npm", "promptfoo", "sh", "dpkg", "apt", "perl"))'
+          docker run "${flags[@]}" --tmpfs /tmp --entrypoint st vibeaudit-tools:audit --version
       - name: Verify the native Python binding in isolation
         run: |
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges vibeaudit-tools:audit -c '
-          import base2048, importlib.metadata
+          import base2048, importlib.metadata, importlib.util, pyodbc
+          assert importlib.util.find_spec("pip") is None
           import sqlite3, sys, json, locale
           from pathlib import Path
           from PIL import Image

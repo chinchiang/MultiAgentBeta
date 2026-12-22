@@ -386,8 +386,12 @@ def _tool_image_components(root):
     the apt sources' Suites name; Suites that are missing, name an alias or anything but a codename, or name more than
     one release are refused (_debian_release)."""
     dockerfile = re.sub(r"\\\r?\n\s*", " ", (root/"deploy"/"worker"/"Dockerfile.tools.locked").read_text(encoding="utf-8"))
-    # Only the reviewed scratch projection may copy the assembled Node rootfs.
-    projection = "FROM scratch AS tools-node\nCOPY --from=4 /rootfs/ /\n"
+    # Accept only these two rootfs copies from the pinned build stages.
+    python_projection = "FROM scratch AS tools-python\nCOPY --from=python-deps /rootfs/ /\n"
+    if dockerfile.count(python_projection) != 1:
+        raise ValueError("Missing locked Python runtime projection")
+    dockerfile = dockerfile.replace(python_projection, "")
+    projection = "FROM scratch AS tools-node\nCOPY --from=5 /rootfs/ /\n"
     if dockerfile.count(projection) != 1:
         raise ValueError("Missing locked Node runtime projection")
     dockerfile = dockerfile.replace(projection, "")
@@ -438,7 +442,7 @@ def _tool_image_components(root):
         raise ValueError("Dockerfile.tools.locked has no FROM")
     # The last FROM is the image itself, named or not; an earlier stage is in it only as far as files are copied from it.
     # An ARG declared again without a value keeps the one it was set to, as in Docker.
-    if len(images) != 5 or stages.get("tools-python") != images[-1]:
+    if len(images) != 5 or stages.get("python-deps") != images[-1]:
         raise ValueError("Mismatched Python stages for tool runtimes")
     final_args, global_args = {}, {}
     for arg in args:
