@@ -2,7 +2,7 @@
 # requirements.dev.lock.txt, requirements.mutation.lock.txt, requirements.audit.lock.txt, frontend/package-lock.json and
 # the tool image's deploy/worker/locks (python-requirements.txt, python-build-requirements.txt, package-lock.json) lags
 # behind its registry, and which pinned versions OSV lists an advisory for. The advisories alone are also checked on
-# every pull request (the advisories job in ci.yml). The report lands in the job summary; the job fails only on an advisory.
+# every pull request (the advisories job in ci.yml). The report lands in the job summary; unaccepted advisories and incomplete checks fail the job.
 # Nothing is upgraded here: pins change through scripts/hash-lock.py and npm after a review.
 name: dependency-drift
 
@@ -29,3 +29,16 @@ jobs:
       - run: |
           set -o pipefail
           python scripts/dependency-drift.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Track Pillow fixes independently of OSV
+        if: always()
+        run: python scripts/dependency-drift.py --pillow
+      - name: Inventory active and deprecated dependencies even if OSV failed
+        if: always()
+        run: python scripts/dependency-drift.py --inventory > "$RUNNER_TEMP/inventory.json"
+        id: inventory
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.inventory.outcome == 'success'
+        with:
+          name: dependency-inventory-${{ github.sha }}
+          path: ${{ runner.temp }}/inventory.json
+          if-no-files-found: error

@@ -67,11 +67,25 @@ for (const artifact of run.artifacts) {
   assert.equal(evidence.run_id, run.id);
   assert.equal(evidence.id, artifact.id);
 }
+const summary = {workflow: 'finished', coverage: 'partial', gap_count: run.gaps.length,
+  unresolved_count: 1, evidence_integrity: 'verified'};
+assert.deepEqual(run.report_summary, {...summary, evidence_integrity: 'unchecked'});
 for (const format of ['markdown', 'json', 'sarif']) {
   const report = await request(`/runs/${run.id}/report?format=${format}`);
-  if (format === 'json') assert.equal(report.id, run.id);
-  else if (format === 'sarif') { assert.equal(report.version, '2.1.0'); assert(report.runs.length); }
-  else assert(/demo|synthetic|合成|示範/i.test(report));
+  if (format === 'json') {
+    assert.equal(report.id, run.id);
+    assert.deepEqual(report.report_summary, summary);
+  } else if (format === 'sarif') {
+    assert.equal(report.version, '2.1.0');
+    const properties = report.runs[0].properties;
+    assert.equal(properties.synthetic, true);
+    assert.equal(properties.status, run.status);
+    assert.equal(properties.stage, run.stage);
+    assert.deepEqual(properties.report_summary, summary);
+  } else {
+    assert(/demo|synthetic|合成|示範/i.test(report));
+    assert(report.includes('Coverage: partial') && report.includes('Evidence integrity: verified'));
+  }
 }
 
 // Use the actual components without adding testing exports to the production bundle.
@@ -121,6 +135,7 @@ const tabs = ['overview', 'trace', 'findings', 'evidence', 'activity'];
 for (const tab of tabs) {
   const html = render(components.RunDetail, { run, tab, setTab: noop, action: async () => {}, busy: '' });
   assert(html.includes('合成示範'), `Missing synthetic banner in ${tab}`);
+  assert(html.includes('部分涵蓋') && html.includes('未決案例 1'));
   assert(html.includes('未完整完成'), `Missing truthful completion state in ${tab}`);
   assert(html.includes(`tab-${tab}`));
   if (tab === 'trace') for (const threat of run.threat_model.threats) assert(html.includes(threat.id));
@@ -134,6 +149,7 @@ i18n.setLang('en');
 for (const tab of tabs) {
   const html = render(components.RunDetail, { run, tab, setTab: noop, action: async () => {}, busy: '' });
   assert(html.includes('Synthetic demo · not a real security assessment'), `Missing English synthetic banner in ${tab}`);
+  assert(html.includes('Partial coverage') && html.includes('Unresolved cases 1'));
   assert(html.includes('Incomplete') && !html.includes('未完整完成'), `Completion state not in English in ${tab}`);
   assert(html.includes('Overview and models') && !html.includes('總覽與模型'), `Tabs not in English in ${tab}`);
 }

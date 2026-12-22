@@ -208,7 +208,7 @@ def test_osv_ids_come_from_the_provisioned_archives(tmp_path):
     import zipfile
     for ecosystem, names in [("PyPI", ["PYSEC-2024-1.json", "GHSA-2222-3333-4444.json"]), ("npm", ["MAL-2025-7.json", "README"]),
                              ("Go", ["GO-2025-9.json"])]:
-        archive = tmp_path / "osv-scanner" / ecosystem / "all.zip"
+        archive = tmp_path / "osv-scalibr" / ecosystem / "all.zip"
         archive.parent.mkdir(parents=True)
         with zipfile.ZipFile(archive, "w") as bundle:
             for name in names:
@@ -219,19 +219,20 @@ def test_osv_ids_come_from_the_provisioned_archives(tmp_path):
 
 def test_an_unverified_ecosystem_beside_the_pinned_databases_is_refused(tmp_path):
     import pytest
+    from datetime import UTC, datetime
     from vibe_audit.resource_manifest import file_hash, resource_manifest
     entries = []
     for ecosystem in ("PyPI", "npm", "Go"):
-        archive = tmp_path / "osv-scanner" / ecosystem / "all.zip"
+        archive = tmp_path / "osv-scalibr" / ecosystem / "all.zip"
         archive.parent.mkdir(parents=True)
         archive.write_bytes(ecosystem.encode())
         if ecosystem != "Go":
             entries.append({"ecosystem": ecosystem, "bytes": archive.stat().st_size, "sha256": file_hash(archive)})
-    (tmp_path / "manifest.json").write_text(json.dumps({"schema_version": 1, "scanner_version": "2.3.5", "ecosystems": entries}))
+    (tmp_path / "manifest.json").write_text(json.dumps({"schema_version": 1, "scanner_version": "2.8.0", "ecosystems": entries, "downloaded_at": datetime.now(UTC).isoformat()}))
     with pytest.raises(ValueError, match="unverified"):
         resource_manifest({"offline_db_dir": str(tmp_path)}, ["osv"])
     import shutil
-    shutil.rmtree(tmp_path / "osv-scanner" / "Go")
+    shutil.rmtree(tmp_path / "osv-scalibr" / "Go")
     assert resource_manifest({"offline_db_dir": str(tmp_path)}, ["osv"])["offline_database"]["ecosystems"] == entries
 
 
@@ -260,7 +261,7 @@ def test_a_semgrep_finding_is_imported_only_for_a_file_its_rule_reads():
 def test_an_osv_finding_is_imported_only_for_a_lockfile_naming_a_package_its_record_affects(tmp_path):
     import zipfile
     for ecosystem, records in {"PyPI": {"PYSEC-1": "requests", "PYSEC-2": "django"}, "npm": {"GHSA-npm1": "@scope/left-pad"}}.items():
-        archive = tmp_path / "osv-scanner" / ecosystem / "all.zip"
+        archive = tmp_path / "osv-scalibr" / ecosystem / "all.zip"
         archive.parent.mkdir(parents=True)
         with zipfile.ZipFile(archive, "w") as bundle:
             for identifier, package in records.items():
@@ -291,3 +292,24 @@ def test_a_file_imports_only_so_many_findings_and_the_cut_is_a_gap():
     # A finding from a rule the harness does not list carries only its file and line: it is not imported at all.
     assert left == ["1 finding(s) from a rule outside the harness's own rule set were not imported"]
     assert all(zh("gitleaks: " + message) for message in left + cut)
+
+
+def test_import_records_only_actual_omissions():
+    for size in (999, 1000, 1001):
+        for rows, expected in [([{}] * size, "sources=1"), ([{"packages": [{}] * size}], "packages=1")]:
+            _, gaps = sandbox._parse("osv", json.dumps({"results": rows}), 0)
+            assert any(expected in gap for gap in gaps) == (size > 1000)
+        rows = [{"RuleID": "generic-api-key", "File": "sample"}] * size
+        _, gaps = sandbox._parse("gitleaks", json.dumps(rows), 0)
+        assert any("findings=1" in gap for gap in gaps) == (size > 1000)
+        assert bool(gaps) == (size > 1000)
+
+def test_database_freshness_is_independent_of_file_timestamps():
+    from datetime import UTC, datetime
+    import pytest
+    from vibe_audit.resource_manifest import require_current_database
+    now = datetime(2026, 12, 10, tzinfo=UTC)
+    require_current_database({"downloaded_at":"2026-12-03T08:00:00+08:00"}, now=now)
+    for value in (None, "bad", "2026-12-09", "2026-12-02T23:59:59Z", "2026-12-10T00:00:01Z"):
+        with pytest.raises(ValueError):
+            require_current_database({"downloaded_at":value}, now=now)

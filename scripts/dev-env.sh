@@ -77,8 +77,13 @@ ALTER USER postgres PASSWORD :'pw';
 SELECT 'CREATE DATABASE vibeaudit_pipeline_test' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'vibeaudit_pipeline_test')\gexec
 SQL
 
-# The offline OSV database is a large download: fetched once, kept until removed.
-if [ ! -s "$cache/osv/manifest.json" ]; then
+# Reuse only a fresh, hash-verified database. The same check runs before use.
+if ! PYTHONPATH=backend "$py" -c 'import sys
+from vibe_audit.resource_manifest import resource_manifest
+try:
+    resource_manifest({"offline_db_dir":sys.argv[1]}, ["osv"])
+except (OSError, ValueError, KeyError, TypeError):
+    sys.exit(1)' "$cache/osv"; then
   "$py" scripts/provision-offline-db.py "$cache/osv"
 fi
 "$py" scripts/provision-runtime.py --output "$cache/runtime-static.json" --offline-db "$cache/osv" \

@@ -14,10 +14,10 @@ import zipfile
 
 def provision(root):
     manifest = {"schema_version": 1, "downloaded_at": datetime.datetime.now(datetime.UTC).isoformat(),
-                "scanner_version": "2.3.5", "ecosystems": []}
+                "scanner_version": "2.8.0", "ecosystems": []}
     for ecosystem in ("PyPI", "npm"):
         url = f"https://osv-vulnerabilities.storage.googleapis.com/{ecosystem}/all.zip"
-        folder = root / "osv-scanner" / ecosystem
+        folder = root / "osv-scalibr" / ecosystem
         folder.mkdir(parents=True, exist_ok=True)
         temporary = folder / "all.zip.download"
         checksum, size = hashlib.sha256(), 0

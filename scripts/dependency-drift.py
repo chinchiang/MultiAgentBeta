@@ -3,6 +3,7 @@
   python scripts/dependency-drift.py            Markdown report of the pins that lag or have an advisory
   python scripts/dependency-drift.py --all      every pin, lagging or not
   python scripts/dependency-drift.py --json     the same data as JSON
+  python scripts/dependency-drift.py --inventory    JSON registry maintenance signals, independent of OSV
   python scripts/dependency-drift.py --advisories   only the pins OSV lists an advisory for; no registry lookups
 
 Reads every lock file of the repository: requirements.lock.txt (what the product installs), requirements.dev.lock.txt
@@ -10,18 +11,22 @@ Reads every lock file of the repository: requirements.lock.txt (what the product
 and the worker tool image's deploy/worker/locks (python-requirements.txt, python-build-requirements.txt and
 package-lock.json); asks PyPI and the npm registry for the latest release of each pin and OSV (api.osv.dev) for advisories
 against the pinned version. Nothing is upgraded: the pins change only through scripts/hash-lock.py and npm, after a
-review. Exits non-zero when any pinned version has an advisory, so the weekly workflow turns red for that and only that.
---advisories is the check ci.yml runs on every pull request: one OSV batch query, so an advisory published since the
+review. The OSV checks also include the base2048 builder Cargo.lock and maturin.txt. Registry drift and inventory
+cover the eight Python/npm locks only. Exit 1 indicates unaccepted advisories. Exit 2 indicates an incomplete check or invalid exception.
+--advisories is the check ci.yml runs on every pull request: batched OSV queries, so an advisory published since the
 last weekly report fails the next pull request rather than waiting for the week to end.
 """
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, UTC
+from datetime import date, datetime, timedelta, UTC
 import json
+import os
 import re
 import sys
 import time
+import tomllib
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 from pathlib import Path
 
 from packaging.version import InvalidVersion, Version
@@ -34,10 +39,23 @@ PACKAGE_LOCKS = [ROOT / "frontend" / "package-lock.json", ROOT / "deploy" / "wor
 TIMEOUT = 30
 # A pull request's check should not fail on one dropped connection or a registry's passing 5xx.
 ATTEMPTS = 3
-# Advisories reviewed and accepted, listed in the report but not failing the job: (advisory, package) -> reason.
-# Each needs a reason a reader can check and should be removed as soon as a fixed release exists.
-# Empty since promptfoo 0.126.0 no longer depends on node-forge (through jks-js), whose GHSA-86w9-cpqp-85rv had no fix.
+# (OSV id, ecosystem, package, exact version) -> owner, reason, expires (exclusive UTC date).
 ACCEPTED = {}
+
+
+def validate_exceptions():
+    today = datetime.now(UTC).date()
+    for key, record in ACCEPTED.items():
+        if (not isinstance(key, tuple) or len(key) != 4 or not all(isinstance(part, str) and part.strip() for part in key)
+                or not isinstance(record, dict) or not all(isinstance(record.get(field), str) and record[field].strip()
+                                                           for field in ("owner", "reason", "expires"))):
+            raise ValueError(f"Invalid advisory exception: {key}")
+        if date.fromisoformat(record["expires"]) <= today:
+            raise ValueError(f"Expired advisory exception: {key}")
+
+
+def exception(row, advisory):
+    return ACCEPTED.get((advisory["id"], row["ecosystem"], row["name"], row["pinned"]))
 
 
 def fetch(url, data=None):
@@ -72,7 +90,42 @@ def pins():
             if path.startswith("node_modules/") and "version" in info:
                 name = path.split("node_modules/")[-1]
                 found.append(("npm", name, info["version"], where + (" (direct)" if name in direct else "")))
+    if any(not any(path.split(" ")[0] == lock for _, _, _, path in found)
+           for lock in [*LOCKS, *(p.relative_to(ROOT).as_posix() for p in PACKAGE_LOCKS)]):
+        raise ValueError("A lock has no readable pins")
     return found
+
+
+def inventory(entries):
+    """A maintenance review queue. Age alone cannot establish abandonment."""
+    locations = {}
+    for ecosystem, name, version, path in entries:
+        locations.setdefault((ecosystem, name, version), []).append(path)
+    now = datetime.now(UTC)
+
+    def inspect(key):
+        ecosystem, name, version = key
+        record = dict(ecosystem=ecosystem, package=name, version=version, locks=locations[key])
+        if ecosystem == "PyPI":
+            url = f"https://pypi.org/pypi/{quote(name, safe='')}"
+            data = fetch(url + "/json")
+            pinned = fetch(url + "/" + quote(version, safe="") + "/json")
+            newest = data["info"]["version"]
+            released = min((f["upload_time_iso_8601"] for f in data["releases"][newest]), default="")
+            record.update(advisories=[a["id"] for a in pinned["vulnerabilities"] if not a.get("withdrawn")],
+                          yanked=pinned["info"]["yanked"],
+                          inactive="Development Status :: 7 - Inactive" in (data["info"]["classifiers"] or []))
+        else:
+            data = fetch("https://registry.npmjs.org/" + quote(name, safe="@"))
+            newest = data["dist-tags"]["latest"]
+            released = data.get("time", {}).get(newest, "")
+            record["deprecated"] = data["versions"][version].get("deprecated", False)
+        record.update(latest=newest, released=released[:10],
+                      older_than_730_days=(now.date() - date.fromisoformat(released[:10]) > timedelta(days=730)) if released else None)
+        return record
+
+    with ThreadPoolExecutor(6) as pool:
+        return {"checked": now.isoformat(), "pins": len(entries), "records": list(pool.map(inspect, locations))}
 
 
 def parse(version):
@@ -107,19 +160,46 @@ def _latest(ecosystem, name):
 
 
 def advisories(entries):
-    """{(ecosystem, name, version): [advisory ids]} from OSV, in one batch query per 1000 pins."""
+    """OSV returns positional answers, with a separate continuation token per package."""
     result = {}
     for start in range(0, len(entries), 1000):
-        chunk = entries[start:start + 1000]
-        queries = [{"package": {"name": name, "ecosystem": ecosystem}, "version": version} for ecosystem, name, version, _ in chunk]
-        answers = fetch("https://api.osv.dev/v1/querybatch", json.dumps({"queries": queries}).encode())["results"]
-        for (ecosystem, name, version, _), answer in zip(chunk, answers):
-            result[(ecosystem, name, version)] = sorted(vuln["id"] for vuln in answer.get("vulns", []))
-    return result
+        pending = [(item[:3], None) for item in entries[start:start + 1000]]
+        seen = set()
+        for _ in range(100):
+            queries = [{"package": {"name": name, "ecosystem": ecosystem}, "version": version,
+                        **({"page_token": token} if token else {})} for (ecosystem, name, version), token in pending]
+            reply = fetch("https://api.osv.dev/v1/querybatch", json.dumps({"queries": queries}).encode())
+            answers = reply.get("results") if isinstance(reply, dict) else None
+            if not isinstance(answers, list) or len(answers) != len(pending):
+                raise ValueError("Incomplete OSV batch response")
+            more = {}
+            for (key, _token), answer in zip(pending, answers, strict=True):
+                if not isinstance(answer, dict) or answer.keys() - {"vulns", "next_page_token"} or not isinstance(answer.get("vulns", []), list):
+                    raise ValueError("Invalid OSV answer")
+                identifiers = result.setdefault(key, set())
+                for vuln in answer.get("vulns", []):
+                    identifier = vuln.get("id") if isinstance(vuln, dict) else None
+                    if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9][-A-Za-z0-9_.:]+", identifier):
+                        raise ValueError("Invalid OSV advisory identifier")
+                    identifiers.add(identifier)
+                token = answer.get("next_page_token", "")
+                if not isinstance(token, str) or (key, token) in seen:
+                    raise ValueError("Invalid or repeated OSV page token")
+                if token:
+                    more[key, token] = None
+            if not more:
+                break
+            seen.update(more)
+            pending = list(more)
+        else:
+            raise ValueError("OSV pagination limit reached")
+    return {key: sorted(ids) for key, ids in result.items()}
 
 
 def advisory_summary(identifier):
     data = fetch(f"https://api.osv.dev/v1/vulns/{identifier}")
+    if not isinstance(data, dict) or data.get("id") != identifier:
+        raise ValueError("OSV advisory detail mismatch")
     severity = ", ".join(f"{item.get('type')} {item.get('score')}" for item in data.get("severity", []))
     return {"id": identifier, "summary": data.get("summary", ""), "severity": severity, "aliases": data.get("aliases", [])}
 
@@ -129,12 +209,13 @@ def report():
     unique = sorted({(ecosystem, name) for ecosystem, name, _, _ in entries})
     with ThreadPoolExecutor(8) as pool:
         newest = dict(zip(unique, pool.map(lambda item: latest(*item), unique)))
+        entries += native_pins()
         vulnerable = advisories(entries)
         details = {identifier: summary for identifier, summary in
                    zip(sorted({v for ids in vulnerable.values() for v in ids}), pool.map(advisory_summary, sorted({v for ids in vulnerable.values() for v in ids})))}
     rows = []
     for ecosystem, name, version, where in entries:
-        latest_version, released = newest[(ecosystem, name)]
+        latest_version, released = newest.get((ecosystem, name), ("unknown", ""))
         pinned, current = parse(version), parse(latest_version)
         behind = pinned is not None and current is not None and pinned < current
         rows.append({"ecosystem": ecosystem, "name": name, "pinned": version, "latest": latest_version, "latest_released": released,
@@ -145,38 +226,99 @@ def report():
 def markdown(rows, show_all):
     today = datetime.now(UTC).date().isoformat()
     lines = [f"# Dependency drift ({today})", ""]
-    shown = [row for row in rows if show_all or row["behind"] or row["advisories"]]
-    lines.append(f"{len(rows)} pins checked; {sum(row['behind'] for row in rows)} behind the latest release; "
-                 f"{sum(bool(row['advisories']) for row in rows)} with an advisory.")
+    shown = [row for row in rows if show_all or row.get("behind") or row["advisories"]]
+    drift = "" if not rows or "behind" not in rows[0] else f"{sum(row['behind'] for row in rows)} behind the latest release; "
+    lines.append(f"{len(rows)} pins checked; {drift}{sum(bool(row['advisories']) for row in rows)} with an advisory.")
     lines += ["", "| Ecosystem | Package | Pinned | Latest | Released | Advisories | Where |", "|---|---|---|---|---|---|---|"]
     for row in shown:
         advisories_text = "<br>".join(f"{a['id']}{' (' + a['severity'] + ')' if a['severity'] else ''}: {a['summary']}"
-                                      + (f" — accepted: {ACCEPTED[(a['id'], row['name'])]}" if (a['id'], row['name']) in ACCEPTED else "")
+                                      + (" — accepted by {owner} until {expires}: {reason}".format(**record) if (record := exception(row, a)) else "")
                                       for a in row["advisories"]) or "-"
-        lines.append(f"| {row['ecosystem']} | {row['name']} | {row['pinned']} | {row['latest'] if row['behind'] else '='} | "
-                     f"{row['latest_released'] if row['behind'] else ''} | {advisories_text} | {row['where']} |")
+        lines.append(f"| {row['ecosystem']} | {row['name']} | {row['pinned']} | {row['latest'] if row.get('behind') or row.get('latest') == 'unknown' else '='} | "
+                     f"{row['latest_released'] if row.get('behind') else ''} | {advisories_text} | {row['where']} |")
     return "\n".join(lines) + "\n"
+
+
+def native_pins():
+    """Additional OSV inputs for the isolated wheel builder."""
+    directory = ROOT / "deploy/worker/base2048"
+    builder = PIN.match((directory / "maturin.txt").read_text(encoding="ascii"))
+    if not builder:
+        raise ValueError("Missing maturin pin")
+    entries = [("PyPI", builder[1], builder[2], "deploy/worker/base2048/maturin.txt")]
+    for crate in tomllib.loads((directory / "Cargo.lock").read_text(encoding="utf-8"))["package"]:
+        if crate["name"] == "base2048" and "source" not in crate:
+            continue  # The root sdist is already in the tool's PyPI lock.
+        if not re.fullmatch("[a-f0-9]{64}", crate["checksum"]):
+            raise ValueError("Missing Cargo checksum")
+        entries.append(("crates.io", crate["name"], crate["version"], "deploy/worker/base2048/Cargo.lock"))
+    if len(entries) == 1:
+        raise ValueError("No locked Rust dependencies")
+    return entries
 
 
 def advisory_report():
     """The rows of the pins OSV lists an advisory for, without asking the registries for their latest releases."""
-    entries = pins()
+    entries = pins() + native_pins()
     vulnerable = advisories(entries)
     identifiers = sorted({v for ids in vulnerable.values() for v in ids})
     with ThreadPoolExecutor(8) as pool:
         details = dict(zip(identifiers, pool.map(advisory_summary, identifiers)))
-    return [{"ecosystem": ecosystem, "name": name, "pinned": version, "latest": version, "latest_released": "", "behind": False,
+    return [{"ecosystem": ecosystem, "name": name, "pinned": version,
              "where": where, "advisories": [details[v] for v in vulnerable[(ecosystem, name, version)]]}
             for ecosystem, name, version, where in entries]
 
 
+def pillow_status():
+    rows = []
+    for ecosystem, name, version, lock in pins():
+        if (ecosystem, name) != ("PyPI", "pillow"):
+            continue
+        url = "https://pypi.org/pypi/pillow/"
+        pinned = fetch(url + quote(version, safe="") + "/json")
+        if pinned["info"]["version"] != version or not isinstance(pinned["vulnerabilities"], list):
+            raise ValueError("Incomplete Pillow metadata")
+        active = [{"id": a["id"], "aliases": a["aliases"], "fixed_in": a["fixed_in"]}
+                  for a in pinned["vulnerabilities"] if not a.get("withdrawn")]
+        rows.append(dict(lock=lock, pinned=version, latest=fetch(url + "json")["info"]["version"], advisories=active))
+    if not rows:
+        raise ValueError("Pillow lock missing. Review the tracker before retiring it")
+    return rows
+
+
+def notify_ci(source, rows):
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        # Do not interpolate arbitrary registry text into workflow commands.
+        ids = sorted({a["id"] for row in rows for a in row["advisories"] if re.fullmatch(r"[a-zA-Z0-9._-]+", a["id"])})
+        print(f"::notice::{source} checked {len(rows)} pins, {len(ids)} distinct advisory IDs: {', '.join(ids[:50])}",
+              file=sys.stderr)
+
+
 def main(argv):
-    rows = advisory_report() if "--advisories" in argv else report()
+    try:
+        if argv == ["--pillow"]:
+            status = pillow_status()
+            notify_ci("Pillow", status)
+            print(json.dumps(status, indent=2))
+            return int(any(row["advisories"] for row in status))
+        if "--inventory" in argv:
+            if "--advisories" in argv:
+                raise ValueError("Inventory cannot replace OSV checks")
+            print(json.dumps(inventory(pins()), indent=2))
+            return 0
+        validate_exceptions()
+        rows = advisory_report() if "--advisories" in argv else report()
+        if not rows:
+            raise ValueError("No pins found")
+    except (ValueError, KeyError, TypeError, OSError) as error:
+        print(f"Dependency check incomplete: {error}", file=sys.stderr)
+        return 2
+    notify_ci("OSV", rows)
     if "--json" in argv:
         print(json.dumps(rows, indent=2))
     else:
         print(markdown(rows, "--all" in argv), end="")
-    return 1 if any((a["id"], row["name"]) not in ACCEPTED for row in rows for a in row["advisories"]) else 0
+    return 1 if any(not exception(row, a) for row in rows for a in row["advisories"]) else 0
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ docker image inspect vibeaudit-worker:test --format '{{.Id}}'
 
 `BASE_IMAGE` 必須是單行的 `<name>@sha256:<64 hex>`，否則建置失敗；`python:3.13-slim` 這類 tag 會被拒絕。這個參照會存在 OCI 標籤 `org.opencontainers.image.base.name`，而 `scripts/provision-runtime.py` 不會記錄沒有 digest 釘選標籤的 worker 映像。這些檢查能擋下誤用 tag 或過時、沒有標籤的映像，但不是來源證明。標籤是映像自己的宣告：任何能操作 Docker daemon 的帳號都能設定它；以有標籤的 worker 為 FROM 建出的映像會直接繼承標籤，不會經過這項檢查。因此 `.images.json` 附檔裡的 `base_image_label` 只記錄這項宣告，runtime 也不會再檢查。digest 本身仍須由操作者對照官方映像確認。
 
-工具映像必須包含 `python3` 與固定版本的工具執行檔。靜態工具完全離線執行。OSV 需要另外佈建並驗證過的資料庫快照，目錄中要有 `osv-scanner/`；該目錄會以唯讀方式掛載到 `/opt/osv-db`。worker 不會下載任何資料庫。映像的安裝與拉取只在受信任的佈建階段進行。
+工具映像必須包含 `python3` 與固定版本的工具執行檔。靜態工具完全離線執行。OSV 需要另外佈建並驗證過的資料庫快照，目錄中要有 `osv-scalibr/`；該目錄會以唯讀方式掛載到 `/opt/osv-db`。worker 不會下載任何資料庫。映像的安裝與拉取只在受信任的佈建階段進行。
 
 `Dockerfile.tools.locked` 建出的工具映像有自己的 CycloneDX SBOM，amd64 與 arm64 各一份，請用與建置主機相同架構的那一份：`python scripts/package-release.py --tools-sbom PATH [--arch amd64|arm64]`（預設 amd64），發行物兩份都附（`tools-sbom-<架構>.cdx.json`）。它由 Dockerfile 與 `locks/` 產生，列出兩份 Python 鎖定檔的每個釘選、npm 鎖定檔中在該架構的 Linux 上會安裝的每個套件（限定其他 CPU，或限定 musl 而非基底映像的 glibc 的，以及非依賴這些套件不可的套件與只有它們才會帶進來的相依，都不列）、釘版的 apt 套件與基底映像（python）的 digest，以及從 node build stage 複製進來的 node 與 npm（版本由 Dockerfile 的 ARG 釘住、建置時檢查；node 另附 NVD 的 CPE，和 Syft 對 node 執行檔的標法相同，Grype、Dependency-Track 等以 CPE 比對的掃描器可以用它查 node 的 CVE；Trivy 不以 NVD 比對，查不到；npm 內建的相依套件不列）；不含基底映像本身的作業系統套件，也不是掃描你實際建出的映像。
 
@@ -83,7 +83,7 @@ digest itself must still be checked against the official image by the operator.
 
 Tool images must contain `python3` and the fixed tool executable. Static tools
 are completely offline. OSV requires a separately provisioned and verified
-database snapshot whose directory contains `osv-scanner/`; that directory is
+database snapshot whose directory contains `osv-scalibr/`; that directory is
 mounted read-only at `/opt/osv-db`. No database download is performed by a
 worker. Image installation/pulls occur only during trusted provisioning.
 

@@ -267,7 +267,7 @@ def docker_command(*,prefix,image,name,phase,inputs,broker,runtime=HERE,source_d
         if phase!="whitebox": raise WorkerBlocked("Offline databases are white-box inputs only")
         from .sandbox import _safe_path,_check_source
         db=_safe_path(offline_db_dir);_check_source(db,max_bytes=2*1024*1024*1024)
-        if not (db/"osv-scanner").is_dir(): raise WorkerBlocked("OSV database layout is invalid")
+        if not (db/"osv-scalibr").is_dir(): raise WorkerBlocked("OSV database layout is invalid")
         argv += ["--mount",f"type=bind,source={db},target=/opt/osv-db,readonly,bind-propagation=rprivate,bind-recursive=readonly"]
     return [*argv,"--entrypoint","python3",image,"-I","/runtime/worker_entry.py","worker","/inputs/_worker_task.json"]
 

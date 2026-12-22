@@ -1,6 +1,6 @@
 # 0.2.1 交付範圍與原計畫對照
 
-0.2.0 接續 0.1.0，補上隔離 worker、PostgreSQL 整合、動態工具 adapter、fixture 重置、副作用收集、標準目錄及控制台工作台；0.2.1 再加入盲審 matching 工具、逐端點 header 清單與多輪審查修正（最近一輪見 [VALIDATION.md](VALIDATION.md) 的「2026-10-10 深入審查修正」）。使用者已指定先完成工程與本地整合；之後已以真模型對合成靶場跑過 28 次 run、其中 14 次跑完全程（見 VALIDATION.md 的「2026-10-10～11 真模型驗收」與「2026-10-11 備援模型與不遮蔽測試字面值的驗收」），效果比較仍未進行。
+0.2.0 接續 0.1.0，補上隔離 worker、PostgreSQL 整合、動態工具 adapter、fixture 重置、副作用收集、標準目錄及控制台工作台；0.2.1 再加入盲審 matching 工具、逐端點 header 清單與多輪審查修正（最近一輪見 [VALIDATION.md](VALIDATION.md) 的「2026-10-10 深入審查修正」）。使用者已指定先完成工程與本地整合；之後已以真模型對合成靶場跑過 28 次 run、其中 14 次到達 `stage=complete`，這 14 次均為 `status=incomplete`（見 VALIDATION.md 的「2026-10-10～11 真模型驗收」與「2026-10-11 備援模型與不遮蔽測試字面值的驗收」），效果比較仍未進行。
 
 「已實作」與「已驗證」分開記錄。實際測試結果以 [VALIDATION.md](VALIDATION.md) 和附帶的 JUnit XML 為準；程式存在本身不等於模型或工具的效果已被證明。
 
@@ -27,13 +27,13 @@
 
 準備確切型號、端點與 VIBEAUDIT_* 憑證環境變數，先跑每端點契約，再以隔離 staging 及合成資料跑完整流程。最後才在人工核定、按專案切分且未公開的測試集執行七組公平預算比較。人工核定可用 0.2.1 附帶的盲審 matching 工具（`python -m vibe_audit.benchmark_matching`，用法見 benchmarks/README.md）產生盲審工作表、記錄兩位 reviewer 裁定並回填 gold；工具只記錄裁定宣告，審核本身仍須由真人完成。未知用量、未完成及缺少觀測不能作零成本或通過處理。
 
-目前進度：以真模型和合成靶場跑完整流程這一步，已在 2026-10-10～11-03 跑過 28 次 run，其中 14 次跑完全程，其餘停在中途後修正（用量至少約 422 萬 tokens，沒有完整回報；每次設定與結果見 VALIDATION.md）；OpenAI 自家的 API（api.openai.com）與 NVIDIA NIM 還沒以真模型跑過，威脅建模員拒答時由備援代答也還沒在真模型上看到。最後一步的七組公平預算比較只跑過合成資料，正式效果指標維持 null，所以不宣稱減偏、檢出率或成本改善。
+目前進度：以真模型和合成靶場跑完整流程這一步，已在 2026-10-10～11-03 跑過 28 次 run，其中 14 次到達 `stage=complete`，這 14 次均為 `status=incomplete`，其餘停在中途後修正（用量至少約 422 萬 tokens，沒有完整回報；每次設定與結果見 VALIDATION.md）；OpenAI 自家的 API（api.openai.com）與 NVIDIA NIM 還沒以真模型跑過，威脅建模員拒答時由備援代答也還沒在真模型上看到。最後一步的七組公平預算比較只跑過合成資料，正式效果指標維持 null，所以不宣稱減偏、檢出率或成本改善。
 
 ---
 
 # 0.2.1 Delivery Scope Compared with the Original Plan
 
-0.2.0 continues from 0.1.0, adding the isolated worker, PostgreSQL integration, dynamic tool adapters, fixture reset, side-effect collection, the standards catalog and the console workbench; 0.2.1 adds the blind-review matching tool, per-endpoint header lists and several rounds of review fixes (the latest is "2026-10-10 in-depth review fixes" in [VALIDATION.md](VALIDATION.md)). The user has specified completing the engineering and local integration first; since then there have been 28 runs on real models against the synthetic ranges, 14 of which ran the whole flow (see "2026-10-10–11 Real-Model Acceptance" and "2026-10-11 Fallback Model and Unredacted Test Literal Acceptance" in VALIDATION.md), and no efficacy comparison has been made yet.
+0.2.0 continues from 0.1.0, adding the isolated worker, PostgreSQL integration, dynamic tool adapters, fixture reset, side-effect collection, the standards catalog and the console workbench; 0.2.1 adds the blind-review matching tool, per-endpoint header lists and several rounds of review fixes (the latest is "2026-10-10 in-depth review fixes" in [VALIDATION.md](VALIDATION.md)). The user has specified completing the engineering and local integration first; since then there have been 28 runs on real models against the synthetic ranges, 14 of which reached `stage=complete` with `status=incomplete` (see "2026-10-10–11 Real-Model Acceptance" and "2026-10-11 Fallback Model and Unredacted Test Literal Acceptance" in VALIDATION.md), and no efficacy comparison has been made yet.
 
 "Implemented" and "verified" are recorded separately. Actual test results are governed by [VALIDATION.md](VALIDATION.md) and the accompanying JUnit XML; the mere existence of code does not mean the effects of models or tools have been proven.
 
@@ -60,4 +60,4 @@
 
 Prepare the exact model names, endpoints and VIBEAUDIT_* credential environment variables; run the per-endpoint contracts first, then run the full flow with an isolated staging environment and synthetic data. Only at the end run the seven-group fair budget comparison on a manually adjudicated, project-partitioned and unpublished test set. For the manual adjudication, the blind-review matching tool shipped with 0.2.1 (`python -m vibe_audit.benchmark_matching`, usage in benchmarks/README.md) produces the blinded worksheet, records the two reviewers' verdicts and backfills the gold; the tool records adjudication declarations only — the review itself must still be performed by real humans. Unknown usage, incomplete runs and missing observations cannot be treated as zero-cost or as passes.
 
-Where it stands: the step that runs the full flow on real models and synthetic ranges has had 28 runs, from 2026-10-10 to 11-03, 14 of which ran the whole flow while the others stopped part-way and led to fixes (at least about 4.22 million tokens, usage not fully reported; each run's settings and results are in VALIDATION.md); OpenAI's own API (api.openai.com) and NVIDIA NIM have not yet run on a real model, and a fallback answering for a refusing threat modeler has not yet been seen on a real model. The final step, the seven-group fair budget comparison, has run on synthetic data only, and the formal efficacy metrics stay null, so no bias-reduction, detection-rate or cost improvement is claimed.
+Where it stands: the step that runs the full flow on real models and synthetic ranges has had 28 runs, from 2026-10-10 to 11-03, 14 of which reached `stage=complete` with `status=incomplete` while the others stopped part-way and led to fixes (at least about 4.22 million tokens, usage not fully reported; each run's settings and results are in VALIDATION.md); OpenAI's own API (api.openai.com) and NVIDIA NIM have not yet run on a real model, and a fallback answering for a refusing threat modeler has not yet been seen on a real model. The final step, the seven-group fair budget comparison, has run on synthetic data only, and the formal efficacy metrics stay null, so no bias-reduction, detection-rate or cost improvement is claimed.

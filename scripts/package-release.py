@@ -17,8 +17,8 @@ The tool image (deploy/worker/Dockerfile.tools.locked) has an SBOM of its own fo
 amd64 and arm64, as its base image is a multi-platform index: read the same way from what its Dockerfile installs, both
 Python locks of deploy/worker/locks with their hashes, every package of its npm lock that npm ci installs on Linux on
 that architecture (one limited to another operating system, another CPU, or musl rather than the base image's glibc is
-left out, and so is what cannot do without such a package or only such packages bring in), the Debian packages at the versions apt-get names, the base image by digest, and the node and npm copied from the
-node build stage at the versions its ARGs pin (the build checks them; npm's bundled dependencies are not listed). The
+left out, and so is what cannot do without such a package or only such packages bring in), the Debian packages at the versions apt-get names, the base image by digest, and the node binary copied from the
+node build stage at the version its ARG pins. npm is mounted only during the build. The
 base image's own operating system packages are not in it, and the image the operator builds is not scanned: this is what the locks say it holds.
 No purl type names node, so its entry also carries the NVD CPE Syft gives a node binary: a scanner that matches by CPE,
 such as Grype or Dependency-Track, can look up node's CVEs with it, while Trivy, which does not match against NVD, cannot.
@@ -199,7 +199,19 @@ def _npm_components(lock, shipped_only=True, platform=None):
 def _tool_python_components(root):
     """Both Python locks the tool image installs: its build backend first, then the tools."""
     locks = root/"deploy"/"worker"/"locks"
-    return _python_components(locks/"python-build-requirements.txt") + _python_components(locks/"python-requirements.txt")
+    components = _python_components(locks/"python-build-requirements.txt") + _python_components(locks/"python-requirements.txt")
+    # A local build does not have the hashes of the upstream wheels.
+    for component in components:
+        if component["name"] == "base2048":
+            digest = "51d9eeae723b8aa84d9721211ca3b62a20cb2b884efbf53b61b3c3a7c440969d"
+            if component["version"] != "0.1.3" or not any(h["content"] == digest for h in component["hashes"]):
+                raise ValueError("Review the base2048 build and source hash before changing this pin")
+            purl = "pkg:pypi/base2048@0.1.3%2Bvibeaudit.1"
+            del component["hashes"]
+            component.update({"version": "0.1.3+vibeaudit.1", "purl": purl, "bom-ref": purl,
+                              "properties": [{"name": "vibeaudit:source:sha256", "value": digest},
+                                             {"name": "vibeaudit:build", "value": "deploy/worker/base2048/build.sh"}]})
+    return components
 
 
 # The architectures a tool image SBOM is written for, each with the CPU npm reads on it as process.arch. The base image
@@ -349,6 +361,23 @@ def _debian_release(dockerfile):
     return releases[0]
 
 
+# Only this exact read-only, build-only npm invocation is exempt from COPY accounting.
+_NPM_INSTALL = (
+    'RUN --mount=type=bind,from=node,source=/usr/local/lib/node_modules/npm,target=/opt/npm,ro '
+    '--mount=type=tmpfs,target=/root/.npm test "$(node /opt/npm/bin/npm-cli.js --version)" = "$NPM_VERSION" '
+    '&& node /opt/npm/bin/npm-cli.js ci --ignore-scripts --no-audit --no-fund && ln -s '
+    '/opt/vibe-tools/node_modules/.bin/promptfoo /usr/local/bin/promptfoo'
+)
+
+
+# Only the locked base2048 package leaves the builder. The Rust toolchain stays there.
+_NATIVE_BUILD = (
+    'RUN --mount=type=bind,from=buildpython,source=/usr/local,target=/opt/python,ro sh /build/build.sh',
+    'RUN --mount=type=bind,from=base2048,source=/wheels,target=/wheels,ro '
+    'python3 -m pip install --no-index --no-deps --require-hashes -r /wheels/requirements.txt',
+)
+
+
 def _tool_image_components(root):
     """The base image by digest; what is copied from a build stage, at the version the final stage's ARGs pin, with that
     stage's image as its ancestor; and the Debian packages apt-get installs at their pinned versions. Every FROM and
@@ -358,10 +387,17 @@ def _tool_image_components(root):
     one release are refused (_debian_release)."""
     dockerfile = re.sub(r"\\\r?\n\s*", " ", (root/"deploy"/"worker"/"Dockerfile.tools.locked").read_text(encoding="utf-8"))
     images, stages, args, copies = [], {}, [], []
+    native_steps = []
     for line in (raw.strip() for raw in dockerfile.splitlines()):
         # Any whitespace, a tab as well as a space, separates an instruction from its arguments.
         instruction, *rest = line.split(None, 1) or [""]
         words = rest[0].split() if rest else []
+        normalized = " ".join(line.split())
+        if normalized in _NATIVE_BUILD:
+            native_steps.append(normalized)
+            continue
+        if normalized == _NPM_INSTALL:
+            continue
         # Files come from another stage only through COPY --from, which is read below; a RUN --mount=...,from= or an
         # ONBUILD COPY --from would bring them in unlisted.
         if instruction and not instruction.startswith("#") and instruction.upper() != "COPY" and "from=" in line.lower():
@@ -404,6 +440,10 @@ def _tool_image_components(root):
         elif arg.stage_index == -1 and arg.value is not None:
             global_args[arg.name] = arg.value
     components = [images[-1], *_copied_components(copies, stages, final_args, global_args)]
+    if "target=/opt/npm,ro" in dockerfile and not re.fullmatch(r"\d+\.\d+\.\d+", final_args.get("NPM_VERSION") or ""):
+        raise ValueError("Dockerfile.tools.locked requires a pinned NPM_VERSION for build-only npm")
+    if tuple(native_steps) != _NATIVE_BUILD:
+        raise ValueError("Missing locked base2048 build or installation")
     distro = None
     for line in re.findall(r"apt-get install ([^&]+)", dockerfile):
         for item in line.split():

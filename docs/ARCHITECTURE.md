@@ -14,6 +14,7 @@ flowchart TB
     G["確定性閘門<br/>policy.py・contracts.py・domain.py"]
     SUP["獨立 supervisor ＋ 持久 lease<br/>worker_runtime.py・lease.py<br/>持有目標憑證・IP 釘選傳輸 target_transport.py"]
     EC["獨立 effect collector<br/>effect_collector.py"]
+    R["報告摘要與匯出<br/>api.py · reporting.py"]
     DB[("證據寫入與 job 帳本<br/>store.py・traceability.py")]
   end
   subgraph UT["不受信任的資料與執行區"]
@@ -22,7 +23,7 @@ flowchart TB
     ST["raw 私密 staging<br/>staging.py"]
     SN["脫敏快照<br/>snapshot.py"]
     LLM["模型端點"]
-    SC["唯讀白箱掃描 worker<br/>sandbox.py・deploy/scanners"]
+    SC["唯讀白箱掃描 worker<br/>worker_runtime.py・deploy/scanners"]
     BW["Docker 黑箱 worker（network none）<br/>worker_entry.py・tool_runners.py"]
     T["核准的 staging 目標<br/>或 fixtures/ 合成靶場"]
   end
@@ -34,23 +35,29 @@ flowchart TB
   API -.->|"SSE；控制台收到進度後重新查詢"| UI
   API --> C
   REPO --> ST
-  REPO --> SN
+  ST -->|"snapshot_source"| SN
   C -->|"run_scanner"| SC
-  ST -->|"唯讀掛載"| SC
+  ST -->|"Gitleaks · path"| SC
+  ST -->|"Semgrep / OSV · public_path"| SC
+  C -->|"resource_manifest.py"| V["固定映像、規則及 OSV 資料庫"]
+  V --> SC
   C --> MG
   SN -->|"只給模型看"| MG
   MG <--> LLM
   MG -->|"模型輸出"| G
   SC -->|"掃描器產物"| G
   C --> G
-  G -->|"通過閘門的案例"| SUP
+  G -->|"封存案例"| C
+  C -->|"live 模型案例須先經操作者核准"| SUP
   SUP <-->|"Unix socket relay"| BW
   SUP -->|"精確 METHOD/path・身分・IP・預算"| T
   T -.->|"副作用（fixture 路徑）"| EC
   EC -.->|"事件序列與 sink 收據"| SUP
-  G --> DB
-  SUP -->|"observations"| DB
-  API <-->|"讀取證據・匯出報告"| DB
+  C --> DB
+  SUP -->|"observations"| C
+  API --> R
+  DB -->|"詳情不驗證，匯出時核對證據"| R
+  R --> API
 ```
 
 ### 模組對照
@@ -67,8 +74,8 @@ flowchart TB
 | 確定性閘門 | `policy.py`（manifest、whitebox、threat、case 閘門與 `authorize`）、`contracts.py`、`domain.py`；請求規則（header、路徑、身分、執行範圍、來源與請求計畫）在 `request_rules.py`，封存後的 `authorize`、supervisor 與 fixture 序列都比對案例的請求計畫；標準 ID 目錄在 `catalog.py`，目錄與 benchmark 檔案的 JSON schema 在 `schemas.py` |
 | 獨立 supervisor ＋ 持久 lease | `worker_runtime.py`、`lease.py`；只依賴標準函式庫的鎖定數值 IP 單跳傳輸與統一憑證遮罩在 `target_transport.py`；origin 與憑證綁定、請求組裝、案例執行與 oracle 在 `adapters.py` |
 | 獨立 effect collector | `effect_collector.py`，經 `fixture_protocol.py` 使用 |
-| 證據寫入與 job 帳本 | `store.py`、`traceability.py`；報告匯出在 `reporting.py` |
-| raw 私密 staging／脫敏快照 | `staging.py`（只給掃描器）、`snapshot.py`（只給模型） |
+| 證據寫入與 job 帳本 | `store.py`、`traceability.py`；`api.py` 匯出時核對證據，失敗回傳 409。`reporting.py` 分別呈現流程、涵蓋程度與證據完整性 |
+| raw 私密 staging／脫敏快照 | `staging.py` 建立兩份副本。Gitleaks 讀完整副本，Semgrep、OSV 讀排除機密檔的副本。`snapshot.py` 從完整副本產生脫敏快照 |
 | 唯讀白箱掃描 worker | `sandbox.py`、`worker_runtime.py` 的 `run_scanner`、`deploy/scanners/`；掃描器輸入與 provisioning 資源的釘選在 `resource_manifest.py` |
 | Docker 黑箱 worker | `worker_entry.py`、`tool_runners.py`、`deploy/worker/` |
 | 核准的 staging 目標 | 操作者提供；合成目標在 `fixtures/` |
@@ -132,6 +139,7 @@ flowchart TB
     G["Deterministic gates<br/>policy.py · contracts.py · domain.py"]
     SUP["Independent supervisor + persistent lease<br/>worker_runtime.py · lease.py<br/>holds target credentials · IP-pinned transport target_transport.py"]
     EC["Independent effect collector<br/>effect_collector.py"]
+    R["Report summary and export<br/>api.py · reporting.py"]
     DB[("Evidence writer and job ledger<br/>store.py · traceability.py")]
   end
   subgraph UT["Untrusted data and execution"]
@@ -140,7 +148,7 @@ flowchart TB
     ST["Raw private staging<br/>staging.py"]
     SN["Redacted snapshot<br/>snapshot.py"]
     LLM["Model endpoints"]
-    SC["Read-only whitebox scanner worker<br/>sandbox.py · deploy/scanners"]
+    SC["Read-only whitebox scanner worker<br/>worker_runtime.py · deploy/scanners"]
     BW["Docker blackbox worker (network none)<br/>worker_entry.py · tool_runners.py"]
     T["Approved staging target<br/>or fixtures/ synthetic targets"]
   end
@@ -152,23 +160,29 @@ flowchart TB
   API -.->|"SSE; console refetches on progress"| UI
   API --> C
   REPO --> ST
-  REPO --> SN
+  ST -->|"snapshot_source"| SN
   C -->|"run_scanner"| SC
-  ST -->|"read-only mount"| SC
+  ST -->|"Gitleaks · path"| SC
+  ST -->|"Semgrep / OSV · public_path"| SC
+  C -->|"resource_manifest.py"| V["Pinned images, rules and OSV data"]
+  V --> SC
   C --> MG
   SN -->|"the only source models see"| MG
   MG <--> LLM
   MG -->|"model output"| G
   SC -->|"scanner artifacts"| G
   C --> G
-  G -->|"cases that pass the gates"| SUP
+  G -->|"Sealed cases"| C
+  C -->|"Operator approval for live model cases"| SUP
   SUP <-->|"Unix socket relay"| BW
   SUP -->|"exact METHOD/path · identity · IP · budget"| T
   T -.->|"side effects (fixture path)"| EC
   EC -.->|"event sequence and sink receipts"| SUP
-  G --> DB
-  SUP -->|"observations"| DB
-  API <-->|"read evidence · export reports"| DB
+  C --> DB
+  SUP -->|"observations"| C
+  API --> R
+  DB -->|"Unchecked details, verified on export"| R
+  R --> API
 ```
 
 ### Module map
@@ -185,8 +199,8 @@ Each node above maps to code in `backend/vibe_audit/` (or the named directory). 
 | Deterministic gates | `policy.py` (manifest, whitebox, threat and case gates and `authorize`), `contracts.py`, `domain.py`; the request rules (headers, path, identity, run scope, source and the request plan) in `request_rules.py`, and after sealing `authorize`, the supervisor and the fixture sequence all match the case's request plan; the standards ID catalog in `catalog.py`, the JSON schemas of catalog and benchmark files in `schemas.py` |
 | Independent supervisor + persistent lease | `worker_runtime.py`, `lease.py`; standard-library-only numeric-IP-pinned single-hop transport and unified credential redaction in `target_transport.py`; origin and credential bindings, request preparation, case execution and oracles in `adapters.py` |
 | Independent effect collector | `effect_collector.py`, used through `fixture_protocol.py` |
-| Evidence writer and job ledger | `store.py`, `traceability.py`; report export in `reporting.py` |
-| Raw private staging / redacted snapshot | `staging.py` (scanners only), `snapshot.py` (models only) |
+| Evidence writer and job ledger | `store.py`, `traceability.py`; `api.py` rechecks evidence on export and returns 409 on failure. `reporting.py` separates workflow, coverage and evidence integrity |
+| Raw private staging / redacted snapshot | `staging.py` builds a full copy for Gitleaks and a second copy excluding secret files for Semgrep and OSV. `snapshot.py` redacts the full copy for models |
 | Read-only whitebox scanner worker | `sandbox.py`, `run_scanner` in `worker_runtime.py`, `deploy/scanners/`; scanner inputs and provisioning resources pinned in `resource_manifest.py` |
 | Docker blackbox worker | `worker_entry.py`, `tool_runners.py`, `deploy/worker/` |
 | Approved staging target | Supplied by the operator; synthetic targets in `fixtures/` |

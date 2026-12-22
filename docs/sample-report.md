@@ -2,6 +2,7 @@
 
 執行：9a332c1d-5e29-49f3-ad62-7c707fee767f
 模式：合成示範｜狀態：未完整完成
+流程：已結束｜涵蓋完整性：部分涵蓋｜缺口：1｜未決案例：1｜證據完整性：未核對
 
 僅為合成示範：不是真實模型或應用程式的驗證
 
@@ -32,6 +33,7 @@
 
 Run: 9a332c1d-5e29-49f3-ad62-7c707fee767f
 Mode: demo | Status: incomplete
+Workflow: finished | Coverage: partial | Gaps: 1 | Unresolved cases: 1 | Evidence integrity: unchecked
 
 SYNTHETIC DEMO ONLY: not real model or application validation
 

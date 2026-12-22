@@ -38,9 +38,9 @@ export VIBEAUDIT_SOURCE_ROOTS='/srv/authorized-test-sources'
 ## 3. 預建 worker 與工具
 
 ```sh
-docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:2f17fc044b579bab302c2e8054d3a686e2cb9a83de48e70534b94cd8ebbe06a9 -t vibeaudit-worker:test deploy/worker
+docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 -t vibeaudit-worker:test deploy/worker
 docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1 deploy/scanners
-docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.3.5 deploy/scanners
+docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0 deploy/scanners
 docker build -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:integration deploy/worker
 docker pull semgrep/semgrep@sha256:6fe804189b0cc51d2f174882a228666ddb8835685bced62ab3aa8b231b7e6af1  # 1.153.0
 docker pull ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef  # 2.17.0
@@ -56,7 +56,7 @@ docker pull ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0
 export VIBEAUDIT_RUNTIME_CONFIG='/etc/vibeaudit/runtime.json'
 ```
 
-OSV provisioning 下載官方完整 PyPI/npm 生態系 archive，不外送本機相依套件清單。資料日期、來源、雜湊與涵蓋範圍保存在 manifest.json；評估時再次固定該 manifest 和 archive hashes。離線模式不包含 commit-level matching，資料更新後為新的 resource version。
+OSV provisioning 下載官方完整 PyPI/npm 生態系 archive，不外送本機相依套件清單。2.8.0 改讀 `osv-scalibr/{PyPI,npm}/all.zip`。升級後用新目錄重新佈建並重建 runtime 設定。下載時間須在七天內。下載時間、來源、雜湊與涵蓋範圍保存在 manifest.json；評估時再次固定該 manifest 和 archive hashes。離線模式不包含 commit-level matching，資料更新後為新的 resource version。
 
 ## 5. 啟動與配置
 
@@ -138,9 +138,9 @@ The USER/PASSWORD above are placeholders. Validation uses a local peer role in W
 ## 3. Pre-build the worker and tools
 
 ```sh
-docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:2f17fc044b579bab302c2e8054d3a686e2cb9a83de48e70534b94cd8ebbe06a9 -t vibeaudit-worker:test deploy/worker
+docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 -t vibeaudit-worker:test deploy/worker
 docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1 deploy/scanners
-docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.3.5 deploy/scanners
+docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0 deploy/scanners
 docker build -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:integration deploy/worker
 docker pull semgrep/semgrep@sha256:6fe804189b0cc51d2f174882a228666ddb8835685bced62ab3aa8b231b7e6af1  # 1.153.0
 docker pull ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef  # 2.17.0
@@ -156,7 +156,7 @@ Base images are named through `public.ecr.aws/docker/library/`, the ECR Public m
 export VIBEAUDIT_RUNTIME_CONFIG='/etc/vibeaudit/runtime.json'
 ```
 
-OSV provisioning downloads the official, complete PyPI/npm ecosystem archives and never ships out local dependency lists. The data date, sources, hashes, and coverage are saved in manifest.json; pin that manifest and the archive hashes again at evaluation time. Offline mode does not include commit-level matching; after a data update this becomes a new resource version.
+OSV provisioning downloads the official, complete PyPI/npm ecosystem archives and never ships out local dependency lists. Version 2.8.0 reads `osv-scalibr/{PyPI,npm}/all.zip`. Reprovision into a fresh directory and regenerate the runtime configuration on upgrade. Downloads must be at most seven days old. The download timestamp, sources, hashes, and coverage are saved in manifest.json; pin that manifest and the archive hashes again at evaluation time. Offline mode does not include commit-level matching; after a data update this becomes a new resource version.
 
 ## 5. Start-up and configuration
 

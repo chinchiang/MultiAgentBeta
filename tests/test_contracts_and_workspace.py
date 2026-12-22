@@ -438,7 +438,13 @@ def test_workspace_settings_catalog_and_linked_retest(tmp_path):
         markdown=client.get(f"/api/runs/{child['id']}/report",params={"format":"markdown"}).text
         assert "Retest of: "+run["id"]+" (findings: "+finding_id.replace("_","\\_")+")" in markdown
         sarif=client.get(f"/api/runs/{child['id']}/report",params={"format":"sarif"}).json()["runs"][0]["properties"]
-        assert sarif=={"runId":child["id"],"retestOf":run["id"],"retestedFindingIds":[finding_id]}
+        assert sarif=={
+            "runId":child["id"],"retestOf":run["id"],"retestedFindingIds":[finding_id],
+            "mode":"demo","synthetic":True,"stage":"intake","status":"created",
+            "coverageGaps":[],"capabilityLimits":[],"caseOutcomes":[],
+            "report_summary":{"workflow":"pending","coverage":"unverified","gap_count":0,
+                              "unresolved_count":0,"evidence_integrity":"absent"},
+        }
         assert "retestOf" not in client.get(f"/api/runs/{run['id']}/report",params={"format":"sarif"}).json()["runs"][0]["properties"]
         assert "Retest of" not in client.get(f"/api/runs/{run['id']}/report",params={"format":"markdown"}).text
         chinese=client.get(f"/api/runs/{child['id']}/report",params={"format":"markdown","lang":"zh-Hant"}).text

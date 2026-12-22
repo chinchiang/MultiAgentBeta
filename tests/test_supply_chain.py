@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tomllib
 import urllib.error
+from datetime import UTC, datetime, timedelta
 from importlib import metadata
 from pathlib import Path
 
@@ -138,18 +139,25 @@ def test_the_advisory_check_asks_osv_only_and_fails_on_an_advisory_not_accepted(
             queries = json.loads(request.data)["queries"]
             vulnerable = [{"vulns": [{"id": "GHSA-test"}]} if query["package"]["name"] == "ruff" else {} for query in queries]
             return Reply(json.dumps({"results": vulnerable}).encode())
-        return Reply(json.dumps({"summary": "test advisory", "severity": []}).encode())
+        return Reply(json.dumps({"id": "GHSA-test", "summary": "test advisory", "severity": []}).encode())
 
     monkeypatch.setattr(module.urllib.request, "urlopen", answer)
     assert module.main(["--advisories"]) == 1
     # OSV only, in batches of 1000 pins, and one summary per advisory: no registry is asked for a latest release.
-    batches = -(-len(module.pins()) // 1000)
+    batches = -(-(len(module.pins()) + len(module.native_pins())) // 1000)
     assert asked == ["https://api.osv.dev/v1/querybatch"] * batches + ["https://api.osv.dev/v1/vulns/GHSA-test"]
     report = capsys.readouterr().out
     assert "| PyPI | ruff | " in report and "requirements.dev.lock.txt" in report and "GHSA-test" in report
     # An advisory accepted by id and package, with its reason, still shows but no longer fails the check.
-    monkeypatch.setattr(module, "ACCEPTED", {("GHSA-test", "ruff"): "test"})
+    key = ("GHSA-test", "PyPI", "ruff", metadata.version("ruff"))
+    today = datetime.now(UTC).date()
+    record = dict(owner="maintainer", reason="review", expires=(today + timedelta(days=1)).isoformat())
+    monkeypatch.setattr(module, "ACCEPTED", {key: record})
     assert module.main(["--advisories"]) == 0
+    assert "accepted by maintainer" in capsys.readouterr().out
+    record["expires"] = today.isoformat()
+    assert module.main(["--advisories"]) == 2
+    assert "Expired" in capsys.readouterr().err
 
 
 def test_a_transient_registry_failure_is_asked_again_and_a_lasting_one_is_raised(monkeypatch):
@@ -238,7 +246,7 @@ def test_the_release_sbom_lists_what_the_release_runs_with_the_locks_hashes(monk
     assert dated["metadata"]["timestamp"] == "2025-12-17T00:00:00Z" and dated["serialNumber"] != bill["serialNumber"]
 
 
-# The node and npm versions Dockerfile.tools.locked pins for what it copies from the node stage, written out here so a
+# The Node runtime and build-only npm versions pinned by Dockerfile.tools.locked, written out here so a
 # change there shows in these tests.
 NODE_VERSION = "24.24.0"
 NPM_VERSION = "11.21.3"
@@ -321,7 +329,12 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     # Every pin of both Python locks the Dockerfile installs, with each hash pip accepts for it.
     locks = "deploy/worker/locks/"
     pins = {**python_pins(locks + "python-build-requirements.txt"), **python_pins(locks + "python-requirements.txt")}
-    assert {canonicalize_name(c["name"]): (c["version"], sorted(h["content"] for h in c["hashes"])) for c in kinds["pkg:pypi"]} == pins
+    _, source_hashes = pins.pop("base2048")
+    [native] = [c for c in kinds["pkg:pypi"] if c["name"] == "base2048"]
+    assert native["version"] == "0.1.3+vibeaudit.1" and "hashes" not in native
+    assert native["properties"][0]["value"] in source_hashes
+    assert {canonicalize_name(c["name"]): (c["version"], sorted(h["content"] for h in c["hashes"]))
+            for c in kinds["pkg:pypi"] if c["name"] != "base2048"} == pins
     # npm ci installs every package of the tool lock that this image can hold, each with its sha512: what npm itself left
     # out on this architecture (NPM_NOT_INSTALLED) is not listed, nor is a package the lock limits to another system.
     packages = json.loads((ROOT / "deploy" / "worker" / "locks" / "package-lock.json").read_text(encoding="utf-8"))["packages"]
@@ -330,9 +343,8 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
                  if path and "linux" in info.get("os", ["linux"])}
     assert not_installed <= set(installed)
     installed = {key: info for key, info in installed.items() if key not in not_installed}
-    # A version nested under several packages is one package, listed once. The npm CLI copied from the node stage is
-    # not one of the lock's packages.
-    from_lock = [c for c in kinds["pkg:npm"] if c["purl"] != f"pkg:npm/npm@{NPM_VERSION}"]
+    # The npm CLI is mounted only during the build.
+    from_lock = kinds["pkg:npm"]
     assert sorted((c["name"], c["version"]) for c in from_lock) == sorted(installed)
     npm = {c["purl"] for c in from_lock}
     assert {f"pkg:npm/%40esbuild/linux-{cpu}@0.28.2", f"pkg:npm/%40img/sharp-linux-{cpu}@0.35.5"} <= npm
@@ -342,22 +354,20 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     # The Debian packages at the versions apt-get installs, and the image the Dockerfile builds FROM, by digest: written
     # out here as Dockerfile.tools.locked pins them, so a change there or in how they are named shows here.
     assert sorted(c["purl"] for c in kinds["pkg:deb"]) == [
-        "pkg:deb/debian/libltdl7@2.4.7-7~deb12u1?distro=bookworm",
-        "pkg:deb/debian/libodbc2@2.3.11-2%2Bdeb12u1?distro=bookworm",
+        "pkg:deb/debian/libltdl7@2.5.4-4?distro=trixie",
+        "pkg:deb/debian/libodbc2@2.3.12-2%2Bdeb13u1?distro=trixie",
     ]
-    # The image is built FROM python; the node stage is only where node and npm are copied from, so the SBOM lists those
-    # two at the versions the Dockerfile pins and names the stage's image as their ancestor, not as part of the image.
+    # Only the node executable ships from the Node stage.
     assert [c["purl"] for c in kinds["pkg:oci"]] == [
-        "pkg:oci/python@sha256%3A392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e?repository_url=public.ecr.aws/docker/library/python",
+        "pkg:oci/python@sha256%3Ad348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14?repository_url=public.ecr.aws/docker/library/python",
     ]
     node_stage = "pkg:oci/node@sha256%3Ab8ef318092bacd1c39b6c63bd42e4b517f26858d5103f88c9f91bd05a5c7745a?repository_url=public.ecr.aws/docker/library/node"
     copied = {c["purl"]: c for c in bill["components"] if c.get("pedigree")}
-    assert sorted(copied) == [f"pkg:generic/node@{NODE_VERSION}", f"pkg:npm/npm@{NPM_VERSION}"]
+    assert sorted(copied) == [f"pkg:generic/node@{NODE_VERSION}"]
     assert all([a["purl"] for a in c["pedigree"]["ancestors"]] == [node_stage] for c in copied.values())
     # No purl type names the Node.js runtime and OSV holds no advisories for it, so node carries the CPE NVD files its
-    # CVEs under, with which a scanner that matches by CPE can look them up; npm is matched by its pkg:npm purl.
+    # CVEs under, with which a scanner that matches by CPE can look them up.
     assert copied[f"pkg:generic/node@{NODE_VERSION}"]["cpe"] == f"cpe:2.3:a:nodejs:node.js:{NODE_VERSION}:*:*:*:*:*:*:*"
-    assert "cpe" not in copied[f"pkg:npm/npm@{NPM_VERSION}"]
     [graph] = bill["dependencies"]
     assert graph["ref"] == image["bom-ref"] and sorted(graph["dependsOn"]) == sorted(c["bom-ref"] for c in bill["components"])
     assert len({c["bom-ref"] for c in bill["components"]}) == len(bill["components"])
@@ -399,10 +409,17 @@ def test_a_release_is_built_packaged_and_attested_in_ci_from_its_tag():
     # Only a version tag starts it; the workflow reads, and only its one job may write a release and sign.
     assert workflow_trigger(workflow) == {"push": {"tags": ["v*"]}}
     assert workflow["permissions"] == {"contents": "read"}
-    [job] = workflow["jobs"].values()
+    jobs = workflow["jobs"]
+    assert jobs["checks"]["uses"] == "./.github/workflows/ci.yml"
+    assert jobs["images"]["uses"] == "./.github/workflows/image-audit.yml"
+    build, job = jobs["build"], jobs["release"]
+    assert set(build["needs"]) == {"checks", "images", "protections"} and "permissions" not in build
+    assert job["needs"] == "build" and job["environment"] == "release"
     assert job["permissions"] == {"contents": "write", "id-token": "write", "attestations": "write"}
-    runs = [step.get("run", "") for step in job["steps"]]
-    uses = [step.get("uses", "") for step in job["steps"]]
+    chain = build["steps"] + job["steps"]
+    runs = [step.get("run", "") for step in chain]
+    uses = [step.get("uses", "") for step in chain]
+    assert not any(step.get("uses", "").startswith("actions/checkout@") for step in job["steps"])
     def first(pattern, among):
         return next(index for index, value in enumerate(among) if re.search(pattern, value))
     # The tag names this version, the committed console is what its source builds, and the manifest matches the tree,
@@ -412,15 +429,18 @@ def test_a_release_is_built_packaged_and_attested_in_ci_from_its_tag():
     packaged = first(r"SOURCE_DATE_EPOCH=.*package-release\.py$", [r.strip() for r in runs])
     attested = first(r"^actions/attest-build-provenance@", uses)
     published = first(r"gh release create", runs)
-    assert max(checks) < packaged < attested < published
-    assert job["steps"][attested]["with"] == {"subject-path": "release/*"}
+    upload = first(r"^actions/upload-artifact@", uses)
+    download = first(r"^actions/download-artifact@", uses)
+    verify = first("sha256sum --strict", runs)
+    assert max(checks) < packaged < upload < len(build["steps"]) <= download < verify < attested < published
+    assert chain[attested]["with"] == {"subject-path": "release/*"}
     # What is attested and published: the archive, every SBOM and the one checksum list that covers them.
     collected = next(run for run in runs if "mkdir release" in run)
     assert re.findall(r"\.\./(\S+)", collected) == ["vibe-audit-*.zip", "vibe-audit-*.cdx.json", "vibe-audit-*.SHA256SUMS"]
     assert "--draft" in runs[published] and "--verify-tag" in runs[published] and "release/*" in runs[published]
     # The tag reaches a shell only as an environment variable, never spliced into the script.
     assert "${{ github.ref_name }}" not in text and "${{ github.event" not in text
-    checkout = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout@"))
+    checkout = next(step for step in build["steps"] if step.get("uses", "").startswith("actions/checkout@"))
     assert checkout["with"]["persist-credentials"] is False
 
 
@@ -451,7 +471,7 @@ def tool_sbom_with(tmp_path, edit):
     return release().tools_sbom(tmp_path)
 
 
-NPM_COPY = "COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm\n"
+NODE_COPY = "COPY --from=node /usr/local/bin/node /usr/local/bin/node\n"
 
 
 def test_the_tool_image_sbom_refuses_a_file_copied_from_a_stage_it_cannot_name(tmp_path):
@@ -459,13 +479,13 @@ def test_the_tool_image_sbom_refuses_a_file_copied_from_a_stage_it_cannot_name(t
     for line in ("COPY --from=node /usr/local/bin/corepack /usr/local/bin/corepack\n",
                  "COPY --chown=0:0 --from=node /usr/local/bin/corepack /usr/local/bin/corepack\n"):
         with pytest.raises(ValueError, match="/usr/local/bin/corepack"):
-            tool_sbom_with(tmp_path, lambda text, line=line: text.replace(NPM_COPY, NPM_COPY + line))
+            tool_sbom_with(tmp_path, lambda text, line=line: text.replace(NODE_COPY, NODE_COPY + line))
 
 
 def test_the_tool_image_sbom_reads_the_dockerfile_however_its_lines_are_written(tmp_path):
     expected = release().tools_sbom()
     # Another flag before --from, and trailing blanks after the final FROM, name the same image.
-    assert tool_sbom_with(tmp_path, lambda text: text.replace(NPM_COPY, NPM_COPY.replace("COPY ", "COPY --chown=0:0 "))) == expected
+    assert tool_sbom_with(tmp_path, lambda text: text.replace(NODE_COPY, NODE_COPY.replace("COPY ", "COPY --chown=0:0 "))) == expected
     assert tool_sbom_with(tmp_path, lambda text: re.sub(r"^(FROM \S+python@\S+)$", r"\1  ", text, flags=re.M)) == expected
     # The last FROM is the image whether or not it names its stage.
     assert tool_sbom_with(tmp_path, lambda text: re.sub(r"^(FROM \S+python@\S+)$", r"\1 AS tools", text, flags=re.M)) == expected
@@ -486,25 +506,25 @@ def test_the_tool_image_sbom_reads_the_dockerfile_however_its_lines_are_written(
 
 
 def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
-    with pytest.raises(ValueError, match="NPM_VERSION"):
-        tool_sbom_with(tmp_path, lambda text: text.replace(f"ARG NPM_VERSION={NPM_VERSION}\n", ""))
+    with pytest.raises(ValueError, match="NODE_VERSION"):
+        tool_sbom_with(tmp_path, lambda text: text.replace(f"ARG NODE_VERSION={NODE_VERSION}\n", ""))
     # An ARG before the first FROM is out of the final stage's scope, so the build's version check could not read it.
-    with pytest.raises(ValueError, match="ARG NPM_VERSION is set only before the first FROM"):
-        tool_sbom_with(tmp_path, lambda text: f"ARG NPM_VERSION={NPM_VERSION}\n" + text.replace(f"ARG NPM_VERSION={NPM_VERSION}\n", ""))
+    with pytest.raises(ValueError, match="ARG NODE_VERSION is set only before the first FROM"):
+        tool_sbom_with(tmp_path, lambda text: f"ARG NODE_VERSION={NODE_VERSION}\n" + text.replace(f"ARG NODE_VERSION={NODE_VERSION}\n", ""))
     # Declared in the final stage without a value, it takes the one set before the first FROM: valid for Docker, but the
     # SBOM reads the version only where the final stage writes it, and says so rather than call the ARG missing.
-    with pytest.raises(ValueError, match="ARG NPM_VERSION in its final stage has no value"):
-        tool_sbom_with(tmp_path, lambda text: f"ARG NPM_VERSION={NPM_VERSION}\n" + text.replace(f"ARG NPM_VERSION={NPM_VERSION}\n", "ARG NPM_VERSION\n"))
+    with pytest.raises(ValueError, match="ARG NODE_VERSION in its final stage has no value"):
+        tool_sbom_with(tmp_path, lambda text: f"ARG NODE_VERSION={NODE_VERSION}\n" + text.replace(f"ARG NODE_VERSION={NODE_VERSION}\n", "ARG NODE_VERSION\n"))
     # COPY --from an image rather than a stage is refused, and the error says it is an image.
     with pytest.raises(ValueError, match="copies from the image busybox:1, not a stage"):
-        tool_sbom_with(tmp_path, lambda text: text.replace(NPM_COPY, NPM_COPY.replace("--from=node", "--from=busybox:1")))
+        tool_sbom_with(tmp_path, lambda text: text.replace(NODE_COPY, NODE_COPY.replace("--from=node", "--from=busybox:1")))
     # A FROM or a COPY --from it cannot read is refused rather than skipped, so no stage passes for the image unseen.
     with pytest.raises(ValueError, match="cannot read the FROM"):
         tool_sbom_with(tmp_path, lambda text: re.sub(r"^(FROM \S+python@\S+)$", r"\1 AS", text, flags=re.M))
     with pytest.raises(ValueError, match="JSON form"):
-        tool_sbom_with(tmp_path, lambda text: text.replace(NPM_COPY, 'COPY --from=node ["/usr/local/lib/node_modules/npm", "/usr/local/lib/node_modules/npm"]\n'))
+        tool_sbom_with(tmp_path, lambda text: text.replace(NODE_COPY, 'COPY --from=node ["/usr/local/bin/node", "/usr/local/bin/node"]\n'))
     with pytest.raises(ValueError, match="stage 0"):
-        tool_sbom_with(tmp_path, lambda text: text.replace(NPM_COPY, NPM_COPY.replace("--from=node", "--from=0")))
+        tool_sbom_with(tmp_path, lambda text: text.replace(NODE_COPY, NODE_COPY.replace("--from=node", "--from=0")))
     # A FROM by tag would let the SBOM take another stage for the image, or name an image that a rebuild can change.
     # A FROM that builds on an earlier stage is no image of its own; the error says so instead of calling it unpinned.
     with pytest.raises(ValueError, match="FROM node builds on the earlier stage node"):
@@ -512,14 +532,14 @@ def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
     # A version that is not one, whatever form of ARG wrote it, would put a wrong version in the SBOM.
     for value in ("${V}", '"1.2.3 x"', "latest"):
         with pytest.raises(ValueError, match=r"not a version such as 1\.2\.3"):
-            tool_sbom_with(tmp_path, lambda text, value=value: text.replace(f"ARG NPM_VERSION={NPM_VERSION}", f"ARG NPM_VERSION={value}"))
+            tool_sbom_with(tmp_path, lambda text, value=value: text.replace(f"ARG NODE_VERSION={NODE_VERSION}", f"ARG NODE_VERSION={value}"))
     # Files can come from another stage only through COPY --from, where the SBOM reads them; anything else is refused.
     run_mount = "RUN --mount=type=bind,from=node,source=/usr/local/bin/corepack,target=/c cp /c /usr/local/bin/corepack\n"
     for line in (run_mount, "ONBUILD COPY --from=node /usr/local/bin/corepack /usr/local/bin/corepack\n"):
         with pytest.raises(ValueError, match="only COPY --from"):
-            tool_sbom_with(tmp_path, lambda text, line=line: text.replace(NPM_COPY, NPM_COPY + line))
+            tool_sbom_with(tmp_path, lambda text, line=line: text.replace(NODE_COPY, NODE_COPY + line))
     # A comment that mentions from= is no instruction.
-    assert tool_sbom_with(tmp_path, lambda text: text.replace(NPM_COPY, NPM_COPY + "# see COPY --from=node above\n")) == release().tools_sbom()
+    assert tool_sbom_with(tmp_path, lambda text: text.replace(NODE_COPY, NODE_COPY + "# see COPY --from=node above\n")) == release().tools_sbom()
     with pytest.raises(ValueError, match="python:3.12-slim is not pinned by digest"):
         tool_sbom_with(tmp_path, lambda text: re.sub(r"^FROM \S+python@\S+$", "FROM python:3.12-slim", text, flags=re.M))
 
@@ -611,29 +631,29 @@ def test_the_tool_image_sbom_names_the_debian_release_its_apt_sources_read(tmp_p
     def debian(bill):
         return sorted(c["purl"] for c in json.loads(bill)["components"] if c["purl"].startswith("pkg:deb/"))
     # The release is the one apt reads the pinned packages from, so moving the snapshot's suites moves it in the SBOM.
-    assert debian(tool_sbom_with(tmp_path, lambda text: text.replace("bookworm", "trixie"))) == [
-        "pkg:deb/debian/libltdl7@2.4.7-7~deb12u1?distro=trixie",
-        "pkg:deb/debian/libodbc2@2.3.11-2%2Bdeb12u1?distro=trixie",
+    assert debian(tool_sbom_with(tmp_path, lambda text: text.replace("trixie", "bookworm"))) == [
+        "pkg:deb/debian/libltdl7@2.5.4-4?distro=bookworm",
+        "pkg:deb/debian/libodbc2@2.3.12-2%2Bdeb13u1?distro=bookworm",
     ]
     # Suites of two releases leave no one release to name.
     with pytest.raises(ValueError, match="Suites of more than one Debian release: bookworm, trixie"):
-        tool_sbom_with(tmp_path, lambda text: text.replace("Suites: bookworm-security", "Suites: trixie-security"))
+        tool_sbom_with(tmp_path, lambda text: text.replace("Suites: trixie-security", "Suites: bookworm-security"))
     # Without the snapshot's sources apt reads the base image's own, whose release the Dockerfile does not say.
     with pytest.raises(ValueError, match="no Suites"):
         tool_sbom_with(tmp_path, lambda text: re.sub(r" && printf .*?debian\.sources \\\n", "", text, flags=re.S))
     # A suite that is no codename would go into the SBOM as it stands: an unexpanded variable names no release, and an
     # alias such as stable names another release once Debian moves it.
     with pytest.raises(ValueError, match=r"Suites name \$REL, not a Debian release codename such as bookworm"):
-        tool_sbom_with(tmp_path, lambda text: text.replace("'Suites: bookworm bookworm-updates'", '"Suites: $REL $REL-updates"')
-                       .replace("'Suites: bookworm-security'", '"Suites: $REL-security"'))
+        tool_sbom_with(tmp_path, lambda text: text.replace("'Suites: trixie trixie-updates'", '"Suites: $REL $REL-updates"')
+                       .replace("'Suites: trixie-security'", '"Suites: $REL-security"'))
     for alias in ("stable", "testing", "sid"):
         with pytest.raises(ValueError, match=f"Suites name {alias}, an alias rather than a Debian release codename"):
-            tool_sbom_with(tmp_path, lambda text, alias=alias: text.replace("bookworm", alias))
+            tool_sbom_with(tmp_path, lambda text, alias=alias: text.replace("trixie", alias))
     # Each suite is checked before the suites are compared, so one that is no codename is named as such rather than
     # counted as a second release.
     for suite, written in (("bookworm/updates", "bookworm/updates"), ("#", "bookworm-security # x")):
         with pytest.raises(ValueError, match=f"Suites name {re.escape(suite)}, not a Debian release codename"):
-            tool_sbom_with(tmp_path, lambda text, written=written: text.replace("'Suites: bookworm-security'", f"'Suites: {written}'"))
+            tool_sbom_with(tmp_path, lambda text, written=written: text.replace("'Suites: trixie-security'", f"'Suites: {written}'"))
     # A comment that mentions Suites is no apt source.
     assert tool_sbom_with(tmp_path, lambda text: text.replace("# apt reads", "# Suites: trixie\n# apt reads")) == release().tools_sbom()
 
@@ -697,14 +717,17 @@ def test_the_tool_image_recipe_builds_from_the_images_its_locked_build_does():
     locked = pinned_froms("Dockerfile.tools.locked")
     # Two files that both read as no FROM at all would otherwise compare equal.
     assert locked
-    assert pinned_froms("Dockerfile.tools") == locked
+    # The native build stages do not participate in the amd64 lock refresh.
+    assert [alias for _, _, alias in locked] == ["node", "buildpython", "base2048", ""]
+    assert locked[1][1] == locked[-1][1]
+    assert pinned_froms("Dockerfile.tools") == [locked[0], locked[-1]]
 
 
-def test_the_tool_image_build_fails_unless_node_and_npm_are_the_versions_its_sbom_lists():
+def test_build_checks_both_node_and_build_only_npm_versions():
     dockerfile = (ROOT / "deploy" / "worker" / "Dockerfile.tools.locked").read_text(encoding="utf-8")
     final = dockerfile[dockerfile.rindex("\nFROM "):]
     assert re.findall(r"^ARG (NODE_VERSION|NPM_VERSION)=(\S+)$", final, re.M) == [("NODE_VERSION", NODE_VERSION), ("NPM_VERSION", NPM_VERSION)]
-    assert 'test "$(node --version)" = "v$NODE_VERSION"' in final and 'test "$(npm --version)" = "$NPM_VERSION"' in final
+    assert 'test "$(node --version)" = "v$NODE_VERSION"' in final and 'test "$(node /opt/npm/bin/npm-cli.js --version)" = "$NPM_VERSION"' in final
 
 
 def test_the_tool_image_installs_debian_packages_from_one_fixed_snapshot_at_exact_versions():
@@ -777,3 +800,131 @@ def test_every_image_the_integration_workflow_builds_or_pulls_survives_a_registr
     unguarded = [line for line in calls if not line.startswith("bash scripts/retry-rate-limited.sh docker ")
                  and not line.startswith("for attempt in ")]
     assert unguarded == []
+
+
+def test_project_uses_the_hash_locked_build_backend():
+    backend = tomllib.loads((ROOT / "pyproject.toml").read_text())["build-system"]
+    pin = (ROOT / "deploy/worker/locks/python-build-requirements.txt").read_text().split()[0]
+    assert backend["requires"] == [pin]
+
+
+def test_advisories_follow_only_pending_pages_and_merge_duplicates(monkeypatch):
+    module = drift()
+    entries = [("PyPI", name, "1", "test") for name in ("first", "second", "first")]
+    answers = iter([[{"vulns": [{"id":"OSV-1"}], "next_page_token":"token"}, {}, {}],
+                    [{"vulns": [{"id":"OSV-1"}, {"id":"OSV-2"}]}]])
+    sent = []
+
+    def fetch(url, data):
+        sent.append(json.loads(data)["queries"])
+        return {"results":next(answers)}
+
+    monkeypatch.setattr(module, "fetch", fetch)
+    assert module.advisories(entries) == {("PyPI","first","1"):["OSV-1","OSV-2"], ("PyPI","second","1"):[]}
+    assert sent[1] == [{**sent[0][0], "page_token":"token"}]
+
+
+@pytest.mark.parametrize("results", [[], [{}, {}], [None], [{"vulns":None}], [{"vulns":[{}]}],
+                                      [{"error":"failed"}], [{"next_page_token":"repeated"}]])
+def test_incomplete_queries_never_report_clean(monkeypatch, capsys, results):
+    module = drift()
+    monkeypatch.setattr(module, "pins", lambda: [("npm", "example", "1", "test")])
+    monkeypatch.setattr(module, "native_pins", lambda: [])
+    monkeypatch.setattr(module, "fetch", lambda *args: {"results":results})
+    assert module.main(["--advisories"]) == 2
+    output = capsys.readouterr()
+    assert not output.out and "incomplete" in output.err
+
+
+def test_image_evidence_checks_identity_freshness_inventory_and_severity():
+    spec = importlib.util.spec_from_file_location("audit", ROOT / "scripts/image-audit.py")
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    bill = {"metadata":{"component":{"properties":[{"name":"aquasecurity:trivy:ImageID","value":"a"}]}},
+            "components":[{"purl":p} for p in ("pkg:pypi/a_b@1","pkg:npm/%40scope/lib@2","pkg:deb/debian/c@1?arch=amd64")]}
+    scan = {"Metadata":{"ImageID":"a"},"Results":[{"Class":"os-pkgs"}]}
+    db = {"UpdatedAt":datetime.now(UTC).isoformat()}
+    assert not audit.assess("a", bill, scan, db, bill)["blocked"]
+    for identity, db_metadata in [("b",db),("a",{"UpdatedAt":"2020-01-01T00:00:00Z"})]:
+        with pytest.raises(ValueError):
+            audit.assess(identity, bill, scan, db_metadata)
+    declared = {"components":bill["components"] + [{"purl":"pkg:pypi/absent@3"}]}
+    summary = audit.assess("a", bill, scan, db, declared)
+    assert summary["blocked"] and summary["missing"] == ["pkg:pypi/absent@3"]
+    scan["Results"][0]["Vulnerabilities"] = [{"Severity":"HIGH"}]
+    assert audit.assess("a", bill, scan, db)["blocked"]
+
+
+def test_registry_signals_keep_each_lock_and_do_not_substitute_for_osv(monkeypatch):
+    module = drift()
+    pins = [("npm", "@scope/pkg", "1", "first"), ("npm", "@scope/pkg", "1", "second")]
+    calls = []
+
+    def registry(url):
+        calls.append(url)
+        return {"dist-tags":{"latest":"2"}, "time":{"2":"2010-01-01T00:00:00Z"},
+                "versions":{"1":{"deprecated":"retired"}}}
+
+    monkeypatch.setattr(module, "fetch", registry)
+    result = module.inventory(pins)
+    assert calls == ["https://registry.npmjs.org/@scope%2Fpkg"]
+    [record] = result["records"]
+    assert record["locks"] == ["first", "second"] and result["pins"] == 2
+    assert record["deprecated"] == "retired" and record["older_than_730_days"] is True
+    assert module.main(["--inventory", "--advisories"]) == 2
+
+
+def test_release_environment_and_reviewer_policy(monkeypatch):
+    spec = importlib.util.spec_from_file_location("protections", ROOT / "scripts/release-environment.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    env = {"name": "release", "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True},
+           "protection_rules": []}
+    policy = {"total_count": 1, "branch_policies": [{"type": "tag", "name": "v*"}]}
+    assert module.verify(env, policy) == "No required reviewers configured"
+    for invalid in (dict(policy, total_count=2), dict(policy, branch_policies=[{"type": "branch", "name": "v*"}])):
+        with pytest.raises(ValueError):
+            module.verify(env, invalid)
+    env["protection_rules"].append({"type": "required_reviewers", "reviewers": [{"id": 1}], "prevent_self_review": False})
+    with pytest.raises(ValueError):
+        module.verify(env, policy)
+    env["protection_rules"][0]["prevent_self_review"] = True
+    assert module.verify(env, policy) == "Independent review enabled"
+    monkeypatch.setattr(module, "api", lambda path: {"total_count": 1, "environments": [env]})
+    with pytest.raises(ValueError, match="overwrite"):
+        module.configure("example/project", True)
+
+
+def test_pillow_tracker_requires_complete_metadata_and_reports_fixes(monkeypatch, capsys):
+    module = drift()
+    monkeypatch.setattr(module, "pins", lambda: [("PyPI", "pillow", "13.0.0", "lock")])
+    issue = {"id": "GHSA-example", "aliases": [], "fixed_in": ["13.0.1"]}
+    data = {"info": {"version": "13.0.0"}, "vulnerabilities": [issue]}
+    monkeypatch.setattr(module, "fetch", lambda url: data)
+    assert module.main(["--pillow"]) == 1
+    assert json.loads(capsys.readouterr().out)[0]["advisories"] == [issue]
+    issue["withdrawn"] = "2026-12-22"
+    assert module.main(["--pillow"]) == 0
+    del data["vulnerabilities"]
+    assert module.main(["--pillow"]) == 2
+
+
+def test_build_only_npm_requires_a_pin_and_no_extra_commands(tmp_path):
+    with pytest.raises(ValueError, match="NPM_VERSION"):
+        tool_sbom_with(tmp_path, lambda text: text.replace(f"ARG NPM_VERSION={NPM_VERSION}", ""))
+    with pytest.raises(ValueError, match="only COPY --from"):
+        tool_sbom_with(tmp_path, lambda text: text.replace("--no-fund", "--no-fund && cp -r /opt/npm /tmp/npm"))
+
+
+def test_ci_summary_excludes_untrusted_text(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    drift().notify_ci("OSV", [{"advisories": [{"id": "GHSA-test"}, {"id": "bad\n::error::message"}]}])
+    assert capsys.readouterr().err == "::notice::OSV checked 1 pins, 1 distinct advisory IDs: GHSA-test\n"
+
+
+def test_native_build_pins_and_install_step_are_required(tmp_path):
+    entries = drift().native_pins()
+    assert ("PyPI", "maturin", "1.16.0", "deploy/worker/base2048/maturin.txt") in entries
+    assert ("crates.io", "pyo3", "0.29.0", "deploy/worker/base2048/Cargo.lock") in entries
+    with pytest.raises(ValueError, match="Missing locked base2048"):
+        tool_sbom_with(tmp_path, lambda text: re.sub(r"^RUN .*from=base2048,.*$", "", text, flags=re.M))

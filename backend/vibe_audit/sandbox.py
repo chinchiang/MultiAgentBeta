@@ -115,7 +115,7 @@ def osv_database_ids(offline_db_dir):
     """Vulnerability IDs in the provisioned offline databases: each all.zip holds one <ID>.json per record."""
     ids = frozenset()
     # Only the ecosystems resource_manifest hash-checks.
-    for archive in [Path(offline_db_dir)/"osv-scanner"/name/"all.zip" for name in ("PyPI","npm")]:
+    for archive in [Path(offline_db_dir)/"osv-scalibr"/name/"all.zip" for name in ("PyPI","npm")]:
         if not archive.is_file(): continue
         info = archive.stat()
         ids |= _archive_ids(str(archive), info.st_size, info.st_mtime_ns)
@@ -160,11 +160,23 @@ def _parse(scanner_id, output, exit_code, osv_ids=frozenset()):
         raise ValueError("scanner exit failure")
     data = json.loads(output)
     findings, gaps = [], []
+    omitted = {"sources": 0, "packages": 0, "findings": 0}
+
+    def bounded(rows, kind):
+        # Count only siblings we skipped. Never traverse a discarded subtree to count descendants.
+        if not isinstance(rows, list):
+            raise ValueError("schema")
+        for index, row in enumerate(rows):
+            if index == 1000 or len(findings) == 1000:
+                omitted[kind] += len(rows) - index
+                break
+            yield row
+
     if scanner_id == "semgrep":
         if not isinstance(data, dict) or not isinstance(data.get("results"), list):
             raise ValueError("schema")
         messages = _semgrep_messages()
-        for row in data["results"][:1000]:
+        for row in bounded(data["results"], "findings"):
             findings.append(_finding(scanner_id, row["check_id"], row["path"], row.get("start", {}).get("line"), messages))
         if data.get("errors"):
             gaps.append("Semgrep reported analysis errors; affected coverage is incomplete.")
@@ -174,27 +186,21 @@ def _parse(scanner_id, output, exit_code, osv_ids=frozenset()):
         if not isinstance(data, list):
             raise ValueError("schema")
         rules = gitleaks_rule_ids()
-        for row in data[:1000]:
+        for row in bounded(data, "findings"):
             # Secret, Match, Entropy, Commit content and source snippets are
             # deliberately discarded even when upstream --redact is enabled.
             findings.append(_finding(scanner_id, row["RuleID"], row["File"], row.get("StartLine"), rules))
     else:
         if not isinstance(data, dict) or not isinstance(data.get("results"), list):
             raise ValueError("schema")
-        for source in data["results"][:1000]:
+        for source in bounded(data["results"], "sources"):
             path = source.get("source", {}).get("path", "")
-            for package in source.get("packages", [])[:1000]:
-                for vuln in package.get("vulnerabilities", [])[:1000]:
+            for package in bounded(source.get("packages", []), "packages"):
+                for vuln in bounded(package.get("vulnerabilities", []), "findings"):
                     findings.append(_finding(scanner_id, vuln["id"], path, None, osv_ids))
-                    if len(findings) >= 1000:
-                        break
-                if len(findings) >= 1000:
-                    break
-            if len(findings) >= 1000:
-                break
         gaps.append("Offline OSV results depend on the supplied database age and ecosystem coverage; commit-level matching is unsupported offline.")
-    if len(findings) >= 1000:
-        gaps.append("Finding import reached its bounded limit; the full result was not imported.")
+    if any(omitted.values()):
+        gaps.append(f"Skipped at bounded limit: sources={omitted['sources']}, packages={omitted['packages']}, findings={omitted['findings']}")
     # A finding is a (rule, file, line) fact: the order and repetition the scanner chose carry nothing a reader needs,
     # so neither reaches the run record.
     findings = sorted({json.dumps(f, sort_keys=True): f for f in findings}.values(),
@@ -246,7 +252,7 @@ def osv_record_packages(offline_db_dir, ids):
     import zipfile
     found = {}
     wanted = set(ids)
-    for archive in [Path(offline_db_dir)/"osv-scanner"/name/"all.zip" for name in ("PyPI", "npm")] if offline_db_dir else []:
+    for archive in [Path(offline_db_dir)/"osv-scalibr"/name/"all.zip" for name in ("PyPI", "npm")] if offline_db_dir else []:
         if not wanted or not archive.is_file():
             continue
         with zipfile.ZipFile(archive) as bundle:

@@ -21,7 +21,7 @@ from .domain import Budget, ModelProfile, RunInput
 from .messages import PATTERNS, STATUS_ZH, ZH, zh
 from .policy import PolicyError
 from .progress import ProgressFeed
-from .reporting import REPORT_LANGUAGES, report_markdown, report_sarif
+from .reporting import REPORT_LANGUAGES, report_markdown, report_sarif, report_summary
 from .service import Engine
 from .settings import DEFAULT_CONSOLE_ORIGINS, ROOT, Settings, startup_token_strong  # noqa: F401  (startup_token_strong: kept for callers)
 from .store import ControllerBusy, RunConflict, RunNotFound, Store
@@ -333,7 +333,8 @@ def _run_routes(api,console):
     @api.get("/runs/{run_id}")
     async def get_run(run_id:str):
         # Database reads run off the event loop, so a slow database stalls one request, not every other one.
-        return await asyncio.to_thread(console.store.get,run_id)
+        run=await asyncio.to_thread(console.store.get,run_id)
+        return {**run,"report_summary":report_summary(run)}
 
     # The database work of an action (settling what a lost attempt left behind, the checks, the save) runs off the event
     # loop: against an unreachable database it waits out the connect timeout, and the console keeps serving meanwhile.
@@ -424,12 +425,12 @@ def _run_routes(api,console):
         except (ValueError,OSError):
             raise HTTPException(409,"Report blocked: evidence integrity failure") from None
         if format=="markdown":
-            return PlainTextResponse(report_markdown(run,lang),media_type="text/markdown")
+            return PlainTextResponse(report_markdown(run,lang,evidence_checked=True),media_type="text/markdown")
         if format=="sarif":
-            return report_sarif(run)
+            return report_sarif(run,evidence_checked=True)
         if format!="json":
             raise HTTPException(400,"Choose json, markdown or sarif")
-        return run
+        return {**run,"report_summary":report_summary(run,evidence_checked=True)}
 
 
 def _probe_route(api,console):

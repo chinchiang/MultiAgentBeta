@@ -283,7 +283,7 @@ threats:
       模型輸入；啟用 cloud_allowed 時送到雲端 provider，並以 evidence 保存。scanner 回報的檔案路徑（例如被 gitleaks 標記的 .env）也會送給模型。
     mitigation: >-
       預設 local_only（只接受 literal loopback IP，providers.py:100-124）；機密檔與 .ssh、.aws、.git 整個排除；PEM、已知 token
-      前綴、Bearer、連線字串密碼遮罩；gitleaks 的 Secret／Match 欄位丟棄（sandbox.py:178-180）。名稱片段 pass／pwd／passphrase、
+      前綴、Bearer、連線字串密碼遮罩；gitleaks 的 Secret／Match 欄位丟棄（sandbox.py:190-192）。名稱片段 pass／pwd／passphrase、
       signing／encryption／HMAC／master／webhook key、Azure AccountKey／SharedAccessKey，以及 Hugging Face、SendGrid、AWS STS、
       Google OAuth、Shopify、DigitalOcean、PyPI token 與 Slack webhook 也會遮罩（snapshot.py:39-40、80、91）。
       JS/TS 反引號字串、以字串傳入機密名稱後緊接的參數值（os.environ.setdefault("DB_PASSWORD", "…")、headers.set("X-Api-Key", "…")）
@@ -304,7 +304,7 @@ threats:
     category: STRIDE-I
     target: c-console
     description: >-
-      POST /api/models/probe 與建立 run 都由請求本文決定模型端點與 allowed_model_origins（api.py:450）；若金鑰跟著端點走，
+      POST /api/models/probe 與建立 run 都由請求本文決定模型端點與 allowed_model_origins（api.py:451）；若金鑰跟著端點走，
       持有 session 的人可把任一 VIBEAUDIT_* 金鑰送到自己的主機，或本機其他使用者監聽的 loopback 埠。
     mitigation: >-
       只監聽 127.0.0.1；啟動權杖、CSRF、Host／Origin、Sec-Fetch-Site 檢查；CSP script-src 'self'；憑證引用拒絕工具自身設定。
@@ -365,7 +365,7 @@ threats:
     description: 啟動權杖印在 stdout（__main__.py:27-28），由服務管理器或 scripts/verify-linux.sh 擷取 stdout 時會留在日誌。
     mitigation: >-
       只監聽 loopback；前端以 history.replaceState 移除網址列的 token。同時最多 8 個 session（滿了淘汰最久未用者）、閒置 1 小時或
-      滿 8 小時失效、可登出本 session 或全部 session，事件串流在 session 結束後停止（api.py:44-45、106-118、240-272、387-391）。
+      滿 8 小時失效、可登出本 session 或全部 session，事件串流在 session 結束後停止（api.py:44-45、106-118、240-272、388-392）。
       登出全部 session 時，自動產生的啟動權杖一併換新並重新印出（api.py:260-267、__main__.py:27）。一分鐘內每多一次錯誤權杖，
       下一次錯誤回應就多等 0.25 秒（上限 5 秒），正確的權杖不受影響，其他本機處理程序無法藉此讓操作者登不進來；錯誤的嘗試依序等待，平行請求不能共用同一段延遲（api.py:54、232-237）。
       自訂的 VIBEAUDIT_SESSION_TOKEN 須至少 96 bits、8 種字元且非重複樣式（settings.py:27-34）。殘留：以 VIBEAUDIT_SESSION_TOKEN
@@ -386,8 +386,8 @@ threats:
       並把 AppArmor、userns、rootless 等安全選項記入 run（worker_runtime.py:310-317）。掃描結果只是聲明：標題由 harness 依自己的規則檔
       或固定文字產生，不採用容器回傳的訊息。rule ID 只接受 harness 列得出來的名稱：semgrep 是 harness 規則集內的規則，gitleaks 是
       釘選映像 8.30.1 的 222 條預設規則（fixtures/gitleaks-default-rule-ids.txt，納入 tool manifest 雜湊），OSV 是已驗證雜湊的離線
-      資料庫 all.zip 內的紀錄 ID；其他一律記為 unrecognized-rule 並列為缺口（sandbox.py:82-139、202-204；worker_runtime.py:640-641；
-      resource_manifest.py:19）。發現先去重並依檔案、行號、規則排序，順序與重複不帶資訊（sandbox.py:198-201）。檔案路徑須在
+      資料庫 all.zip 內的紀錄 ID；其他一律記為 unrecognized-rule 並列為缺口（sandbox.py:82-139、208-210；worker_runtime.py:640-641；
+      resource_manifest.py:33）。發現先去重並依檔案、行號、規則排序，順序與重複不帶資訊（sandbox.py:204-207）。檔案路徑須在
       staging 清單內並經遮罩，行號不得超過 staging 副本中該檔的行數（副本雜湊不符即不採計），否則整筆不匯入：掃描時記為能力限制，到 adjudication 才發現的（副本已變）記為缺口，證據也只
       保存收斂後的結果（service.py:900-935；staging.py:177-198；service.py:1108-1118）。2026-12-17 起匯入時再依規則與檔案收斂
       （sandbox.admit_findings）：semgrep 發現的檔案須是該規則宣告語言的副檔名（或 #! 指名該語言）；OSV 發現的檔案須是 PyPI／npm
@@ -437,8 +437,8 @@ threats:
       把 router 掛到沒有這個 middleware 的 app 時會 fail-open。
     mitigation: >-
       所有 /api 路由（/api/session 除外）與 workspace_router 都另外依賴 require_session，自行驗證 session cookie 與 CSRF token
-      （api.py:152-511、workspace_api.py:43-46）；workspace_router 不帶這個相依性就無法建立。API schema（/api/openapi.json）
-      也改由同一個 router 提供，不用 FastAPI 自己不套 router 相依性的路由（api.py:501-502、277-279）。操作者決策（反駁發現、清理證明、核准案例）
+      （api.py:152-512、workspace_api.py:43-46）；workspace_router 不帶這個相依性就無法建立。API schema（/api/openapi.json）
+      也改由同一個 router 提供，不用 FastAPI 自己不套 router 相依性的路由（api.py:502-503、277-279）。操作者決策（反駁發現、清理證明、核准案例）
       記錄做出決策的 session 指紋（api.py:161、workspace_api.py:181、192）。
     status: mitigated
     gate: G4
@@ -515,7 +515,7 @@ threats:
       正常回應就是 200，不套用這條規則。操作者核准封存案例時可逐案確認模型設計的 oracle（approve-cases 的 oracle_checked，只接受
       這組案例中模型設計的案例，記進 case_approval 與核准證據；service.py:438-461）；複測的案例中只要有模型設計、未經確認的
       oracle，全部 pass 也不改發現狀態，紀錄寫明未確認的案例，SARIF 只引用確認過的 pass（service.py:696-704；
-      reporting.py:101-104、269）。殘留：canary_absent 與已確認的 oracle 仍靠操作者判斷；單一 run 內的 pass 仍計入 run 是否
+      reporting.py:101-104、307）。殘留：canary_absent 與已確認的 oracle 仍靠操作者判斷；單一 run 內的 pass 仍計入 run 是否
       completed，也可在操作者駁回發現時引用。
     status: mitigated
     gate: G5
@@ -535,8 +535,8 @@ threats:
       發現標題可能源自模型或掃描器輸出；SARIF 檢視器會把純文字裡的 [文字](目標) 呈現為連結，控制字元與 bidi 標記可隱藏或重排
       文字，下游若以 Markdown／HTML 呈現還可能被注入內容。
     mitigation: >-
-      SARIF 的 message.text、logicalLocation 名稱與 suppression 理由都經 sarif_text（reporting.py:221-231）：依 SARIF 2.1.0 §3.11.6
-      以反斜線跳脫方括號、移除控制字元與 bidi／零寬字元、上限 1000 字。Markdown 匯出有跳脫、同樣移除控制字元與 bidi／零寬字元，裸 URL 與 www. 也會解除連結（reporting.py:113-120）；React 工作台
+      SARIF 的 message.text、logicalLocation 名稱與 suppression 理由都經 sarif_text（reporting.py:259-269）：依 SARIF 2.1.0 §3.11.6
+      以反斜線跳脫方括號、移除控制字元與 bidi／零寬字元、上限 1000 字。Markdown 匯出有跳脫、同樣移除控制字元與 bidi／零寬字元，裸 URL 與 www. 也會解除連結（reporting.py:150-157）；React 工作台
       以 <pre> 呈現 JSON，沒有 dangerouslySetInnerHTML。殘留：不合規的檢視器若把純文字當 HTML 渲染，< > 仍原樣保留。
     status: mitigated
     gate: G3
@@ -589,7 +589,7 @@ threats:
     category: MAESTRO-L5
     target: c-console
     description: 模型呼叫次數或 token 用量失控。
-    mitigation: 每個 run 與 probe 都有明確預算（max_model_calls、max_tokens、max_seconds；api.py:447-455、policy.authorize）。
+    mitigation: 每個 run 與 probe 都有明確預算（max_model_calls、max_tokens、max_seconds；api.py:448-456、policy.authorize）。
     status: mitigated
     gate: null
   - id: t-ci-fork

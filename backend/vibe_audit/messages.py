@@ -204,8 +204,9 @@ ZH.update({
     # sandbox.py and worker_runtime.py: scanner gaps and reasons
     "Semgrep reported analysis errors; affected coverage is incomplete.": "Semgrep 回報分析錯誤；受影響的涵蓋範圍不完整。",
     "Semgrep did not provide a non-empty scanned path list.": "Semgrep 沒有提供非空的已掃描路徑清單。",
+    "Invalid OSV database download timestamp": "OSV 資料庫下載時間無效",
+    "OSV database must have a timezone-aware download time within the last 7 days": "OSV 資料庫下載時間需含時區且在最近七天內",
     "Offline OSV results depend on the supplied database age and ecosystem coverage; commit-level matching is unsupported offline.": "離線 OSV 結果取決於所提供資料庫的新舊與生態系涵蓋範圍；離線時不支援 commit 層級比對。",
-    "Finding import reached its bounded limit; the full result was not imported.": "發現匯入已達上限；沒有匯入完整結果。",
     "Scanner output schema or exit status invalid": "掃描器輸出格式或結束狀態無效",
     "A pinned offline OSV database snapshot is required": "需要已釘選的離線 OSV 資料庫快照",
     "Unknown fixed white-box scanner": "未知的固定白箱掃描器",
@@ -579,6 +580,7 @@ PATTERNS = [
     (r"(\w+) entries must be VIBEAUDIT_NAME=scheme://host\[:port\]", "{0} 的項目必須是 VIBEAUDIT_NAME=scheme://host[:port]"),
     (r"(\w+) is not bound to this target; bind test credentials to their origins in (\w+)\.", "{0} 沒有綁定到此目標；請在 {1} 中把測試憑證綁定到它們的 origin。"),
     (r"(\w+) is not bound to (\S+); bind model keys to their origins in (\w+)", "{0} 沒有綁定到 {1}；請在 {2} 中把模型金鑰綁定到它們的 origin"),
+    (r"Skipped at bounded limit: sources=(\d+), packages=(\d+), findings=(\d+)", "已達匯入上限，略過 {0} 個來源、{1} 個套件、{2} 筆發現"),
     (r"(.+); no worker was started", "{0}；沒有啟動任何 worker"),
     (r"(.+); no request was sent", "{0}；沒有送出任何請求"),
     (r"([^:]+): (\w+) — (.+)", "{0}：{1} — {2}"),
