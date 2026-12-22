@@ -26,7 +26,9 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: scratch/image-base
-          sparse-checkout: docs/phase-2-5-advisories.csv
+          sparse-checkout: |
+            docs/phase-2-5-advisories.csv
+            deploy/debian-packages.lock.json
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -60,7 +62,11 @@ jobs:
         run: |
           args=()
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            args+=(--pr-baseline scratch/image-base/docs/phase-2-5-advisories.csv)
+            baseline=scratch/image-base/deploy/debian-packages.lock.json
+            if [[ ! -f "$baseline" ]]; then
+              baseline=scratch/image-base/docs/phase-2-5-advisories.csv
+            fi
+            args+=(--pr-baseline "$baseline")
           fi
           python scripts/image-audit.py "${args[@]}" --arch "${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm64' || 'amd64' }}" --refresh --cache "$RUNNER_TEMP/db" "$RUNNER_TEMP/bills" \
             worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit

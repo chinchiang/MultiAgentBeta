@@ -31,7 +31,7 @@ python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills wo
 
 PR 的 `dependency-regressions` 用同一次 OSV 查詢檢查相對於基底新增的相依項目，版本、鎖定檔或直接相依身分改變也算新增。完整公告檢查仍涵蓋既有項目。映像稽核要求共用基底套件、各語言掃描結果、掃描器執行檔與 Go 模組證據。更新基底或掃描器時一併檢閱 `scripts/image-audit.py` 的必要套件。
 
-每個 PR 都執行 `image-regressions`。PR 使用基底提交的 `docs/phase-2-5-advisories.csv`，其中 amd64 清單已逐項核對兩個架構。只有原有的 HIGH 公告、映像、套件及版本組合可以通過。新增組合、CRITICAL、缺件或任一架構未完成都會失敗。修補後應經審查移除基準中已解除的組合，避免往後重新引入。排程、手動與發行仍以完整清單判定，所有 HIGH 與 CRITICAL 都阻擋發行。請核對 `advisory-diff.json` 的 `regressions`、`pr_blocked` 與 `release_blocked`。
+每個 PR 都執行 `image-regressions`。PR 以基底提交的 `deploy/debian-packages.lock.json` 分架構核對允許的命中組合，變更只能縮減該集合。首次導入時使用歷史清單 `docs/phase-2-5-advisories.csv`。只有原有的 HIGH 公告、映像、套件及版本組合可以通過。新增組合、CRITICAL、缺件或任一架構未完成都會失敗。修補後應經審查移除基準中已解除的組合，避免往後重新引入。排程、手動與發行仍以完整清單判定，所有 HIGH 與 CRITICAL 都阻擋發行。請核對 `advisory-diff.json` 的 `regressions`、`pr_blocked` 與 `release_blocked`。
 
 ## 驗證發行物
 
@@ -79,7 +79,7 @@ Administrators can create the release environment with `python scripts/release-e
 
 The PR job `dependency-regressions` checks newly introduced pins against OSV in one pass, including changes of version, lock location or direct dependency status. The full audit still covers existing pins. Image checks require base packages, language results, scanner binaries and Go module evidence. Review required packages in `scripts/image-audit.py` on base and scanner updates.
 
-Every PR runs `image-regressions` against the base commit's `docs/phase-2-5-advisories.csv`. Its amd64 register was matched against both architectures. Only existing HIGH combinations of advisory ID, image role, package and version may pass. New combinations, CRITICAL matches, missing packages or an incomplete architecture fail the check. Remove resolved combinations from the reviewed baseline after remediation to prevent reintroduction. Scheduled, manual and release runs still block on every HIGH or CRITICAL. Inspect `regressions`, `pr_blocked` and `release_blocked` in `advisory-diff.json`.
+Every PR runs `image-regressions` against the base commit's `deploy/debian-packages.lock.json` per architecture. Only reductions are allowed. The initial migration compares against `docs/phase-2-5-advisories.csv`. Only existing HIGH combinations of advisory ID, image role, package and version may pass. New combinations, CRITICAL matches, missing packages or an incomplete architecture fail the check. Remove resolved combinations from the reviewed baseline after remediation to prevent reintroduction. Scheduled, manual and release runs still block on every HIGH or CRITICAL. Inspect `regressions`, `pr_blocked` and `release_blocked` in `advisory-diff.json`.
 
 ## Verifying a Release
 

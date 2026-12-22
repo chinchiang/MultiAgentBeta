@@ -1000,7 +1000,7 @@ def test_image_checks_require_scanner_evidence_and_complete_comparison(tmp_path)
         (tmp_path / role / "vulnerabilities.json").write_text(json.dumps({"Results": [{"Vulnerabilities": [
             {"Severity": "CRITICAL", "VulnerabilityID": "TEST-1", "PkgName": "pkg", "InstalledVersion": "1"}, {"Severity": "LOW", "VulnerabilityID": "TEST-2"}
         ]}]}))
-    assert audit.advisory_diff(tmp_path, roles)["added"] == ["TEST-1"]
+    assert audit.advisory_diff(tmp_path, roles, arch="amd64")["added"] == ["TEST-1"]
     baseline = tmp_path / "prior.csv"
     baseline.write_text("advisory,current_amd64_priority,current_amd64_and_fixes\nTEST-1,P1,osv/pkg@1\n")
     for role in roles:
@@ -1022,7 +1022,8 @@ def test_pr_image_gate_uses_base_commit_and_never_skips_the_matrix():
     assert base["with"]["persist-credentials"] is False
     check, = [s["run"] for s in inventory["steps"] if "--pr-baseline" in s.get("run", "")]
     assert 'if [[ "$GITHUB_EVENT_NAME" == pull_request ]]' in check
-    assert 'args+=(--pr-baseline scratch/image-base/docs/phase-2-5-advisories.csv)' in check
+    assert "baseline=scratch/image-base/deploy/debian-packages.lock.json" in check
+    assert 'args+=(--pr-baseline "$baseline")' in check
     gate = workflow["jobs"]["image-regressions"]
     assert gate["needs"] == "inventory" and "always()" in gate["if"]
     assert gate["steps"][0]["env"]["RESULT"] == "${{ needs.inventory.result }}"
@@ -1081,3 +1082,41 @@ def test_pillow_metadata_tracks_required_parents_without_counting_optional_extra
     data["info"]["version"] = "1.0"
     with pytest.raises(ValueError, match="Incomplete"):
         module.pillow_parents(entries, "tools", "13.0.0")
+
+
+def test_platform_lock_cannot_expand_itself(tmp_path):
+    spec = importlib.util.spec_from_file_location("audit", ROOT / "scripts/image-audit.py")
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    lock = audit.read(ROOT / audit.BASELINE)
+    assert set(lock["platforms"]) == {"amd64", "arm64"}
+    assert audit.debian_inventory(lock, "amd64", "worker") != audit.debian_inventory(lock, "arm64", "worker")
+    for arch in lock["platforms"]:
+        allowed = audit.reviewed_high(ROOT / "docs/phase-2-5-advisories.csv", arch)
+        assert allowed == audit.platform_high(lock, arch)
+        assert not any("stdlib@" in key for _, key in allowed)
+        for role in lock["high_roles"]:
+            pins = audit.debian_inventory(lock, arch, role)
+            assert all("pkg:deb/debian/" + key.split("/", 1)[1] in pins
+                       for _, key in allowed if key.startswith(role + "/"))
+        smaller = audit.read(ROOT / audit.BASELINE)
+        smaller["platforms"][arch]["high"].popitem()
+        base = tmp_path / "base.json"
+        base.write_text(json.dumps(smaller))
+        with pytest.raises(ValueError, match="expands"):
+            audit.reviewed_high(base, arch)
+
+
+@pytest.mark.skipif(not shutil.which("dpkg"), reason="Debian version comparison runs on the Linux image runners")
+def test_debian_version_epoch_and_downgrade():
+    spec = importlib.util.spec_from_file_location("audit", ROOT / "scripts/image-audit.py")
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    bill = {"components": [{"purl": "pkg:deb/debian/example@2?arch=amd64&epoch=1"}]}
+    assert audit.packages(bill) == {"pkg:deb/debian/example@1:2"}
+    old = audit.read(ROOT / audit.BASELINE)
+    new = audit.read(ROOT / audit.BASELINE)
+    old["platforms"]["amd64"]["python"].append("example@1:2")
+    new["platforms"]["amd64"]["python"].append("example@3")
+    with pytest.raises(ValueError, match="downgrade"):
+        audit.reject_downgrades(old, new, "amd64")

@@ -11,7 +11,7 @@ import subprocess
 import sys
 import uuid
 from tempfile import TemporaryDirectory
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote
 
 # Trivy 0.77.0, multi-platform index.
 TRIVY = "aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
@@ -26,6 +26,10 @@ def packages(bill):
             continue
         kind, path = unquote(purl.split("?", 1)[0]).split("/", 1)
         name, version = path.rsplit("@", 1)
+        if kind == "pkg:deb":
+            epoch = parse_qs(purl.partition("?")[2]).get("epoch")
+            if epoch:
+                version = f"{epoch[0]}:{version}"
         if kind == "pkg:pypi":
             name = re.sub("[-_.]+", "-", name.lower())
         result.add(f"{kind}/{name}@{version}")
@@ -59,7 +63,45 @@ def required_packages(role, actual, results):
     return required
 
 
-BASELINE = Path("docs/phase-2-5-advisories.csv")
+BASELINE = Path("deploy/debian-packages.lock.json")
+
+
+def debian_inventory(lock, arch, role):
+    profile = lock["platforms"][arch]
+    pins = set(profile["python"])
+    if role == "tools":
+        pins.update(profile["tools_extra"])
+    return {"pkg:deb/debian/" + pin for pin in pins}
+
+
+def platform_high(lock, arch):
+    return {(advisory, f"{role}/{pin}") for role in lock["high_roles"]
+            for advisory, pins in lock["platforms"][arch]["high"].items() for pin in pins}
+
+
+def reviewed_high(base, arch):
+    """A PR may retire approved matches but cannot add its own exceptions."""
+    current = platform_high(read(ROOT / BASELINE), arch)
+    if base.suffix == ".json":
+        previous = read(base)
+        prior = platform_high(previous, arch)
+    else:
+        # Migration from #207. The old CSV also includes resolved Go findings.
+        prior = known_high(base)
+    if not current <= prior:
+        raise ValueError("PR expands the reviewed Debian baseline")
+    return current
+
+
+def reject_downgrades(base, current, arch):
+    for role in ("worker", "tools", *SCANNERS):
+        before = dict(pin.rsplit("@", 1) for pin in debian_inventory(base, arch, role))
+        for pin in debian_inventory(current, arch, role):
+            name, version = pin.rsplit("@", 1)
+            if name in before and before[name] != version:
+                result = subprocess.run(["dpkg", "--compare-versions", version, "ge", before[name]])
+                if result.returncode:
+                    raise ValueError(f"Debian downgrade or invalid version for {name}")
 
 
 def known_high(path):
@@ -71,11 +113,13 @@ def known_high(path):
                 for entry in row["current_amd64_and_fixes"].split(" | ")}
 
 
-def advisory_diff(directory, roles, baseline=ROOT / BASELINE):
+def advisory_diff(directory, roles, baseline=ROOT / BASELINE, *, arch=None):
     """A known ID in a different image, package or version is a new exposure."""
     if len(roles) != 4 or set(roles) != {"worker", "tools", *SCANNERS}:
         raise ValueError("Incomplete image set")
-    prior = known_high(baseline)
+    if baseline.suffix == ".json" and not arch:
+        raise ValueError("Missing baseline architecture")
+    prior = reviewed_high(baseline, arch) if arch else known_high(baseline)
     matches = set()
     embedded = set()
     for role in roles:
@@ -84,14 +128,14 @@ def advisory_diff(directory, roles, baseline=ROOT / BASELINE):
             for item in result.get("Vulnerabilities", []):
                 if item["Severity"] in {"HIGH", "CRITICAL"}:
                     key = f"{role}/{item['PkgName']}@{item['InstalledVersion']}"
-                    if result.get("Type") == "gobinary":
+                    if result.get("Type") == "gobinary" or (arch and result.get("Type") != "debian"):
                         embedded.add(key)
                     matches.add((item["VulnerabilityID"], key, item["Severity"]))
     current = {v for v, _, _ in matches}
     previous = {v for v, _ in prior}
     regressions = [{"advisory": v, "component": key, "severity": level}
                    for v, key, level in sorted(matches) if level == "CRITICAL" or key in embedded or (v, key) not in prior]
-    return {"baseline": "phase-2-5 amd64", "added": sorted(current - previous),
+    return {"baseline": f"Debian {arch}" if arch else baseline.name, "added": sorted(current - previous),
             "still_detected": sorted(current & previous), "no_longer_detected": sorted(previous - current),
             "regressions": regressions}
 
@@ -169,6 +213,10 @@ def audit(name, image, out, cache, required_arch=None):
                 subprocess.run([*cmd, *options], stdout=stream, check=True)
     result = assess(image_id, read(out / "inventory.cdx.json"), read(out / "vulnerabilities.json"),
                     read(cache / "db/metadata.json"), declared, role=name)
+    locked = debian_inventory(read(ROOT / BASELINE), arch, name)
+    observed = {p for p in packages(read(out / "inventory.cdx.json")) if p.startswith("pkg:deb/")}
+    if observed != locked:
+        raise ValueError(f"Debian inventory mismatch for {name}/{arch}: {sorted(observed ^ locked)}")
     result.update(architecture=arch, role=name)
     (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(name, image_id, arch, result["severity"], len(result["missing"]), "missing")
@@ -185,7 +233,7 @@ if __name__ == "__main__":
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--arch", choices=("amd64", "arm64"))
     parser.add_argument("--refresh", action="store_true")
-    parser.add_argument("--pr-baseline", type=Path, help="PR only: compare with the reviewed base commit CSV")
+    parser.add_argument("--pr-baseline", type=Path, help="PR only: compare with the reviewed base commit")
     parser.add_argument("images", nargs="+", help="role=image, e.g. worker=vibeaudit-worker:test")
     args = parser.parse_args()
     cache = args.cache.resolve()
@@ -206,7 +254,11 @@ if __name__ == "__main__":
         out.mkdir(parents=True, exist_ok=False)
         roles.append(name)
         summaries.append(audit(name, image, out, cache, args.arch))
-    changes = advisory_diff(args.directory, roles, args.pr_baseline or ROOT / BASELINE)
+    if len({s["architecture"] for s in summaries}) != 1:
+        parser.error("Expected one architecture per comparison")
+    if args.pr_baseline and args.pr_baseline.suffix == ".json":
+        reject_downgrades(read(args.pr_baseline), read(ROOT / BASELINE), summaries[0]["architecture"])
+    changes = advisory_diff(args.directory, roles, args.pr_baseline or ROOT / BASELINE, arch=summaries[0]["architecture"])
     changes["release_blocked"] = any(s["blocked"] for s in summaries)
     changes["pr_blocked"] = blocked_for_pr(changes, summaries)
     (args.directory / "openvex.json").write_text(json.dumps(openvex(args.directory, roles), indent=2) + "\n", encoding="utf-8")
