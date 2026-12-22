@@ -31,6 +31,8 @@ python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills wo
 
 PR 的 `dependency-regressions` 用同一次 OSV 查詢檢查相對於基底新增的相依項目，版本、鎖定檔或直接相依身分改變也算新增。完整公告檢查仍涵蓋既有項目。映像稽核要求共用基底套件、各語言掃描結果、掃描器執行檔與 Go 模組證據。更新基底或掃描器時一併檢閱 `scripts/image-audit.py` 的必要套件。
 
+每個 PR 都執行 `image-regressions`。PR 使用基底提交的 `docs/phase-2-5-advisories.csv`，其中 amd64 清單已逐項核對兩個架構。只有原有的 HIGH 公告、映像、套件及版本組合可以通過。新增組合、CRITICAL、缺件或任一架構未完成都會失敗。修補後應經審查移除基準中已解除的組合，避免往後重新引入。排程、手動與發行仍以完整清單判定，所有 HIGH 與 CRITICAL 都阻擋發行。請核對 `advisory-diff.json` 的 `regressions`、`pr_blocked` 與 `release_blocked`。
+
 ## 驗證發行物
 
 發行物由 `.github/workflows/release.yml` 在推上版本 tag 時於 GitHub Actions 建置，不在維護者的電腦上打包。每個 Release 附上 zip、zip 內同樣附帶的 CycloneDX SBOM、工具映像的 SBOM（amd64 與 arm64 各一份：`-tools-amd64.cdx.json`、`-tools-arm64.cdx.json`）與 `SHA256SUMS`，每個檔案都有 GitHub 以 Sigstore 簽署的建置來源證明（build provenance）。下載後：
@@ -76,6 +78,8 @@ python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills wo
 Administrators can create the release environment with `python scripts/release-environment.py OWNER/REPO --create --reviewers ID1 ID2`. Only v* tags are allowed. Supply two distinct numeric GitHub user IDs. Pass only OWNER/REPO for read-only checks. One reviewer other than the initiator must approve. Administrators cannot bypass protection. Pull requests to main also require one approval and dismiss stale approvals. Version tags matching v* cannot be updated or deleted. Version tags trigger read-only CI, image audits and read-only packaging. The release job skips checkout and verifies the checksum manifest digest, file names and contents before attesting and drafting. Review audit artifacts and integration results for the same commit before manual publication.
 
 The PR job `dependency-regressions` checks newly introduced pins against OSV in one pass, including changes of version, lock location or direct dependency status. The full audit still covers existing pins. Image checks require base packages, language results, scanner binaries and Go module evidence. Review required packages in `scripts/image-audit.py` on base and scanner updates.
+
+Every PR runs `image-regressions` against the base commit's `docs/phase-2-5-advisories.csv`. Its amd64 register was matched against both architectures. Only existing HIGH combinations of advisory ID, image role, package and version may pass. New combinations, CRITICAL matches, missing packages or an incomplete architecture fail the check. Remove resolved combinations from the reviewed baseline after remediation to prevent reintroduction. Scheduled, manual and release runs still block on every HIGH or CRITICAL. Inspect `regressions`, `pr_blocked` and `release_blocked` in `advisory-diff.json`.
 
 ## Verifying a Release
 

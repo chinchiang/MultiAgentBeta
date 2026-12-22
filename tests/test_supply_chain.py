@@ -973,6 +973,77 @@ def test_image_checks_require_scanner_evidence_and_complete_comparison(tmp_path)
     for role in roles:
         (tmp_path / role).mkdir()
         (tmp_path / role / "vulnerabilities.json").write_text(json.dumps({"Results": [{"Vulnerabilities": [
-            {"Severity": "CRITICAL", "VulnerabilityID": "TEST-1"}, {"Severity": "LOW", "VulnerabilityID": "TEST-2"}
+            {"Severity": "CRITICAL", "VulnerabilityID": "TEST-1", "PkgName": "pkg", "InstalledVersion": "1"}, {"Severity": "LOW", "VulnerabilityID": "TEST-2"}
         ]}]}))
     assert audit.advisory_diff(tmp_path, roles)["added"] == ["TEST-1"]
+
+
+def test_pr_image_gate_uses_base_commit_and_never_skips_the_matrix():
+    workflow = yaml.safe_load((WORKFLOWS / "image-audit.yml").read_text(encoding="utf-8"))
+    assert workflow_trigger(workflow)["pull_request"] is None
+    inventory = workflow["jobs"]["inventory"]
+    assert set(inventory["strategy"]["matrix"]["runner"]) == {"ubuntu-24.04", "ubuntu-24.04-arm"}
+    base, = [s for s in inventory["steps"] if "ref" in s.get("with", {})]
+    assert base["with"]["ref"] == "${{ github.event.pull_request.base.sha }}"
+    assert base["with"]["persist-credentials"] is False
+    check, = [s["run"] for s in inventory["steps"] if "--pr-baseline" in s.get("run", "")]
+    assert 'if [[ "$GITHUB_EVENT_NAME" == pull_request ]]' in check
+    assert 'args+=(--pr-baseline scratch/image-base/docs/phase-2-5-advisories.csv)' in check
+    gate = workflow["jobs"]["image-regressions"]
+    assert gate["needs"] == "inventory" and "always()" in gate["if"]
+    assert gate["steps"][0]["env"]["RESULT"] == "${{ needs.inventory.result }}"
+    assert gate["steps"][0]["run"] == 'test "$RESULT" = success'
+
+
+def test_known_high_still_blocks_release_and_changed_exposures_block_pr(tmp_path):
+    spec = importlib.util.spec_from_file_location("audit", ROOT / "scripts/image-audit.py")
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    base = tmp_path / "base.csv"
+    base.write_text("advisory,current_amd64_priority,current_amd64_and_fixes\nCVE-1,P1,osv/stdlib@v1 -> v2\n")
+    roles = ["worker", "tools", "osv", "gitleaks"]
+    image = "sha256:" + "a" * 64
+    finding = {"Severity": "HIGH", "VulnerabilityID": "CVE-1", "PkgName": "stdlib", "InstalledVersion": "v1"}
+
+    def scan(role, items):
+        data = {"Metadata": {"ImageID": image}, "Results": [{"Class": "os-pkgs", "Vulnerabilities": items}]}
+        (tmp_path / role / "vulnerabilities.json").write_text(json.dumps(data))
+        return data
+
+    for role in roles:
+        (tmp_path / role).mkdir()
+        scan(role, [])
+    report = scan("osv", [finding])
+    bill = {"metadata": {"component": {"properties": [{"name": "aquasecurity:trivy:ImageID", "value": image}]}},
+            "components": [{"purl": "pkg:deb/debian/base-files@1"}]}
+    summary = audit.assess(image, bill, report, {"UpdatedAt": datetime.now(UTC).isoformat()})
+    assert summary["blocked"]
+    changes = audit.advisory_diff(tmp_path, roles, base)
+    assert not audit.blocked_for_pr(changes, [summary])
+    assert audit.blocked_for_pr(changes, [dict(summary, missing=["pkg"])])
+    [statement] = audit.openvex(tmp_path, roles)["statements"]
+    assert statement["status"] == "under_investigation"
+    assert statement["products"] == [{"@id": "urn:" + image}]
+    for change in ({"Severity": "CRITICAL"}, {"VulnerabilityID": "CVE-2"}, {"InstalledVersion": "v2"}, {"PkgName": "other"}):
+        scan("osv", [dict(finding, **change)])
+        assert audit.blocked_for_pr(audit.advisory_diff(tmp_path, roles, base), [summary])
+    scan("osv", [finding])
+    scan("worker", [finding])
+    changes = audit.advisory_diff(tmp_path, roles, base)
+    assert changes["added"] == [] and changes["regressions"][0]["component"] == "worker/stdlib@v1"
+    assert audit.blocked_for_pr(changes, [summary])
+
+
+def test_pillow_metadata_tracks_required_parents_without_counting_optional_extras(monkeypatch):
+    module = drift()
+    entries = [("PyPI", "pyrit", "1.1.0", "tools"), ("PyPI", "reportlab", "5.0.1", "tools")]
+    data = {"info": {"version": "1.1.0", "requires_dist": ["Pillow>=12.2.0", 'Pillow>=15; extra == "test"']}}
+    monkeypatch.setattr(module, "fetch", lambda url: data if "pyrit" in url else
+                        {"info": {"version": "5.0.1", "requires_dist": ["pillow>=9.0.0"]}})
+    parents = module.pillow_parents(entries, "tools", "13.0.0")
+    assert [row["package"] for row in parents] == ["pyrit", "reportlab"]
+    with pytest.raises(ValueError, match="does not satisfy"):
+        module.pillow_parents(entries, "tools", "11.0.0")
+    data["info"]["version"] = "1.0"
+    with pytest.raises(ValueError, match="Incomplete"):
+        module.pillow_parents(entries, "tools", "13.0.0")

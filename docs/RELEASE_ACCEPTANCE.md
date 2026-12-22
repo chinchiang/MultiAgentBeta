@@ -18,6 +18,18 @@
 - CVE-2023-45853 涉及 MiniZip 寫入功能。舊映像僅確認有 zlib1g，套件清單、Python 模組及 /usr 檔名檢查未見 MiniZip，無法排除靜態內嵌。新映像使用 zlib 1.3.1，兩筆重大公告均未再命中，未設定豁免。
 - Pillow 13.0.0 的 GHSA-rr9w-vmjp-9cg9（CVE-2026-137940）由 PyPI 另行追蹤，未列修補版。CI 與週報執行 `python scripts/dependency-drift.py --pillow`。修補後更新工具鎖定檔與雜湊，重建並複查。
 
+## Phase 2.6 逐項分流與修補順序
+
+[2026-12-22 分流表](phase-2-6-triage.csv)依 [#205 最終雙架構產物](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50961909520)列出 57 筆 HIGH 與另外追蹤的 Pillow。各架構 250 組公告、映像、套件及版本逐一相符。2026-12-29 前由表中負責角色複查，遇上游修補立即提前。候選修補版本來自 Trivy，尚未完成建置驗收。
+
+| 負責角色 | 證據與下一步 |
+|---|---|
+| scanner | Go 標準函式庫 28 筆、x/crypto 10 筆、compress 與 x/text 各 2 筆。[Gitleaks](https://github.com/gitleaks/gitleaks/releases/latest) 8.30.1 與 [OSV-Scanner](https://github.com/google/osv-scanner/releases/latest) 2.8.0 當日均為最新正式版。優先檢查新版執行檔的內嵌版本，候選為 Go 1.27.5、x/crypto 0.55.0、compress 1.20.2、x/text 0.41.0。替換時一併更新摘要與模組清單，重新驗證兩個架構。|
+| platform | [Python 3.12 slim trixie](https://hub.docker.com/_/python/tags?name=3.12-slim-trixie) 的多架構摘要仍為 `d3483490…70c14`。[Debian](https://security-tracker.debian.org/tracker/) 對 sqlite3 六筆、util-linux 四筆、ncurses、systemd、acl、dpkg、perl 各一筆的 trixie 狀態均為 open。追蹤穩定版更新，有修補後同步檢查基底摘要、快照與鎖定版本。|
+| tools | [PyRIT 1.1.0](https://pypi.org/pypi/pyrit/1.1.0/json) 要求 Pillow ≥12.2.0，也依賴 [ReportLab 5.0.1](https://pypi.org/pypi/reportlab/5.0.1/json) 這個已鎖定的版本，後者要求 Pillow ≥9.0.0。`--pillow` 核對兩者的無條件相依。待 PyPI 列出修補版後更新雜湊、重建工具映像並複查。|
+
+每次稽核的 `openvex.json` 以映像 ID 列出當次 HIGH 與 CRITICAL，狀態一律為 `under_investigation`。這份紀錄不授予豁免，也不涵蓋僅由 OSV 或 PyPI 回報的公告。
+
 ## 發行路徑與證據
 
 ```mermaid
@@ -63,6 +75,18 @@ On the same database, 63 original IDs left the HIGH/CRITICAL list, 56 remain and
 - CVE-2025-7458 affects SQLite 3.39.2 through 3.41.1 and requires arbitrary SQL execution. The old tools image loaded 3.40.1. Untrusted control over SQL was unconfirmed. Debian 13 now loads 3.46.1.
 - CVE-2023-45853 concerns MiniZip writes. The old image contained zlib1g. Inventory, Python module and /usr filename checks found no MiniZip but cannot exclude static embedding. The new image uses zlib 1.3.1. Neither critical ID recurred. No exceptions were added.
 - PyPI separately lists GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940) for Pillow 13.0.0 with no fix. CI and weekly checks run `python scripts/dependency-drift.py --pillow`. Update the tool lock and hashes, rebuild and rescan when fixed.
+
+## Phase 2.6 triage and remediation order
+
+The [2026-12-22 register](phase-2-6-triage.csv) lists 57 HIGH IDs from [both final #205 inventories](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50961909520) and the separate Pillow advisory. All 250 advisory, image, package and version combinations matched on each architecture. Owners should review by 2026-12-29 or sooner when fixes appear. Trivy fix candidates still require build validation.
+
+| Owner | Evidence and next step |
+|---|---|
+| scanner | Go standard library 28 IDs, x/crypto 10, compress and x/text two each. [Gitleaks](https://github.com/gitleaks/gitleaks/releases/latest) 8.30.1 and [OSV-Scanner](https://github.com/google/osv-scanner/releases/latest) 2.8.0 were current stable releases. Check replacement binaries for Go 1.27.5, x/crypto 0.55.0, compress 1.20.2 and x/text 0.41.0 as candidates. Update digests and module inventory together and verify both architectures. |
+| platform | The [Python 3.12 slim trixie](https://hub.docker.com/_/python/tags?name=3.12-slim-trixie) index still matched `d3483490…70c14`. [Debian](https://security-tracker.debian.org/tracker/) listed six sqlite3, four util-linux and one each for ncurses, systemd, acl, dpkg and perl as open in trixie. Track stable updates and review the base digest, snapshot and pins together when fixed. |
+| tools | [PyRIT 1.1.0](https://pypi.org/pypi/pyrit/1.1.0/json) requires Pillow ≥12.2.0 and depends on ReportLab, pinned at [5.0.1](https://pypi.org/pypi/reportlab/5.0.1/json), which requires Pillow ≥9.0.0. The `--pillow` check verifies both unconditional dependencies. Update hashes, rebuild tools and recheck once a fix appears on PyPI. |
+
+Each audit writes `openvex.json` for HIGH and CRITICAL matches by image ID. All statements remain `under_investigation`. They grant no exceptions and exclude advisories reported only by OSV or PyPI.
 
 ## Release path and evidence
 
