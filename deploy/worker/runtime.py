@@ -52,7 +52,7 @@ def assemble():
     status = ROOT / "var/lib/dpkg/status"
     status.parent.mkdir(parents=True)
     status.write_text(records, encoding="utf-8")
-    for name in ("inputs", "runtime", "broker", "src", "out", "tmp"):
+    for name in ("inputs", "runtime", "broker", "out", "tmp"):
         (ROOT / name).mkdir()
     (ROOT / "tmp").chmod(0o1777)
     (ROOT / "out").chmod(0o1777)

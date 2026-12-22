@@ -54,6 +54,7 @@ jobs:
             docker run "${flags[@]}" -v "$PWD/backend/vibe_audit:/runtime:ro" --entrypoint python3 "vibeaudit-$scanner:audit" -I -c '
           import importlib.util, os, runpy, shutil, sys
           assert os.getuid() in (65532, 65533) and sys.version_info[:3] == (3, 12, 16)
+          assert not os.path.exists("/src")
           assert not any(shutil.which(name) for name in ("sh", "dpkg", "apt", "perl"))
           assert not any(importlib.util.find_spec(name) for name in ("pip", "_sqlite3", "_curses"))
           runpy.run_path("/runtime/worker_entry.py")'
