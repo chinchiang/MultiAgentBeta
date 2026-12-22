@@ -29,6 +29,7 @@ def assemble():
     install("/usr/local/bin/python3.12", "/usr/local/bin/python3")
     install("/usr/local/lib/libpython3.12.so.1.0")
     install("/etc/os-release")
+    install("/etc/debian_version")
     install("/etc/ssl/certs/ca-certificates.crt")
     owners = {"base-files", "ca-certificates"}
     paths = set()
