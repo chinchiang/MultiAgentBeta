@@ -1093,7 +1093,7 @@ def test_platform_lock_cannot_expand_itself(tmp_path):
     spec.loader.exec_module(audit)
     lock = audit.read(ROOT / audit.BASELINE)
     assert set(lock["platforms"]) == {"amd64", "arm64"}
-    assert audit.debian_inventory(lock, "amd64", "worker") != audit.debian_inventory(lock, "arm64", "worker")
+    assert audit.debian_inventory(lock, "amd64", "tools") != audit.debian_inventory(lock, "arm64", "tools")
     for arch in lock["platforms"]:
         allowed = audit.reviewed_high(ROOT / "docs/phase-2-5-advisories.csv", arch)
         assert allowed == audit.platform_high(lock, arch)
@@ -1150,6 +1150,8 @@ def test_debian_status_requires_complete_evidence_and_manual_reassessment():
     spec.loader.exec_module(module)
     entries = module.tracked()
     assert "Pillow" not in entries.values()
+    assert entries["CVE-2026-146838"] == "glibc"
+    assert "CVE-2026-146838" not in (ROOT / "deploy/debian-packages.lock.json").read_text()
     fixture = {"sqlite3": {"CVE-1": {"releases": {"trixie": {"status": "resolved", "fixed_version": "2"}}}}}
     assert module.report(fixture, {"CVE-1": "sqlite3"})[0]["review"]
     with pytest.raises(KeyError):
@@ -1167,7 +1169,8 @@ def test_scanner_runtime_has_its_own_inventory_and_no_carried_high():
         assert set(lock["high_roles"]).isdisjoint(audit.SCANNERS)
         for role in audit.SCANNERS:
             inventory = audit.debian_inventory(lock, arch, role)
-            assert inventory < audit.debian_inventory(lock, arch, "worker")
+            assert inventory == audit.debian_inventory(lock, arch, "worker")
+            assert inventory < audit.debian_inventory(lock, arch, "tools")
             assert {pin.split("@")[0].split("/")[-1] for pin in inventory} == {
                 "base-files", "ca-certificates", "libbz2-1.0", "libc6", "libffi8", "liblzma5",
                 "libssl3t64", "libzstd1", "zlib1g",

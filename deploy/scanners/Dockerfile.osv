@@ -1,13 +1,13 @@
 FROM public.ecr.aws/docker/library/golang@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS builder
 WORKDIR /build
 ENV GOTOOLCHAIN=local GOWORK=off CGO_ENABLED=0 GOPROXY=https://proxy.golang.org
-COPY locks/osv/ ./
+COPY scanners/locks/osv/ ./
 RUN sha256sum go.mod go.sum > inputs && go mod download && sha256sum -c inputs
-COPY build.sh .
+COPY scanners/build.sh .
 RUN --network=none sh build.sh osv
 
 FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS runtime
-COPY runtime.py /runtime.py
+COPY worker/runtime.py /runtime.py
 RUN --network=none python3 -I /runtime.py
 
 FROM scratch

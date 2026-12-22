@@ -41,19 +41,19 @@ jobs:
           bash scripts/retry-rate-limited.sh docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 -t vibeaudit-worker:audit deploy/worker
       - name: Build Gitleaks
         run: |
-          bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:audit deploy/scanners
+          bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:audit deploy
       - name: Build OSV-Scanner
         run: |
-          bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:audit deploy/scanners
+          bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:audit deploy
       - name: Verify rebuilt scanner versions offline
         run: |
           flags=(--rm --network none --cap-drop ALL --read-only --security-opt no-new-privileges)
           docker run "${flags[@]}" vibeaudit-gitleaks:audit gitleaks version | grep -Fx '8.30.1+vibeaudit.1'
           docker run "${flags[@]}" vibeaudit-osv:audit osv-scanner --version | grep -Fx 'osv-scanner version: 2.8.0+vibeaudit.1'
-          for scanner in gitleaks osv; do
-            docker run "${flags[@]}" -v "$PWD/backend/vibe_audit:/runtime:ro" "vibeaudit-$scanner:audit" python3 -I -c '
+          for scanner in worker gitleaks osv; do
+            docker run "${flags[@]}" -v "$PWD/backend/vibe_audit:/runtime:ro" --entrypoint python3 "vibeaudit-$scanner:audit" -I -c '
           import importlib.util, os, runpy, shutil, sys
-          assert os.getuid() == 65532 and sys.version_info[:3] == (3, 12, 16)
+          assert os.getuid() in (65532, 65533) and sys.version_info[:3] == (3, 12, 16)
           assert not any(shutil.which(name) for name in ("sh", "dpkg", "apt", "perl"))
           assert not any(importlib.util.find_spec(name) for name in ("pip", "_sqlite3", "_curses"))
           runpy.run_path("/runtime/worker_entry.py")'
@@ -65,6 +65,27 @@ jobs:
         run: |
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges vibeaudit-tools:audit -c '
           import base2048, importlib.metadata
+          import sqlite3, sys, json, locale
+          from pathlib import Path
+          from PIL import Image
+          from reportlab.pdfgen.canvas import Canvas
+          from io import BytesIO
+          with sqlite3.connect(":memory:") as db:
+              assert db.execute("SELECT 1").fetchone() == (1,)
+          assert "PIL.ImageMath" not in sys.modules
+          assert Image.new("RGB", (1, 1)).size == (1, 1)
+          pdf = BytesIO()
+          canvas = Canvas(pdf)
+          canvas.drawString(10, 10, "fixture")
+          canvas.save()
+          assert pdf.getvalue().startswith(b"%PDF")
+          for name in ("pyrit", "reportlab"):
+              d = importlib.metadata.distribution(name)
+              sources = [Path(d.locate_file(f)) for f in d.files if str(f).endswith(".py")]
+              assert sources
+              hits = [str(f.name) for f in sources if "ImageMath" in f.read_text(errors="replace")]
+              print(json.dumps({"package": name, "version": d.version, "ImageMath references": hits}))
+          print("encoding", locale.getencoding(), "SQLite", sqlite3.sqlite_version, "Pillow", importlib.metadata.version("pillow"))
           assert importlib.metadata.version("base2048") == "0.1.3+vibeaudit.1"
           data = bytes(range(256))
           assert base2048.decode(base2048.encode(data)) == data'

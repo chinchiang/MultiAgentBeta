@@ -11,11 +11,11 @@ TRACKER = "https://security-tracker.debian.org/tracker/data/json"
 def tracked(root=ROOT):
     lock = json.loads((root / "deploy/debian-packages.lock.json").read_text())
     ids = {name for profile in lock["platforms"].values() for name in profile["high"]}
-    with (root / "docs/phase-2-6-triage.csv").open(encoding="utf-8", newline="") as f:
-        packages = {r["advisory"]: r["component"] for r in csv.DictReader(f) if r["owner"] == "platform"}
+    with (root / "docs/phase-2-6-3-risks.csv").open(encoding="utf-8", newline="") as f:
+        packages = {r["advisory"]: r["source"] for r in csv.DictReader(f) if r["owner"] == "platform"}
     if not ids <= packages.keys():
         raise ValueError("Unassigned Debian advisory")
-    return {key: packages[key] for key in sorted(ids)}
+    return {key: packages[key] for key in sorted(packages)}
 
 
 def report(data, entries):

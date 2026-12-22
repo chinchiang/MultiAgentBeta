@@ -2,6 +2,12 @@
 
 **2026-12-22 判定：阻擋發行。** 合併程式碼不會發布產品。歷史整合收據對應當時的映像。新版本仍需完成下列驗收。
 
+## Phase 2.6.3 候選映像與待修項目
+
+[逐筆追蹤](phase-2-6-3-risks.csv)涵蓋 16 筆 Debian 公告及 1 筆 Pillow 公告。下文保留歷史結果。比較 #207 與 [#208 稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51010652308)，相同套件版本增加了 CVE-2026-146838（glibc），涉及 libc6 和 libc-bin。新公告未納入允許集合。追蹤清單的 P1、P2 表示處理優先順序，所有列均待查。映像欄位描述候選佈局，各架構收據才是實際安裝與命中的依據。
+
+Worker 和兩個掃描器共用精簡環境。Tools 仍需 Python 資料庫及影像套件。控制器的 SQLite 另受主機版本影響，請在部署主機檢查 `python -c "import sqlite3; print(sqlite3.sqlite_version)"`。PyRIT 使用記憶體資料庫及文字中繼。CI 驗證實際套件、SQLite 查詢、Pillow 與 ReportLab 基本功能，列出對 ImageMath 的直接引用。無直接引用無法排除間接呼叫。暫不調整 Pillow 鎖定版本。修補後須重建並通過兩架構稽核，審查歷史基準的縮減，重新驗證工具整合。未完成前禁止發行。
+
 ## 公告與責任
 
 [逐筆清單](phase-2-5-advisories.csv)以 Trivy 公告 ID 去重。箭頭後為掃描器列出的修補候選。P0 是重大，P1 是已有修補版本的高風險，P2 是未列修補版本的高風險。全部阻擋發行。責任依維護角色分派，發行維護者複核。
@@ -63,6 +69,12 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 # Phase 2.5 security remediation and release acceptance
 
 **Release blocked on 2026-12-22.** Merging does not publish a release. Historical integration receipts cover earlier images. The new build still needs the checks below.
+
+## Phase 2.6.3 candidates and outstanding fixes
+
+The [risk register](phase-2-6-3-risks.csv) tracks 16 Debian advisories and one Pillow advisory. The sections below preserve historical results. Compared with #207, the [#208 audit](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51010652308) added CVE-2026-146838 (glibc) for libc6 and libc-bin at unchanged versions. This finding remains outside the permitted set. P1 and P2 in the register indicate work priority. All entries remain under investigation. The image column describes the candidate layout. Per-architecture receipts establish actual package presence and findings.
+
+The worker and both scanners share a minimal runtime. Tools still requires Python database and imaging packages. The controller depends separately on the host SQLite version. Check it on the deployment host with `python -c "import sqlite3; print(sqlite3.sqlite_version)"`. PyRIT uses an in-memory database and a text relay. CI checks the installed packages, SQLite queries, basic Pillow and ReportLab operations and direct references to ImageMath. A clean text search cannot rule out indirect calls. Retain the Pillow pin until a fix is available. Rebuild and audit both architectures, review any baseline reductions and repeat tool integration before releasing.
 
 ## Advisories and owners
 

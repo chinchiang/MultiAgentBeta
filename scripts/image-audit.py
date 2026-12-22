@@ -45,13 +45,16 @@ SCANNERS = {
 def required_packages(role, actual, results):
     """Minimum inventory for the pinned Debian/Python base and each executable."""
     types = {r.get("Type") for r in results if r.get("Class") == "lang-pkgs"}
-    if role not in SCANNERS and ("python-pkg" not in types or (role == "tools" and "node-pkg" not in types)):
+    if role == "tools" and not {"python-pkg", "node-pkg"} <= types:
         raise ValueError("Missing language scan")
-    required = {"pkg:deb/debian/base-files@13.8+deb13u8", "pkg:deb/debian/libc6@2.41-12+deb13u6", "pkg:pypi/pip@25.0.1"}
+    required = {"pkg:deb/debian/base-files@13.8+deb13u8", "pkg:deb/debian/libc6@2.41-12+deb13u6"}
+    if role == "tools":
+        required.add("pkg:pypi/pip@25.0.1")
+    elif any(p.startswith(("pkg:pypi/", "pkg:npm/")) for p in actual):
+        raise ValueError("Unexpected package in minimal runtime")
+    if role == "worker" and any(p.startswith("pkg:golang/") for p in actual):
+        raise ValueError("Unexpected executable in worker")
     if role in SCANNERS:
-        required.remove("pkg:pypi/pip@25.0.1")
-        if any(p.startswith(("pkg:pypi/", "pkg:npm/")) for p in actual):
-            raise ValueError("Unexpected package in scanner runtime")
         target, module = SCANNERS[role]
         if not any(r.get("Type") == "gobinary" and r.get("Class") == "lang-pkgs" and r.get("Target") == target for r in results):
             raise ValueError("Missing scanner binary result")
@@ -71,7 +74,8 @@ BASELINE = Path("deploy/debian-packages.lock.json")
 
 def debian_inventory(lock, arch, role):
     profile = lock["platforms"][arch]
-    pins = set(profile["scanners"] if role in SCANNERS and "scanners" in profile else profile["python"])
+    kind = "scanners" if role in SCANNERS else role
+    pins = set(profile.get(kind, profile["python"]))
     if role == "tools":
         pins.update(profile["tools_extra"])
     return {"pkg:deb/debian/" + pin for pin in pins}

@@ -1,4 +1,4 @@
-"""Assemble the offline scanner runtime from a pinned Debian Python stage."""
+"""Assemble the isolated worker and scanner runtime from a pinned Debian Python stage."""
 from pathlib import Path
 import re
 import shutil
@@ -55,6 +55,7 @@ def assemble():
     for name in ("inputs", "runtime", "broker", "src", "out", "tmp"):
         (ROOT / name).mkdir()
     (ROOT / "tmp").chmod(0o1777)
+    (ROOT / "out").chmod(0o1777)
     print(sorted(owners))
 
 

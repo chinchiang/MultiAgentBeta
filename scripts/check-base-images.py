@@ -45,6 +45,9 @@ def check(root=ROOT):
         text = (root / "deploy" / file).read_text()
         if re.findall(r"^FROM\s+(\S+)", text, re.M | re.I) != [refs[name] if name != "scratch" else name for name in names]:
             raise ValueError(f"Base image drift in {file}")
+    worker = (root / "deploy/worker/Dockerfile").read_text()
+    if re.findall(r"^FROM\s+(\S+)", worker, re.M | re.I) != ["${BASE_IMAGE}", "scratch"]:
+        raise ValueError("Unexpected worker base")
     for file in (".github/workflows/image-audit.yml", ".github/workflows/integration.yml", "docs/LINUX_SETUP.md"):
         text = (root / file).read_text()
         if refs["python"] not in text or any(x != refs["python"] for x in re.findall(r"BASE_IMAGE=(\S+)", text)):
