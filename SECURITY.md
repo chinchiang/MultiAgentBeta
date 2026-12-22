@@ -37,6 +37,12 @@ PR 的 `dependency-regressions` 用同一次 OSV 查詢檢查相對於基底新�
 
 每個 PR 都執行 `image-regressions`。PR 以基底提交的 `deploy/debian-packages.lock.json` 分架構核對允許的命中組合，變更只能縮減該集合。首次導入時使用歷史清單 `docs/phase-2-5-advisories.csv`。只有原有的 HIGH 公告、映像、套件及版本組合可以通過。新增組合、CRITICAL、缺件或任一架構未完成都會失敗。修補後應經審查移除基準中已解除的組合，避免往後重新引入。排程、手動與發行仍以完整清單判定，所有 HIGH 與 CRITICAL 都阻擋發行。請核對 `advisory-diff.json` 的 `regressions`、`pr_blocked` 與 `release_blocked`。
 
+## 第三方映像與工具清單
+
+從專案根目錄執行 `python scripts/external-audit.py semgrep amd64 ../semgrep-bills --cache ../trivy-cache`。ZAP 使用 `zap` 和另一個輸出目錄。arm64 主機指定 `arm64`。每次使用全新輸出目錄。線上取得索引、平台清單、映像及掃描資料庫後，Trivy 在斷網容器讀取封存檔，不執行受檢映像。核對 `deploy/external-images.lock.json`、來源倉庫、索引、平台與組態摘要。這些檢查不能證明發行者身分。未驗證的簽章保留為 unverified。更新前須另查上游可用的簽署證據。
+
+外部映像沒有已核准的 HIGH 或 CRITICAL 基準。任一命中、缺少證據或任何平台失敗均阻擋 image-regressions 和發行。查看各架構的 summary.json、inventory.cdx.json、vulnerabilities.json 及 openvex.json。工具的 origins.json 分列重複安裝位置和額外元件。比對 `deploy/tool-extras.lock.json` 的套件、版本、路徑及掃描器辨識的授權。setuptools 內附模組、fast-uri 基準測試描述檔與本地工具根目錄分開列管。更新時對照上游原始套件及授權條款，禁止直接以新掃描覆寫審查紀錄。
+
 ## 驗證發行物
 
 發行物由 `.github/workflows/release.yml` 在推上版本 tag 時於 GitHub Actions 建置，不在維護者的電腦上打包。每個 Release 附上 zip、zip 內同樣附帶的 CycloneDX SBOM、amd64 與 arm64 各自的工具相依總表和兩份工具映像 SBOM、兩個掃描器各架構的執行檔 SBOM 與 `SHA256SUMS`，每個檔案都有 GitHub 以 Sigstore 簽署的建置來源證明（build provenance）。下載後：
@@ -88,6 +94,12 @@ The `-tools-{arch}.cdx.json` file is the aggregate input list. Use `-tools-pytho
 The reviewed index and platform digests are in `deploy/base-images.lock.json`. Run `python scripts/check-base-images.py --upstream` and `python scripts/check-debian-security.py` before updates. Weekly dependency checks run both. For a candidate, update the index, platform digests, Dockerfiles, workflows, setup instructions, snapshot and corresponding pins together in a PR. Rebuild both architectures and verify actual images before retiring any findings.
 
 Every PR runs `image-regressions` against the base commit's `deploy/debian-packages.lock.json` per architecture. Only reductions are allowed. The initial migration compares against `docs/phase-2-5-advisories.csv`. Only existing HIGH combinations of advisory ID, image role, package and version may pass. New combinations, CRITICAL matches, missing packages or an incomplete architecture fail the check. Remove resolved combinations from the reviewed baseline after remediation to prevent reintroduction. Scheduled, manual and release runs still block on every HIGH or CRITICAL. Inspect `regressions`, `pr_blocked` and `release_blocked` in `advisory-diff.json`.
+
+## External images and tool inventory
+
+Run `python scripts/external-audit.py semgrep amd64 ../semgrep-bills --cache ../trivy-cache` at the project root. For ZAP use `zap` and a separate directory. Select `arm64` on native arm64 hosts. Use fresh output directories. After fetching the index, manifest, image and databases online, Trivy reads an archive offline without executing the scanned image. Check `deploy/external-images.lock.json`, repository, index, platform and configuration digests. These checks cannot authenticate the publisher. Signatures remain unverified pending separate review of upstream signing evidence.
+
+No HIGH or CRITICAL findings are approved for external images. Any match, missing evidence or failed platform blocks image-regressions and release. Review summary.json, inventory.cdx.json, vulnerabilities.json and openvex.json per architecture. Tool origins.json separates repeated installations from additional components. Check package, version, path and detected license against `deploy/tool-extras.lock.json`. Vendored setuptools modules, fast-uri benchmark metadata and the local tool root are recorded separately. Verify original packages and license terms before updating the register. Never replace reviewed records automatically from a fresh scan.
 
 ## Verifying a Release
 

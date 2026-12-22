@@ -1048,9 +1048,13 @@ def test_pr_image_gate_uses_base_commit_and_never_skips_the_matrix():
     assert "baseline=scratch/image-base/deploy/debian-packages.lock.json" in check
     assert 'args+=(--pr-baseline "$baseline")' in check
     gate = workflow["jobs"]["image-regressions"]
-    assert gate["needs"] == "inventory" and "always()" in gate["if"]
+    assert gate["needs"] == ["inventory", "external"] and "always()" in gate["if"]
     assert gate["steps"][0]["env"]["RESULT"] == "${{ needs.inventory.result }}"
-    assert gate["steps"][0]["run"] == 'test "$RESULT" = success'
+    assert gate["steps"][0]["env"]["EXTERNAL"] == "${{ needs.external.result }}"
+    assert gate["steps"][0]["run"] == 'test "$RESULT" = success && test "$EXTERNAL" = success'
+    external = workflow["jobs"]["external"]["strategy"]
+    assert external["fail-fast"] is False
+    assert external["matrix"] == {"runner": ["ubuntu-24.04", "ubuntu-24.04-arm"], "role": ["semgrep", "zap"]}
 
 
 def test_known_high_still_blocks_release_and_changed_exposures_block_pr(tmp_path):

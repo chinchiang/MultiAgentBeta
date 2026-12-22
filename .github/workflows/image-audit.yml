@@ -132,12 +132,38 @@ jobs:
           path: ${{ runner.temp }}/bills/
           if-no-files-found: error
 
+  external:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        role: [semgrep, zap]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Verify external index and scan the pinned native image offline
+        run: |
+          python scripts/external-audit.py "${{ matrix.role }}" "${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm64' || 'amd64' }}" "$RUNNER_TEMP/bills" --cache "$RUNNER_TEMP/db"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: external-${{ matrix.role }}-${{ github.sha }}-${{ matrix.runner }}
+          path: ${{ runner.temp }}/bills/
+          if-no-files-found: error
+
   image-regressions:
     if: always() && github.event_name == 'pull_request'
-    needs: inventory
+    needs: [inventory, external]
     runs-on: ubuntu-24.04
     steps:
       - name: Require both native inventories
         env:
           RESULT: ${{ needs.inventory.result }}
-        run: test "$RESULT" = success
+          EXTERNAL: ${{ needs.external.result }}
+        run: test "$RESULT" = success && test "$EXTERNAL" = success

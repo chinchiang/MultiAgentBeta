@@ -174,7 +174,7 @@ def blocked_for_pr(changes, summaries):
     return bool(changes["regressions"] or any(s["missing"] for s in summaries))
 
 
-def assess(image_id, bill, scan, database, declared=None, *, role=None):
+def assess(image_id, bill, scan, database, declared=None, *, role=None, external=False):
     properties = bill["metadata"]["component"]["properties"]
     ids = [p["value"] for p in properties if p["name"] == "aquasecurity:trivy:ImageID"]
     if ids != [image_id] or scan["Metadata"]["ImageID"] != image_id:
@@ -183,7 +183,9 @@ def assess(image_id, bill, scan, database, declared=None, *, role=None):
     if not timedelta() <= age <= timedelta(hours=48):
         raise ValueError("Trivy database is stale or future dated")
     actual = packages(bill)
-    if not any(p.startswith("pkg:deb/") for p in actual) or not any(r.get("Class") == "os-pkgs" for r in scan["Results"]):
+    if not any(r.get("Class") == "os-pkgs" for r in scan["Results"]) or not (
+            any(p.startswith("pkg:deb/") for p in actual) or
+            external and any(c.get("purl", "").startswith("pkg:apk/") for c in bill["components"])):
         raise ValueError("No operating system inventory or vulnerability results")
     expected = packages(declared) if declared else set()
     prefixes = {"tools": ("pkg:pypi/", "pkg:deb/"), "tools-node": ("pkg:npm/", "pkg:deb/")}
@@ -202,6 +204,54 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def refresh_db(cache, java=False):
+    ca = Path("/etc/ssl/certs/ca-certificates.crt")
+    trust = ["-v", f"{ca}:{ca}:ro"] if ca.is_file() else []
+    database = (["--java-db-repository", "ghcr.io/aquasecurity/trivy-java-db:1", "--download-java-db-only"] if java else
+                ["--db-repository", "ghcr.io/aquasecurity/trivy-db:2", "--download-db-only"])
+    subprocess.run(["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", *trust,
+                    "-v", f"{cache}:/cache", TRIVY, "image", "--disable-telemetry",
+                    "--cache-dir", "/cache", *database], check=True)
+
+
+def scan_archive(image_id, out, cache):
+    with TemporaryDirectory() as work:
+        archive = Path(work) / "image.tar"
+        subprocess.run(["docker", "save", "-o", str(archive), image_id], check=True)
+        cmd = ["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+               "-v", f"{archive}:/image.tar:ro", "-v", f"{cache}:/cache:ro", TRIVY, "image", "--cache-dir", "/cache",
+               "--cache-backend", "memory", "--disable-telemetry", "--offline-scan", "--skip-db-update",
+               "--skip-java-db-update", "--input", "/image.tar"]
+        for filename, options in [("inventory.cdx.json", ["--format", "cyclonedx"]),
+                                  ("vulnerabilities.json", ["--format", "json", "--scanners", "vuln"])]:
+            with (out / filename).open("wb") as stream:
+                subprocess.run([*cmd, *options], stdout=stream, check=True)
+
+
+def tool_origins(role, inventory, additional, lock):
+    """Reconcile extra package identities separately from repeated installations."""
+    expected = {pin: row for pin, row in lock.items() if row["role"] == role}
+    extras = {pin for pin in additional if pin.startswith(("pkg:npm/", "pkg:pypi/"))}
+    if extras != set(expected):
+        raise ValueError(f"Unexpected tool package difference: {sorted(extras ^ set(expected))}")
+    paths = {}
+    observed = {}
+    for item in inventory["components"]:
+        for pin in packages({"components": [item]}):
+            if not pin.startswith(("pkg:pypi/", "pkg:npm/")):
+                continue
+            path, = [p["value"] for p in item.get("properties", []) if p["name"] == "aquasecurity:trivy:FilePath"]
+            paths.setdefault(pin, []).append(path)
+            if pin in extras:
+                row = expected[pin]
+                if path != row["path"] or item.get("licenses") != [{"license": {"id": row["license"]}}]:
+                    raise ValueError(f"Unexpected tool package origin or license: {pin}")
+                observed[pin] = row
+    if observed != expected:
+        raise ValueError("Incomplete tool package evidence")
+    return {"additional": observed, "repeated": {p: sorted(v) for p, v in paths.items() if len(v) > 1}}
+
+
 def audit(name, image, out, cache, required_arch=None):
     info = json.loads(subprocess.check_output(["docker", "image", "inspect", image]))[0]
     image_id = info["Id"]
@@ -216,19 +266,13 @@ def audit(name, image, out, cache, required_arch=None):
         subprocess.run([sys.executable, str(ROOT / "scripts/package-release.py"), "--tools-sbom", str(path), "--arch", arch,
                                "--tool-runtime", "node" if name == "tools-node" else "python"], check=True)
         declared = read(path)
-    with TemporaryDirectory() as work:
-        archive = Path(work) / "image.tar"
-        subprocess.run(["docker", "save", "-o", str(archive), image_id], check=True)
-        cmd = ["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-               "-v", f"{archive}:/image.tar:ro", "-v", f"{cache}:/cache:ro", TRIVY, "image", "--cache-dir", "/cache",
-               "--cache-backend", "memory", "--disable-telemetry", "--offline-scan", "--skip-db-update",
-               "--skip-java-db-update", "--input", "/image.tar"]
-        for filename, options in [("inventory.cdx.json", ["--format", "cyclonedx"]),
-                                  ("vulnerabilities.json", ["--format", "json", "--scanners", "vuln"])]:
-            with (out / filename).open("wb") as stream:
-                subprocess.run([*cmd, *options], stdout=stream, check=True)
+    scan_archive(image_id, out, cache)
     result = assess(image_id, read(out / "inventory.cdx.json"), read(out / "vulnerabilities.json"),
                     read(cache / "db/metadata.json"), declared, role=name)
+    if declared:
+        origins = tool_origins(name, read(out / "inventory.cdx.json"), result["additional"],
+                               read(ROOT / "deploy/tool-extras.lock.json"))
+        (out / "origins.json").write_text(json.dumps(origins, indent=2) + "\n", encoding="utf-8")
     locked = debian_inventory(read(ROOT / BASELINE), arch, name)
     observed = {p for p in packages(read(out / "inventory.cdx.json")) if p.startswith("pkg:deb/")}
     if observed != locked:
@@ -255,11 +299,7 @@ if __name__ == "__main__":
     cache = args.cache.resolve()
     cache.mkdir(parents=True, exist_ok=True)
     if args.refresh:
-        ca = Path("/etc/ssl/certs/ca-certificates.crt")
-        trust = ["-v", f"{ca}:{ca}:ro"] if ca.is_file() else []
-        subprocess.run(["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", *trust,
-                        "-v", f"{cache}:/cache", TRIVY, "image", "--disable-telemetry",
-                        "--cache-dir", "/cache", "--db-repository", "ghcr.io/aquasecurity/trivy-db:2", "--download-db-only"], check=True)
+        refresh_db(cache)
     roles = []
     summaries = []
     for item in args.images:

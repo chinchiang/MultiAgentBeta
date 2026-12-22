@@ -1,0 +1,16 @@
+{
+  "semgrep": {
+    "reference": "semgrep/semgrep@sha256:6fe804189b0cc51d2f174882a228666ddb8835685bced62ab3aa8b231b7e6af1",
+    "platforms": {
+      "amd64": "sha256:5a8029dce1478ec21b3735d5d1e67c859027d64284024341ebc405870eb02009",
+      "arm64": "sha256:e7d6466bffd81a01df6be50dd8ca8a3706f2241c5d9b172624fe89655e683a2e"
+    }
+  },
+  "zap": {
+    "reference": "ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef",
+    "platforms": {
+      "amd64": "sha256:71db37cd5b75663b35758d10aaec05bf6fbac23f5020e3046c70e628a5f84efa",
+      "arm64": "sha256:05cbf4cab5d2fdaef55b0cd0b586f22d0ce4f75e0995f3cea2db23afbbdfd2f8"
+    }
+  }
+}
