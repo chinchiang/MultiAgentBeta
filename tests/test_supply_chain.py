@@ -362,7 +362,7 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     assert [c["purl"] for c in kinds["pkg:oci"]] == [
         "pkg:oci/python@sha256%3Ad348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14?repository_url=public.ecr.aws/docker/library/python",
     ]
-    node_stage = "pkg:oci/node@sha256%3Ab8ef318092bacd1c39b6c63bd42e4b517f26858d5103f88c9f91bd05a5c7745a?repository_url=public.ecr.aws/docker/library/node"
+    node_stage = "pkg:oci/node@sha256%3A57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202?repository_url=public.ecr.aws/docker/library/node"
     copied = {c["purl"]: c for c in bill["components"] if c.get("pedigree")}
     assert sorted(copied) == [f"pkg:generic/node@{NODE_VERSION}"]
     assert all([a["purl"] for a in c["pedigree"]["ancestors"]] == [node_stage] for c in copied.values())
@@ -1120,3 +1120,36 @@ def test_debian_version_epoch_and_downgrade():
     new["platforms"]["amd64"]["python"].append("example@3")
     with pytest.raises(ValueError, match="downgrade"):
         audit.reject_downgrades(old, new, "amd64")
+
+
+def test_base_image_sources_and_platform_evidence(tmp_path):
+    spec = importlib.util.spec_from_file_location("bases", ROOT / "scripts/check-base-images.py")
+    bases = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bases)
+    lock = bases.check()
+    assert lock["python"]["index"] != lock["golang"]["index"]
+    manifests = [{"platform": {"os": "linux", "architecture": arch}, "digest": value}
+                 for arch, value in lock["python"]["platforms"].items()]
+    assert bases.platforms(json.dumps({"manifests": manifests})) == lock["python"]["platforms"]
+    for bad in (manifests[:1], manifests + manifests):
+        with pytest.raises(ValueError):
+            bases.platforms(json.dumps({"manifests": bad}))
+    shutil.copytree(ROOT / "deploy", tmp_path / "deploy")
+    file = tmp_path / "deploy/scanners/Dockerfile.osv"
+    file.write_text(file.read_text().replace(lock["golang"]["index"], "latest"))
+    with pytest.raises(ValueError, match="Base image drift"):
+        bases.check(tmp_path)
+
+
+def test_debian_status_requires_complete_evidence_and_manual_reassessment():
+    spec = importlib.util.spec_from_file_location("debian", ROOT / "scripts/check-debian-security.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    entries = module.tracked()
+    assert "Pillow" not in entries.values()
+    fixture = {"sqlite3": {"CVE-1": {"releases": {"trixie": {"status": "resolved", "fixed_version": "2"}}}}}
+    assert module.report(fixture, {"CVE-1": "sqlite3"})[0]["review"]
+    with pytest.raises(KeyError):
+        module.report(fixture, {"CVE-2": "sqlite3"})
+    with pytest.raises(ValueError):
+        module.report({"a": {"b": {"releases": {"trixie": {"status": "unknown"}}}}}, {"b": "a"})

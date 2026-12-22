@@ -7,7 +7,7 @@
 # the --no-binary list in Dockerfile.tools.locked; tests/test_packaging.py checks both locks carry hashes.
 # Build-time internet is allowed for provisioning. Runtime has --network none.
 # The final image ID is recorded and is the only value accepted by the runtime.
-FROM public.ecr.aws/docker/library/node@sha256:b8ef318092bacd1c39b6c63bd42e4b517f26858d5103f88c9f91bd05a5c7745a AS node
+FROM public.ecr.aws/docker/library/node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS node
 FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
