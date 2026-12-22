@@ -29,6 +29,7 @@ import urllib.request
 from urllib.parse import quote
 from pathlib import Path
 
+from packaging.requirements import Requirement
 from packaging.version import InvalidVersion, Version
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -269,9 +270,27 @@ def advisory_report():
             for ecosystem, name, version, where in entries]
 
 
+def pillow_parents(entries, lock, pinned):
+    """Follow the two reviewed runtime dependencies in the tools lock using version-specific metadata."""
+    parents = []
+    for ecosystem, name, version, where in entries:
+        if ecosystem != "PyPI" or where != lock or name not in {"pyrit", "reportlab"}:
+            continue
+        info = fetch(f"https://pypi.org/pypi/{name}/{quote(version, safe='')}/json")["info"]
+        if info["version"] != version or not isinstance(info["requires_dist"], list):
+            raise ValueError("Incomplete Pillow parent metadata")
+        for dependency in map(Requirement, info["requires_dist"]):
+            if dependency.name.lower() == "pillow" and dependency.marker is None:
+                if pinned not in dependency.specifier:
+                    raise ValueError("Pillow pin does not satisfy a required dependency")
+                parents.append({"package": name, "version": version, "requires": str(dependency)})
+    return parents
+
+
 def pillow_status():
     rows = []
-    for ecosystem, name, version, lock in pins():
+    entries = pins()
+    for ecosystem, name, version, lock in entries:
         if (ecosystem, name) != ("PyPI", "pillow"):
             continue
         url = "https://pypi.org/pypi/pillow/"
@@ -280,7 +299,8 @@ def pillow_status():
             raise ValueError("Incomplete Pillow metadata")
         active = [{"id": a["id"], "aliases": a["aliases"], "fixed_in": a["fixed_in"]}
                   for a in pinned["vulnerabilities"] if not a.get("withdrawn")]
-        rows.append(dict(lock=lock, pinned=version, latest=fetch(url + "json")["info"]["version"], advisories=active))
+        rows.append(dict(lock=lock, pinned=version, latest=fetch(url + "json")["info"]["version"],
+                         required_by=pillow_parents(entries, lock, version), advisories=active))
     if not rows:
         raise ValueError("Pillow lock missing. Review the tracker before retiring it")
     return rows

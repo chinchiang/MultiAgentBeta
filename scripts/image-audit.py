@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import uuid
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote
 
@@ -53,19 +54,59 @@ def required_packages(role, actual, results):
     return required
 
 
-def advisory_diff(directory, roles):
-    """Compare unique HIGH/CRITICAL IDs only after a complete four-image scan."""
-    if set(roles) != {"worker", "tools", *SCANNERS}:
+BASELINE = Path("docs/phase-2-5-advisories.csv")
+
+
+def known_high(path):
+    # Both architectures had exactly the 250 role/package/version matches in this column at #205.
+    with path.open(encoding="utf-8", newline="") as stream:
+        rows = csv.DictReader(stream)
+        return {(row["advisory"], entry.split(" -> ", 1)[0])
+                for row in rows if row["current_amd64_priority"] in {"P1", "P2"}
+                for entry in row["current_amd64_and_fixes"].split(" | ")}
+
+
+def advisory_diff(directory, roles, baseline=ROOT / BASELINE):
+    """A known ID in a different image, package or version is a new exposure."""
+    if len(roles) != 4 or set(roles) != {"worker", "tools", *SCANNERS}:
         raise ValueError("Incomplete image set")
-    with (ROOT / "docs/phase-2-5-advisories.csv").open(encoding="utf-8", newline="") as stream:
-        baseline = {r["advisory"] for r in csv.DictReader(stream) if r["current_amd64_priority"] in {"P1", "P2"}}
-    current = set()
+    prior = known_high(baseline)
+    matches = set()
     for role in roles:
         data = read(directory / role / "vulnerabilities.json")
-        current.update(v["VulnerabilityID"] for r in data["Results"] for v in r.get("Vulnerabilities", [])
-                       if v["Severity"] in {"HIGH", "CRITICAL"})
-    return {"baseline": "phase-2-5 amd64", "added": sorted(current - baseline),
-            "still_detected": sorted(current & baseline), "no_longer_detected": sorted(baseline - current)}
+        for result in data["Results"]:
+            for item in result.get("Vulnerabilities", []):
+                if item["Severity"] in {"HIGH", "CRITICAL"}:
+                    key = f"{role}/{item['PkgName']}@{item['InstalledVersion']}"
+                    matches.add((item["VulnerabilityID"], key, item["Severity"]))
+    current = {v for v, _, _ in matches}
+    previous = {v for v, _ in prior}
+    regressions = [{"advisory": v, "component": key, "severity": level}
+                   for v, key, level in sorted(matches) if level == "CRITICAL" or (v, key) not in prior]
+    return {"baseline": "phase-2-5 amd64", "added": sorted(current - previous),
+            "still_detected": sorted(current & previous), "no_longer_detected": sorted(previous - current),
+            "regressions": regressions}
+
+
+def openvex(directory, roles):
+    """Record observed image IDs without treating a scanner match as an exploitability decision."""
+    products = {}
+    for role in roles:
+        scan = read(directory / role / "vulnerabilities.json")
+        image = scan["Metadata"]["ImageID"]
+        for result in scan["Results"]:
+            for item in result.get("Vulnerabilities", []):
+                if item["Severity"] in {"HIGH", "CRITICAL"}:
+                    products.setdefault(item["VulnerabilityID"], set()).add("urn:" + image)
+    return {"@context": "https://openvex.dev/ns/v0.2.0", "@id": uuid.uuid4().urn,
+            "author": "Vibe Audit image inventory", "timestamp": datetime.now(UTC).isoformat(), "version": 1,
+            "statements": [{"vulnerability": {"name": identifier}, "status": "under_investigation",
+                            "products": [{"@id": image} for image in sorted(images)]}
+                           for identifier, images in sorted(products.items())]}
+
+
+def blocked_for_pr(changes, summaries):
+    return bool(changes["regressions"] or any(s["missing"] for s in summaries))
 
 
 def assess(image_id, bill, scan, database, declared=None, *, role=None):
@@ -127,7 +168,7 @@ def audit(name, image, out, cache, required_arch=None):
         counts = result["severity"]
         print(f"::notice::{arch} {name} HIGH={counts.get('HIGH', 0)} CRITICAL={counts.get('CRITICAL', 0)} "
               f"missing={len(result['missing'])}")
-    return result["blocked"]
+    return result
 
 
 if __name__ == "__main__":
@@ -136,6 +177,7 @@ if __name__ == "__main__":
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--arch", choices=("amd64", "arm64"))
     parser.add_argument("--refresh", action="store_true")
+    parser.add_argument("--pr-baseline", type=Path, help="PR only: compare with the reviewed base commit CSV")
     parser.add_argument("images", nargs="+", help="role=image, e.g. worker=vibeaudit-worker:test")
     args = parser.parse_args()
     cache = args.cache.resolve()
@@ -147,7 +189,7 @@ if __name__ == "__main__":
                         "-v", f"{cache}:/cache", TRIVY, "image", "--disable-telemetry",
                         "--cache-dir", "/cache", "--db-repository", "ghcr.io/aquasecurity/trivy-db:2", "--download-db-only"], check=True)
     roles = []
-    blocked = False
+    summaries = []
     for item in args.images:
         name, image = item.split("=", 1)
         if name not in {"worker", "gitleaks", "osv", "tools"} or not image or image.startswith("-"):
@@ -155,7 +197,11 @@ if __name__ == "__main__":
         out = args.directory / name
         out.mkdir(parents=True, exist_ok=False)
         roles.append(name)
-        blocked |= audit(name, image, out, cache, args.arch)
-    changes = advisory_diff(args.directory, roles)
+        summaries.append(audit(name, image, out, cache, args.arch))
+    changes = advisory_diff(args.directory, roles, args.pr_baseline or ROOT / BASELINE)
+    changes["release_blocked"] = any(s["blocked"] for s in summaries)
+    changes["pr_blocked"] = blocked_for_pr(changes, summaries)
+    (args.directory / "openvex.json").write_text(json.dumps(openvex(args.directory, roles), indent=2) + "\n", encoding="utf-8")
     (args.directory / "advisory-diff.json").write_text(json.dumps(changes, indent=2) + "\n", encoding="utf-8")
-    sys.exit(int(blocked))
+    print(f"New or critical image matches: {len(changes['regressions'])}, release blocked: {changes['release_blocked']}")
+    sys.exit(int(changes["pr_blocked" if args.pr_baseline else "release_blocked"]))
