@@ -33,7 +33,11 @@ flowchart LR
 
 本機 Trivy 0.77.0 資料庫更新時間為 2026-12-21 19:15 UTC。amd64 的 worker、tools、Gitleaks、OSV 依序為 51、51、92、56 次 HIGH，無重大命中，工具清單無缺件。arm64 僅驗證兩個掃描器映像，分別 92、56 次 HIGH。使用相同摘要的 Docker Hub 基底及簽章驗證的 Debian 套件庫，正式 ECR 和快照建置待驗。合成離線資料驗證新版路徑，不涵蓋完整資料庫。
 
-依 [SECURITY.md](../SECURITY.md) 重跑八份鎖定檔的 OSV 查詢、兩種原生架構的映像稽核及環境檢查。核對同一提交的整合測試。GitHub 管理員須先建立 release 環境，限 v* 標籤。第二人核准暫緩，兩位審查者加入後啟用必要審查並禁止自行核准。
+[PR #204 初次驗收](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50943856704)的 amd64 正式建置重現上述數量。arm64 建置未完成。[OSV 檢查](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50943856633/job/157266365210)核對原始 1,123 筆，唯一命中為 Pillow。這些結果早於下列原生套件修正。
+
+PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 系列涉及 GHSA-36hh-v3qg-5jq4 等公告。兩種架構均從已核對 SHA-256 的來源建置 `0.1.3+vibeaudit.1`，調整 Python 繫結至 PyO3 0.29.0。編解碼器維持原樣。工具 SBOM 記錄本機版本與來源雜湊，建置用 Rust、Cargo.lock 和 maturin 請見 `deploy/worker/Dockerfile.tools.locked` 與 `deploy/worker/base2048/`。
+
+依 [SECURITY.md](../SECURITY.md) 重跑八份鎖定檔與原生建置相依的 OSV 查詢、兩種原生架構的映像稽核及環境檢查。核對同一提交的整合測試。GitHub 管理員須先建立 release 環境，限 v* 標籤。第二人核准暫緩，兩位審查者加入後啟用必要審查並禁止自行核准。
 
 ---
 
@@ -72,4 +76,8 @@ flowchart LR
 
 Local Trivy 0.77.0 used the database updated at 19:15 UTC on 2026-12-21. The amd64 worker, tools, Gitleaks and OSV images had 51, 51, 92 and 56 HIGH matches respectively, zero critical matches and no missing declared tool packages. Only scanner images were checked on arm64, with 92 and 56 HIGH matches. Local builds used the same base digests on Docker Hub and signed Debian repositories. ECR and snapshot builds remain unverified. A synthetic offline check covered the new layout only.
 
-Follow [SECURITY.md](../SECURITY.md) to rerun OSV across eight locks, audit both native architectures and verify the release environment. Review integration results for the same commit. A GitHub administrator must create the release environment restricted to v* tags. Independent approval is deferred. Enable required review and prevent self-review once the two reviewers join.
+[Initial PR #204 acceptance](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50943856704) reproduced the amd64 counts using the official build. The arm64 build failed. [OSV](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50943856633/job/157266365210) checked the original 1,123 pins and found only Pillow. These results predate the native package change below.
+
+PyPI provides no Linux arm64 wheel for base2048 0.1.3. Its source requests PyO3 0.17, affected by GHSA-36hh-v3qg-5jq4 among other advisories. Both architectures build `0.1.3+vibeaudit.1` from the SHA-256 verified source, updating the Python binding to PyO3 0.29.0 and leaving the codec intact. The tool SBOM records the local version and source hash. See `deploy/worker/Dockerfile.tools.locked` and `deploy/worker/base2048/` for the Rust toolchain, Cargo.lock and maturin.
+
+Follow [SECURITY.md](../SECURITY.md) to rerun OSV across eight locks and the native build inputs, audit both native architectures and verify the release environment. Review integration results for the same commit. A GitHub administrator must create the release environment restricted to v* tags. Independent approval is deferred. Enable required review and prevent self-review once the two reviewers join.

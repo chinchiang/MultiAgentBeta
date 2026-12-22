@@ -1,5 +1,10 @@
 # Rebuild from the captured tested dependency closure. Validate the new image ID.
 FROM public.ecr.aws/docker/library/node@sha256:b8ef318092bacd1c39b6c63bd42e4b517f26858d5103f88c9f91bd05a5c7745a AS node
+FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS buildpython
+FROM public.ecr.aws/docker/library/rust@sha256:c0a38f5662afdb298898da1d70b909af4bda4e0acff2dc52aea6360a9b9c6956 AS base2048
+COPY base2048/ /build/
+RUN --mount=type=bind,from=buildpython,source=/usr/local,target=/opt/python,ro sh /build/build.sh
+
 FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 # Node ships in the image. npm is mounted only while installing the pinned closure.
@@ -20,6 +25,8 @@ RUN test "$(node --version)" = "v$NODE_VERSION" \
  && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 update \
  && apt-get install -y --no-install-recommends libodbc2=2.3.12-2+deb13u1 libltdl7=2.5.4-4 \
  && rm -rf /var/lib/apt/lists/*
+# The patched base2048 wheel comes from the hash-checked sdist and locked Rust crates above.
+RUN --mount=type=bind,from=base2048,source=/wheels,target=/wheels,ro python3 -m pip install --no-index --no-deps --require-hashes -r /wheels/requirements.txt
 # Every Python file is hash-checked. Only wheels are accepted, except ecoji, which PyPI publishes as an sdist
 # only; it is built without build isolation, so its build backend is the hash-checked setuptools installed first
 # rather than an unpinned one fetched for an isolated build environment.

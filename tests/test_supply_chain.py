@@ -144,7 +144,7 @@ def test_the_advisory_check_asks_osv_only_and_fails_on_an_advisory_not_accepted(
     monkeypatch.setattr(module.urllib.request, "urlopen", answer)
     assert module.main(["--advisories"]) == 1
     # OSV only, in batches of 1000 pins, and one summary per advisory: no registry is asked for a latest release.
-    batches = -(-len(module.pins()) // 1000)
+    batches = -(-(len(module.pins()) + len(module.native_pins())) // 1000)
     assert asked == ["https://api.osv.dev/v1/querybatch"] * batches + ["https://api.osv.dev/v1/vulns/GHSA-test"]
     report = capsys.readouterr().out
     assert "| PyPI | ruff | " in report and "requirements.dev.lock.txt" in report and "GHSA-test" in report
@@ -246,7 +246,7 @@ def test_the_release_sbom_lists_what_the_release_runs_with_the_locks_hashes(monk
     assert dated["metadata"]["timestamp"] == "2025-12-17T00:00:00Z" and dated["serialNumber"] != bill["serialNumber"]
 
 
-# The node and npm versions Dockerfile.tools.locked pins for what it copies from the node stage, written out here so a
+# The Node runtime and build-only npm versions pinned by Dockerfile.tools.locked, written out here so a
 # change there shows in these tests.
 NODE_VERSION = "24.24.0"
 NPM_VERSION = "11.21.3"
@@ -329,7 +329,12 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     # Every pin of both Python locks the Dockerfile installs, with each hash pip accepts for it.
     locks = "deploy/worker/locks/"
     pins = {**python_pins(locks + "python-build-requirements.txt"), **python_pins(locks + "python-requirements.txt")}
-    assert {canonicalize_name(c["name"]): (c["version"], sorted(h["content"] for h in c["hashes"])) for c in kinds["pkg:pypi"]} == pins
+    _, source_hashes = pins.pop("base2048")
+    [native] = [c for c in kinds["pkg:pypi"] if c["name"] == "base2048"]
+    assert native["version"] == "0.1.3+vibeaudit.1" and "hashes" not in native
+    assert native["properties"][0]["value"] in source_hashes
+    assert {canonicalize_name(c["name"]): (c["version"], sorted(h["content"] for h in c["hashes"]))
+            for c in kinds["pkg:pypi"] if c["name"] != "base2048"} == pins
     # npm ci installs every package of the tool lock that this image can hold, each with its sha512: what npm itself left
     # out on this architecture (NPM_NOT_INSTALLED) is not listed, nor is a package the lock limits to another system.
     packages = json.loads((ROOT / "deploy" / "worker" / "locks" / "package-lock.json").read_text(encoding="utf-8"))["packages"]
@@ -712,7 +717,10 @@ def test_the_tool_image_recipe_builds_from_the_images_its_locked_build_does():
     locked = pinned_froms("Dockerfile.tools.locked")
     # Two files that both read as no FROM at all would otherwise compare equal.
     assert locked
-    assert pinned_froms("Dockerfile.tools") == locked
+    # The native build stages do not participate in the amd64 lock refresh.
+    assert [alias for _, _, alias in locked] == ["node", "buildpython", "base2048", ""]
+    assert locked[1][1] == locked[-1][1]
+    assert pinned_froms("Dockerfile.tools") == [locked[0], locked[-1]]
 
 
 def test_build_checks_both_node_and_build_only_npm_versions():
@@ -821,6 +829,7 @@ def test_advisories_follow_only_pending_pages_and_merge_duplicates(monkeypatch):
 def test_incomplete_queries_never_report_clean(monkeypatch, capsys, results):
     module = drift()
     monkeypatch.setattr(module, "pins", lambda: [("npm", "example", "1", "test")])
+    monkeypatch.setattr(module, "native_pins", lambda: [])
     monkeypatch.setattr(module, "fetch", lambda *args: {"results":results})
     assert module.main(["--advisories"]) == 2
     output = capsys.readouterr()
@@ -911,3 +920,11 @@ def test_ci_summary_excludes_untrusted_text(monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     drift().notify_ci("OSV", [{"advisories": [{"id": "GHSA-test"}, {"id": "bad\n::error::message"}]}])
     assert capsys.readouterr().err == "::notice::OSV checked 1 pins, 1 distinct advisory IDs: GHSA-test\n"
+
+
+def test_native_build_pins_and_install_step_are_required(tmp_path):
+    entries = drift().native_pins()
+    assert ("PyPI", "maturin", "1.16.0", "deploy/worker/base2048/maturin.txt") in entries
+    assert ("crates.io", "pyo3", "0.29.0", "deploy/worker/base2048/Cargo.lock") in entries
+    with pytest.raises(ValueError, match="Missing locked base2048"):
+        tool_sbom_with(tmp_path, lambda text: re.sub(r"^RUN .*from=base2048,.*$", "", text, flags=re.M))

@@ -11,7 +11,8 @@ Reads every lock file of the repository: requirements.lock.txt (what the product
 and the worker tool image's deploy/worker/locks (python-requirements.txt, python-build-requirements.txt and
 package-lock.json); asks PyPI and the npm registry for the latest release of each pin and OSV (api.osv.dev) for advisories
 against the pinned version. Nothing is upgraded: the pins change only through scripts/hash-lock.py and npm, after a
-review. Exit 1 indicates unaccepted advisories. Exit 2 indicates an incomplete check or invalid exception.
+review. The OSV checks also include the base2048 builder Cargo.lock and maturin.txt. Registry drift and inventory
+cover the eight Python/npm locks only. Exit 1 indicates unaccepted advisories. Exit 2 indicates an incomplete check or invalid exception.
 --advisories is the check ci.yml runs on every pull request: batched OSV queries, so an advisory published since the
 last weekly report fails the next pull request rather than waiting for the week to end.
 """
@@ -22,6 +23,7 @@ import os
 import re
 import sys
 import time
+import tomllib
 import urllib.error
 import urllib.request
 from urllib.parse import quote
@@ -207,12 +209,13 @@ def report():
     unique = sorted({(ecosystem, name) for ecosystem, name, _, _ in entries})
     with ThreadPoolExecutor(8) as pool:
         newest = dict(zip(unique, pool.map(lambda item: latest(*item), unique)))
+        entries += native_pins()
         vulnerable = advisories(entries)
         details = {identifier: summary for identifier, summary in
                    zip(sorted({v for ids in vulnerable.values() for v in ids}), pool.map(advisory_summary, sorted({v for ids in vulnerable.values() for v in ids})))}
     rows = []
     for ecosystem, name, version, where in entries:
-        latest_version, released = newest[(ecosystem, name)]
+        latest_version, released = newest.get((ecosystem, name), ("unknown", ""))
         pinned, current = parse(version), parse(latest_version)
         behind = pinned is not None and current is not None and pinned < current
         rows.append({"ecosystem": ecosystem, "name": name, "pinned": version, "latest": latest_version, "latest_released": released,
@@ -231,14 +234,32 @@ def markdown(rows, show_all):
         advisories_text = "<br>".join(f"{a['id']}{' (' + a['severity'] + ')' if a['severity'] else ''}: {a['summary']}"
                                       + (" — accepted by {owner} until {expires}: {reason}".format(**record) if (record := exception(row, a)) else "")
                                       for a in row["advisories"]) or "-"
-        lines.append(f"| {row['ecosystem']} | {row['name']} | {row['pinned']} | {row['latest'] if row.get('behind') else '='} | "
+        lines.append(f"| {row['ecosystem']} | {row['name']} | {row['pinned']} | {row['latest'] if row.get('behind') or row.get('latest') == 'unknown' else '='} | "
                      f"{row['latest_released'] if row.get('behind') else ''} | {advisories_text} | {row['where']} |")
     return "\n".join(lines) + "\n"
 
 
+def native_pins():
+    """Additional OSV inputs for the isolated wheel builder."""
+    directory = ROOT / "deploy/worker/base2048"
+    builder = PIN.match((directory / "maturin.txt").read_text(encoding="ascii"))
+    if not builder:
+        raise ValueError("Missing maturin pin")
+    entries = [("PyPI", builder[1], builder[2], "deploy/worker/base2048/maturin.txt")]
+    for crate in tomllib.loads((directory / "Cargo.lock").read_text(encoding="utf-8"))["package"]:
+        if crate["name"] == "base2048" and "source" not in crate:
+            continue  # The root sdist is already in the tool's PyPI lock.
+        if not re.fullmatch("[a-f0-9]{64}", crate["checksum"]):
+            raise ValueError("Missing Cargo checksum")
+        entries.append(("crates.io", crate["name"], crate["version"], "deploy/worker/base2048/Cargo.lock"))
+    if len(entries) == 1:
+        raise ValueError("No locked Rust dependencies")
+    return entries
+
+
 def advisory_report():
     """The rows of the pins OSV lists an advisory for, without asking the registries for their latest releases."""
-    entries = pins()
+    entries = pins() + native_pins()
     vulnerable = advisories(entries)
     identifiers = sorted({v for ids in vulnerable.values() for v in ids})
     with ThreadPoolExecutor(8) as pool:
