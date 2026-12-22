@@ -24,7 +24,7 @@
 image-audit.yml 在原生 amd64、arm64 執行。執行相同建置後可在 Linux 專案根目錄重跑以下指令，指定全新的輸出目錄。稽核以映像 ID 核對實際清單和漏洞報告，保存資料庫時間。比對範圍為工具映像的 PyPI、npm 和 Debian 套件名稱與版本。額外套件含基底與內附相依，須人工審查。Node 執行檔版本由 Dockerfile 核對。Trivy 資料庫超過 48 小時、證據不完整、缺少宣告套件或有 HIGH／CRITICAL 命中均阻擋發行。命中數可能含同一公告的多個套件，需另評估可達性。
 
 ```sh
-python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit
+python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit tools-node=vibeaudit-tools-node:audit
 ```
 
 管理員可用 `python scripts/release-environment.py OWNER/REPO --create --reviewers ID1 ID2` 建立 release 環境，僅接受 v* 標籤。以兩個不同的 GitHub 使用者數字 ID 指定審查者。僅傳 OWNER/REPO 可唯讀檢查。發起者以外的一人須核准，管理員不得略過。main 的 PR 也需一人核准，新提交使過期核准失效。v* 標籤禁止修改與刪除。版本標籤觸發唯讀 CI、映像稽核及唯讀打包。發行工作不取出原始碼，核對清單摘要、檔名與所有檔案後才簽署並建立草稿。請先審查稽核產物及同一提交的整合測試，再人工發布。
@@ -39,7 +39,7 @@ PR 的 `dependency-regressions` 用同一次 OSV 查詢檢查相對於基底新�
 
 ## 驗證發行物
 
-發行物由 `.github/workflows/release.yml` 在推上版本 tag 時於 GitHub Actions 建置，不在維護者的電腦上打包。每個 Release 附上 zip、zip 內同樣附帶的 CycloneDX SBOM、工具映像的 SBOM（amd64 與 arm64 各一份：`-tools-amd64.cdx.json`、`-tools-arm64.cdx.json`）、兩個掃描器各架構的執行檔 SBOM 與 `SHA256SUMS`，每個檔案都有 GitHub 以 Sigstore 簽署的建置來源證明（build provenance）。下載後：
+發行物由 `.github/workflows/release.yml` 在推上版本 tag 時於 GitHub Actions 建置，不在維護者的電腦上打包。每個 Release 附上 zip、zip 內同樣附帶的 CycloneDX SBOM、amd64 與 arm64 各自的工具相依總表和兩份工具映像 SBOM、兩個掃描器各架構的執行檔 SBOM 與 `SHA256SUMS`，每個檔案都有 GitHub 以 Sigstore 簽署的建置來源證明（build provenance）。下載後：
 
 ```sh
 sha256sum -c vibe-audit-<版本>.SHA256SUMS
@@ -76,7 +76,7 @@ Review dependency-drift and image-audit weekly. Check upstream versions, mainten
 image-audit.yml runs on native amd64 and arm64. After the same builds, rerun from the Linux project root with a fresh output directory. The audit binds observed inventories and vulnerability reports to image IDs and records database time. It compares declared PyPI, npm and Debian names and versions for the tools image. Review additional packages, including base and bundled dependencies. The Dockerfile checks Node itself. A Trivy database older than 48 hours, incomplete evidence, missing declared packages or HIGH/CRITICAL matches block releases. Multiple packages can match one advisory. Assess reachability separately.
 
 ```sh
-python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit
+python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit tools-node=vibeaudit-tools-node:audit
 ```
 
 Administrators can create the release environment with `python scripts/release-environment.py OWNER/REPO --create --reviewers ID1 ID2`. Only v* tags are allowed. Supply two distinct numeric GitHub user IDs. Pass only OWNER/REPO for read-only checks. One reviewer other than the initiator must approve. Administrators cannot bypass protection. Pull requests to main also require one approval and dismiss stale approvals. Version tags matching v* cannot be updated or deleted. Version tags trigger read-only CI, image audits and read-only packaging. The release job skips checkout and verifies the checksum manifest digest, file names and contents before attesting and drafting. Review audit artifacts and integration results for the same commit before manual publication.
@@ -91,7 +91,7 @@ Every PR runs `image-regressions` against the base commit's `deploy/debian-packa
 
 ## Verifying a Release
 
-Releases are built by `.github/workflows/release.yml` in GitHub Actions when a version tag is pushed, not packaged on a maintainer's machine. Each release carries the zip, the CycloneDX SBOM it also holds, the tool image's SBOMs (one each for amd64 and arm64: `-tools-amd64.cdx.json`, `-tools-arm64.cdx.json`), per-architecture executable SBOMs for both scanners and `SHA256SUMS`, and every file has build provenance signed by GitHub through Sigstore. After downloading:
+Releases are built by `.github/workflows/release.yml` in GitHub Actions when a version tag is pushed, not packaged on a maintainer's machine. Each release carries the zip, the CycloneDX SBOM it also holds, the aggregate and both runtime SBOMs for each of amd64 and arm64, per-architecture executable SBOMs for both scanners and `SHA256SUMS`, and every file has build provenance signed by GitHub through Sigstore. After downloading:
 
 ```sh
 sha256sum -c vibe-audit-<version>.SHA256SUMS
