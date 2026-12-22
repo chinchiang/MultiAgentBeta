@@ -1,5 +1,6 @@
 """Inventory locally built Docker images without executing them or mounting the daemon in Trivy."""
 import argparse
+import csv
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 import json
@@ -20,7 +21,7 @@ def packages(bill):
     result = set()
     for component in bill["components"]:
         purl = component.get("purl", "")
-        if not purl.startswith(("pkg:pypi/", "pkg:npm/", "pkg:deb/")):
+        if not purl.startswith(("pkg:pypi/", "pkg:npm/", "pkg:deb/", "pkg:golang/")):
             continue
         kind, path = unquote(purl.split("?", 1)[0]).split("/", 1)
         name, version = path.rsplit("@", 1)
@@ -30,7 +31,44 @@ def packages(bill):
     return result
 
 
-def assess(image_id, bill, scan, database, declared=None):
+SCANNERS = {
+    "gitleaks": ("usr/local/bin/gitleaks", "pkg:golang/github.com/zricethezav/gitleaks/v8@v8.30.1"),
+    "osv": ("usr/local/bin/osv-scanner", "pkg:golang/github.com/google/osv-scanner/v2@v2.8.0"),
+}
+
+
+def required_packages(role, actual, results):
+    """Minimum inventory for the pinned Debian/Python base and each executable."""
+    types = {r.get("Type") for r in results if r.get("Class") == "lang-pkgs"}
+    if "python-pkg" not in types or (role == "tools" and "node-pkg" not in types):
+        raise ValueError("Missing language scan")
+    required = {"pkg:deb/debian/base-files@13.8+deb13u8", "pkg:deb/debian/libc6@2.41-12+deb13u6", "pkg:pypi/pip@25.0.1"}
+    if role in SCANNERS:
+        target, module = SCANNERS[role]
+        if not any(r.get("Type") == "gobinary" and r.get("Class") == "lang-pkgs" and r.get("Target") == target for r in results):
+            raise ValueError("Missing scanner binary result")
+        if not any(p.startswith("pkg:golang/stdlib@v") for p in actual):
+            raise ValueError("Missing Go standard library")
+        required.add(module)
+    return required
+
+
+def advisory_diff(directory, roles):
+    """Compare unique HIGH/CRITICAL IDs only after a complete four-image scan."""
+    if set(roles) != {"worker", "tools", *SCANNERS}:
+        raise ValueError("Incomplete image set")
+    with (ROOT / "docs/phase-2-5-advisories.csv").open(encoding="utf-8", newline="") as stream:
+        baseline = {r["advisory"] for r in csv.DictReader(stream) if r["current_amd64_priority"] in {"P1", "P2"}}
+    current = set()
+    for role in roles:
+        data = read(directory / role / "vulnerabilities.json")
+        current.update(v["VulnerabilityID"] for r in data["Results"] for v in r.get("Vulnerabilities", [])
+                       if v["Severity"] in {"HIGH", "CRITICAL"})
+    return {"baseline": "phase-2-5 amd64", "added": sorted(current - baseline),
+            "still_detected": sorted(current & baseline), "no_longer_detected": sorted(baseline - current)}
+
+
+def assess(image_id, bill, scan, database, declared=None, *, role=None):
     properties = bill["metadata"]["component"]["properties"]
     ids = [p["value"] for p in properties if p["name"] == "aquasecurity:trivy:ImageID"]
     if ids != [image_id] or scan["Metadata"]["ImageID"] != image_id:
@@ -44,6 +82,8 @@ def assess(image_id, bill, scan, database, declared=None):
     expected = packages(declared) if declared else set()
     if declared and not all(any(p.startswith(prefix) for p in expected) for prefix in ("pkg:pypi/", "pkg:npm/", "pkg:deb/")):
         raise ValueError("Incomplete declared tool inventory")
+    if role:
+        expected.update(required_packages(role, actual, scan["Results"]))
     counts = Counter(v["Severity"] for r in scan["Results"] for v in r.get("Vulnerabilities", []))
     return {"image": image_id, "scanner": TRIVY, "database_updated": database["UpdatedAt"],
             "packages": len(actual), "missing": sorted(expected - actual), "additional": sorted(actual - expected),
@@ -79,7 +119,7 @@ def audit(name, image, out, cache, required_arch=None):
             with (out / filename).open("wb") as stream:
                 subprocess.run([*cmd, *options], stdout=stream, check=True)
     result = assess(image_id, read(out / "inventory.cdx.json"), read(out / "vulnerabilities.json"),
-                    read(cache / "db/metadata.json"), declared)
+                    read(cache / "db/metadata.json"), declared, role=name)
     result.update(architecture=arch, role=name)
     (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(name, image_id, arch, result["severity"], len(result["missing"]), "missing")
@@ -106,6 +146,7 @@ if __name__ == "__main__":
         subprocess.run(["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", *trust,
                         "-v", f"{cache}:/cache", TRIVY, "image", "--disable-telemetry",
                         "--cache-dir", "/cache", "--db-repository", "ghcr.io/aquasecurity/trivy-db:2", "--download-db-only"], check=True)
+    roles = []
     blocked = False
     for item in args.images:
         name, image = item.split("=", 1)
@@ -113,5 +154,8 @@ if __name__ == "__main__":
             parser.error("Invalid image role or reference")
         out = args.directory / name
         out.mkdir(parents=True, exist_ok=False)
+        roles.append(name)
         blocked |= audit(name, image, out, cache, args.arch)
+    changes = advisory_diff(args.directory, roles)
+    (args.directory / "advisory-diff.json").write_text(json.dumps(changes, indent=2) + "\n", encoding="utf-8")
     sys.exit(int(blocked))

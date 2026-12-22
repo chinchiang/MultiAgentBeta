@@ -142,6 +142,26 @@ jobs:
         if: always()
         run: python scripts/dependency-drift.py --pillow
 
+  dependency-regressions:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: scratch/base
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # The script needs packaging only, which the product's lock pins with its hashes.
+      - run: python -m pip install --require-hashes -r requirements.lock.txt
+      - run: python scripts/dependency-drift.py --added-against scratch/base
+
   # A pull request that moves code leaves no line reference in docs/ naming the lines it moved away
   # (tests/test_doc_refs.py only checks that each lands inside its file). Standard library only: nothing to install.
   doc-refs:

@@ -1,4 +1,4 @@
-# Vibe Audit 用語 — 0.2.1
+# Vibe Audit 用語 — 0.2.2
 
 這份用語表收錄本專案特有的概念，讓程式、文件與討論用同一套詞。一般的程式設計概念不收；用語碰到時再加。
 
@@ -77,7 +77,7 @@ _避免_：單獨寫 provenance（另指觀測的 `provenance` 欄位，記錄�
 
 ---
 
-# Vibe Audit glossary — 0.2.1
+# Vibe Audit glossary — 0.2.2
 
 This glossary holds the concepts specific to this project, so the code, the documents and discussion use the same words. General programming concepts stay out; terms are added as they come up.
 

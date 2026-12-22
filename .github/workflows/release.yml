@@ -15,6 +15,8 @@ permissions:
 jobs:
   checks:
     uses: ./.github/workflows/ci.yml
+  integration:
+    uses: ./.github/workflows/integration.yml
   images:
     uses: ./.github/workflows/image-audit.yml
   protections:
@@ -30,7 +32,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
   build:
-    needs: [checks, images, protections]
+    needs: [checks, images, protections, integration]
     runs-on: ubuntu-24.04
     outputs:
       manifest: ${{ steps.collect.outputs.manifest }}

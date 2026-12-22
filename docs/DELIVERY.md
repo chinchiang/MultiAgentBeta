@@ -1,4 +1,4 @@
-# 0.2.1 交付範圍與原計畫對照
+# 0.2.2 交付範圍與原計畫對照
 
 0.2.0 接續 0.1.0，補上隔離 worker、PostgreSQL 整合、動態工具 adapter、fixture 重置、副作用收集、標準目錄及控制台工作台；0.2.1 再加入盲審 matching 工具、逐端點 header 清單與多輪審查修正（最近一輪見 [VALIDATION.md](VALIDATION.md) 的「2026-10-10 深入審查修正」）。使用者已指定先完成工程與本地整合；之後已以真模型對合成靶場跑過 28 次 run、其中 14 次到達 `stage=complete`，這 14 次均為 `status=incomplete`（見 VALIDATION.md 的「2026-10-10～11 真模型驗收」與「2026-10-11 備援模型與不遮蔽測試字面值的驗收」），效果比較仍未進行。
 
@@ -31,7 +31,7 @@
 
 ---
 
-# 0.2.1 Delivery Scope Compared with the Original Plan
+# 0.2.2 Delivery Scope Compared with the Original Plan
 
 0.2.0 continues from 0.1.0, adding the isolated worker, PostgreSQL integration, dynamic tool adapters, fixture reset, side-effect collection, the standards catalog and the console workbench; 0.2.1 adds the blind-review matching tool, per-endpoint header lists and several rounds of review fixes (the latest is "2026-10-10 in-depth review fixes" in [VALIDATION.md](VALIDATION.md)). The user has specified completing the engineering and local integration first; since then there have been 28 runs on real models against the synthetic ranges, 14 of which reached `stage=complete` with `status=incomplete` (see "2026-10-10–11 Real-Model Acceptance" and "2026-10-11 Fallback Model and Unredacted Test Literal Acceptance" in VALIDATION.md), and no efficacy comparison has been made yet.
 

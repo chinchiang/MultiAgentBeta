@@ -14,6 +14,8 @@ def api(path, method="GET", body=None):
 
 
 def verify(environment, policies):
+    if environment.get("can_admins_bypass") is not False:
+        raise ValueError("Disable administrator bypass for release")
     policy = environment["deployment_branch_policy"]
     if environment["name"] != "release" or not policy or policy["protected_branches"] or not policy["custom_branch_policies"]:
         raise ValueError("release requires a custom deployment policy")

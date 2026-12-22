@@ -69,7 +69,7 @@
 - 原始碼快照的遮蔽再補三種常見寫法，原本這些值會原文送給模型：JS/TS 反引號字串（`` password = `…` ``）、以字串傳入機密名稱後緊接的參數值（`os.environ.setdefault("DB_PASSWORD", "…")`、`headers.set("X-Api-Key", "…")`），以及機密名稱後的字面備援值（`process.env.DB_PASSWORD || "…"`、`??`、`or`）。PHP 的 `define('…', '…')` 改由同一條規則處理，值內含跳脫引號時也整段遮掉。
 - 白箱掃描器的 staging 副本目錄改為不論 umask 都是 0755。原本 `mkdir` 的 mode 會被 umask 遮掉，控制器以 `UMask=0077` 之類的設定執行時，容器內的掃描器使用者進不了任何目錄，掃描可能看起來是乾淨的。存放副本的上層目錄仍是 0700。
 
-## [0.2.1] - 2026-11-29
+## [0.2.1] - 2026-10-04
 
 ### 新增
 - 以證據把關的多模型資安測試工作台首個公開版本：指揮官協調多個獨立審查模型，從白箱審查、威脅建模到威脅導向驗證，每個結論都連回證據。
@@ -151,7 +151,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - Source snapshot redaction closes three more common forms through which values reached the model verbatim: JS/TS template literals (`` password = `…` ``), the value passed right after a secret-like name given as a string (`os.environ.setdefault("DB_PASSWORD", "…")`, `headers.set("X-Api-Key", "…")`), and a literal fallback after a secret-like name (`process.env.DB_PASSWORD || "…"`, `??`, `or`). PHP's `define('…', '…')` is now handled by the same rule, which also redacts a value holding an escaped quote in full.
 - The directories of the whitebox scanners' staged copy are 0755 whatever the umask. `mkdir`'s mode passed through the umask, so with a controller run under `UMask=0077` or similar the scanner user inside the container could enter no directory and the scan could look clean. The parent that holds the copies stays 0700.
 
-## [0.2.1] - 2026-11-29
+## [0.2.1] - 2026-10-04
 
 ### Added
 - First public release of the evidence-gated multi-model security testing workbench: a commander coordinates several independent reviewer models, from white-box review through threat modeling to threat-driven verification, with every conclusion linked back to evidence.

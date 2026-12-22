@@ -1,4 +1,4 @@
-# 架構與方法論 — 0.2.1
+# 架構與方法論 — 0.2.2
 
 ## 控制平面與資料平面
 
@@ -69,7 +69,7 @@ flowchart TB
 | React 控制台 | `frontend/src`（建置到 `frontend/dist`，由 FastAPI 提供） |
 | FastAPI：session／CSRF／scope | `api.py`、`workspace_api.py`；`api.py` 處理 `GET /api/runs/{id}/events` 的 session 與 SSE 格式 |
 | 進度串流 | `progress.py` 訂閱通知、讀取事件及判斷結束條件 |
-| 指揮與 LangGraph 階段 | `service.py`（`STAGES`，每個階段一個圖節點） |
+| 指揮與 LangGraph 階段 | `service.py`（`STAGES`，每個階段一個圖節點），`closeout.py` 負責最終存檔與複測回寫 |
 | 模型閘道・每個代理的 profile | `stage_answers.py`（`StageAnswers`：角色由誰回答、答案通過階段檢查才保留、續跑沿用）、`answers.py`（`ModelAnswers`：保留額度、計量、驗證與有界重試、操作者設定的備援）、`providers.py`（`LiteLLMPort`：經 LiteLLM 送出一次，無隱性 fallback） |
 | 確定性閘門 | `policy.py`（manifest、whitebox、threat、case 閘門與 `authorize`）、`contracts.py`、`domain.py`；請求規則（header、路徑、身分、執行範圍、來源與請求計畫）在 `request_rules.py`，封存後的 `authorize`、supervisor 與 fixture 序列都比對案例的請求計畫；標準 ID 目錄在 `catalog.py`，目錄與 benchmark 檔案的 JSON schema 在 `schemas.py` |
 | 獨立 supervisor ＋ 持久 lease | `worker_runtime.py`、`lease.py`；只依賴標準函式庫的鎖定數值 IP 單跳傳輸與統一憑證遮罩在 `target_transport.py`；origin 與憑證綁定、請求組裝、案例執行與 oracle 在 `adapters.py` |
@@ -123,7 +123,7 @@ ZAP 只執行經審查的 requestor/passive 計畫。Schemathesis 使用明確�
 沒有完整的語意呼叫圖或窮盡的原始碼閱讀、沒有經證明的模型獨立性、不能以合成基準宣稱有效性、沒有遠端 fleet／SaaS、沒有任意的瀏覽器自動化、沒有正式環境的部署／修補。透過操作者提供的標頭進行的原始碼對部署比對，只證明該標頭相等，而非與原始碼的密碼學對應。主機管理員仍然受信任；檔案雜湊不是鑑識等級的不可變性。
 
 ---
-# Architecture and methodology — 0.2.1
+# Architecture and methodology — 0.2.2
 
 ## Control and data planes
 
@@ -194,7 +194,7 @@ Each node above maps to code in `backend/vibe_audit/` (or the named directory). 
 | React console | `frontend/src` (built into `frontend/dist`, served by FastAPI) |
 | FastAPI: session / CSRF / scope | `api.py`, `workspace_api.py`; `api.py` handles the session and SSE framing for `GET /api/runs/{id}/events` |
 | Progress feed | `progress.py` subscribes to notifications, reads events and determines when to finish |
-| Commander and LangGraph stages | `service.py` (`STAGES`, one graph node per stage) |
+| Commander and LangGraph stages | `service.py` (`STAGES`, one graph node per stage), `closeout.py` for final persistence and retest write-back |
 | Model gateway · per-agent profiles | `stage_answers.py` (`StageAnswers`: who answers a role, an answer kept only once it passes the stage's checks and reused on resume), `answers.py` (`ModelAnswers`: reservation, metering, validation and the bounded retry, the operator's fallback), `providers.py` (`LiteLLMPort`: one send through LiteLLM, no implicit fallback) |
 | Deterministic gates | `policy.py` (manifest, whitebox, threat and case gates and `authorize`), `contracts.py`, `domain.py`; the request rules (headers, path, identity, run scope, source and the request plan) in `request_rules.py`, and after sealing `authorize`, the supervisor and the fixture sequence all match the case's request plan; the standards ID catalog in `catalog.py`, the JSON schemas of catalog and benchmark files in `schemas.py` |
 | Independent supervisor + persistent lease | `worker_runtime.py`, `lease.py`; standard-library-only numeric-IP-pinned single-hop transport and unified credential redaction in `target_transport.py`; origin and credential bindings, request preparation, case execution and oracles in `adapters.py` |

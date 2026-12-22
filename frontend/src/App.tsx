@@ -257,7 +257,7 @@ export default function App({
           <span>
             Vibe Audit<small>{t("安全驗證工作台", "Security Workbench")}</small>
           </span>
-          <span className="version">0.2.1</span>
+          <span className="version">0.2.2</span>
         </a>
         <div className="workspace-tag">
           <span className="live-dot" /> LOCAL WORKSPACE
