@@ -884,15 +884,23 @@ def test_release_environment_and_reviewer_policy(monkeypatch):
     policy = {"total_count": 1, "branch_policies": [{"type": "tag", "name": "v*"}]}
     with pytest.raises(ValueError, match="administrator"):
         module.verify(dict(env, can_admins_bypass=True), policy)
-    assert module.verify(env, policy) == "No required reviewers configured"
+    with pytest.raises(ValueError, match="Missing independent"):
+        module.verify(env, policy)
     for invalid in (dict(policy, total_count=2), dict(policy, branch_policies=[{"type": "branch", "name": "v*"}])):
         with pytest.raises(ValueError):
             module.verify(env, invalid)
-    env["protection_rules"].append({"type": "required_reviewers", "reviewers": [{"id": 1}], "prevent_self_review": False})
+    users = [{"type": "User", "reviewer": {"id": uid}} for uid in (1, 2)]
+    env["protection_rules"].append({"type": "required_reviewers", "reviewers": users, "prevent_self_review": False})
     with pytest.raises(ValueError):
         module.verify(env, policy)
     env["protection_rules"][0]["prevent_self_review"] = True
     assert module.verify(env, policy) == "Independent review enabled"
+    env["protection_rules"][0]["reviewers"] = [users[0], users[0]]
+    with pytest.raises(ValueError, match="two eligible"):
+        module.verify(env, policy)
+    monkeypatch.setattr(module, "api", lambda path: {"total_count": 0, "environments": []})
+    with pytest.raises(ValueError, match="distinct"):
+        module.configure("example/project", True, [1, 1])
     monkeypatch.setattr(module, "api", lambda path: {"total_count": 1, "environments": [env]})
     with pytest.raises(ValueError, match="overwrite"):
         module.configure("example/project", True)

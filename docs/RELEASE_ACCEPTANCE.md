@@ -40,7 +40,7 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 
 [PR #204 最後一次映像稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50945638587)已完成兩個架構的正式建置。逐一核對八份 Trivy 產物，各架構的 worker、tools、Gitleaks、OSV 分別有 51、51、92、56 次 HIGH，CRITICAL 均為 0。兩個架構各自去重的 57 個 ID 均與表中 amd64 的 P1、P2 集合相同。CSV 的 arm64 欄僅保留當時兩個掃描器的紀錄。新稽核另附 advisory-diff.json，比較四個映像與這份固定基準。任一 HIGH 或 CRITICAL 仍阻擋發行。
 
-[主線整合](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50947725830)在 4d7dcd8 通過 2,266 項，略過一項 Windows 專屬測試。此提交的 OSV 本機重查涵蓋 1,164 筆，僅命中 Pillow。2026-12-22 已建立僅限 v* 標籤的 release 環境，禁止管理員略過。尚未要求第二人核准。新版標籤必須重新通過完整公告檢查、兩架構稽核、環境檢查與同一提交的整合工作。
+[主線整合](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50947725830)在 4d7dcd8 通過 2,266 項，略過一項 Windows 專屬測試。此提交的 OSV 本機重查涵蓋 1,164 筆，僅命中 Pillow。2026-12-22 已建立僅限 v* 標籤的 release 環境，禁止管理員略過。已設定兩名審查者，由發起者以外的一人核准。新版標籤必須重新通過完整公告檢查、兩架構稽核、環境檢查與同一提交的整合工作。
 
 ---
 
@@ -86,4 +86,4 @@ PyPI provides no Linux arm64 wheel for base2048 0.1.3. Its source requests PyO3 
 
 [The final PR #204 image audit](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50945638587) completed both official builds. Across eight Trivy reports each architecture recorded 51, 51, 92 and 56 HIGH matches for worker, tools, Gitleaks and OSV respectively, with zero CRITICAL. Both sets of 57 distinct IDs exactly matched the amd64 P1 and P2 register. The historical arm64 column covers scanners only. New audits include advisory-diff.json comparing all four images with this fixed baseline. Every HIGH or CRITICAL still blocks release.
 
-[Main integration](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50947725830) at 4d7dcd8 passed 2,266 tests with one Windows-only skip. A local OSV recheck of 1,164 pins flagged only Pillow. The release environment created on 2026-12-22 permits only v* tags and disables admin bypass. Independent approval remains pending. New tags must pass full advisory checks, both image audits, environment checks and integration at the same commit.
+[Main integration](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50947725830) at 4d7dcd8 passed 2,266 tests with one Windows-only skip. A local OSV recheck of 1,164 pins flagged only Pillow. The release environment created on 2026-12-22 permits only v* tags and disables admin bypass. One of two eligible reviewers must approve independently of the initiator. New tags must pass full advisory checks, both image audits, environment checks and integration at the same commit.
