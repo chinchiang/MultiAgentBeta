@@ -6,7 +6,13 @@ RUN sha256sum go.mod go.sum > inputs && go mod download && sha256sum -c inputs
 COPY build.sh .
 RUN --network=none sh build.sh gitleaks
 
-FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS runtime
+COPY runtime.py /runtime.py
+RUN --network=none python3 -I /runtime.py
+
+FROM scratch
+COPY --from=runtime /rootfs/ /
+ENV PATH=/usr/local/bin
 COPY --from=builder /build/scanner /usr/local/bin/gitleaks
 COPY --from=builder /build/LICENSE /usr/share/doc/gitleaks/LICENSE
 USER 65532:65532

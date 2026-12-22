@@ -989,7 +989,10 @@ def test_image_checks_require_scanner_evidence_and_complete_comparison(tmp_path)
     for wrong in (actual | {"pkg:golang/stdlib@v1.27.3"}, actual - {audit.SCANNERS["osv"][1]}):
         with pytest.raises(ValueError, match="Go inventory"):
             audit.required_packages("osv", wrong, results)
-    expected = audit.required_packages("osv", actual, results)
+    expected = audit.required_packages("osv", actual, results[1:])
+    assert "pkg:pypi/pip@25.0.1" not in expected
+    with pytest.raises(ValueError, match="Unexpected package"):
+        audit.required_packages("osv", actual | {"pkg:pypi/pip@25.0.1"}, results)
     assert audit.SCANNERS["osv"][1] in expected
     assert any(item.startswith("pkg:deb/debian/libc6@") for item in expected)
     with pytest.raises(ValueError, match="Incomplete"):
@@ -1153,3 +1156,19 @@ def test_debian_status_requires_complete_evidence_and_manual_reassessment():
         module.report(fixture, {"CVE-2": "sqlite3"})
     with pytest.raises(ValueError):
         module.report({"a": {"b": {"releases": {"trixie": {"status": "unknown"}}}}}, {"b": "a"})
+
+
+def test_scanner_runtime_has_its_own_inventory_and_no_carried_high():
+    spec = importlib.util.spec_from_file_location("audit", ROOT / "scripts/image-audit.py")
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    lock = audit.read(ROOT / audit.BASELINE)
+    for arch in ("amd64", "arm64"):
+        assert set(lock["high_roles"]).isdisjoint(audit.SCANNERS)
+        for role in audit.SCANNERS:
+            inventory = audit.debian_inventory(lock, arch, role)
+            assert inventory < audit.debian_inventory(lock, arch, "worker")
+            assert {pin.split("@")[0].split("/")[-1] for pin in inventory} == {
+                "base-files", "ca-certificates", "libbz2-1.0", "libc6", "libffi8", "liblzma5",
+                "libssl3t64", "libzstd1", "zlib1g",
+            }

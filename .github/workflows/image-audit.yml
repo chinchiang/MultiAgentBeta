@@ -50,6 +50,14 @@ jobs:
           flags=(--rm --network none --cap-drop ALL --read-only --security-opt no-new-privileges)
           docker run "${flags[@]}" vibeaudit-gitleaks:audit gitleaks version | grep -Fx '8.30.1+vibeaudit.1'
           docker run "${flags[@]}" vibeaudit-osv:audit osv-scanner --version | grep -Fx 'osv-scanner version: 2.8.0+vibeaudit.1'
+          for scanner in gitleaks osv; do
+            docker run "${flags[@]}" -v "$PWD/backend/vibe_audit:/runtime:ro" "vibeaudit-$scanner:audit" python3 -I -c '
+          import importlib.util, os, runpy, shutil, sys
+          assert os.getuid() == 65532 and sys.version_info[:3] == (3, 12, 16)
+          assert not any(shutil.which(name) for name in ("sh", "dpkg", "apt", "perl"))
+          assert not any(importlib.util.find_spec(name) for name in ("pip", "_sqlite3", "_curses"))
+          runpy.run_path("/runtime/worker_entry.py")'
+          done
       - name: Build tools
         run: |
           bash scripts/retry-rate-limited.sh docker build -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:audit deploy/worker

@@ -38,12 +38,12 @@ def check(root=ROOT):
     stages = {
         "worker/Dockerfile.tools": ["node", "python"],
         "worker/Dockerfile.tools.locked": ["node", "python", "rust", "python"],
-        "scanners/Dockerfile.gitleaks": ["golang", "python"],
-        "scanners/Dockerfile.osv": ["golang", "python"],
+        "scanners/Dockerfile.gitleaks": ["golang", "python", "scratch"],
+        "scanners/Dockerfile.osv": ["golang", "python", "scratch"],
     }
     for file, names in stages.items():
         text = (root / "deploy" / file).read_text()
-        if re.findall(r"^FROM\s+(\S+)", text, re.M | re.I) != [refs[name] for name in names]:
+        if re.findall(r"^FROM\s+(\S+)", text, re.M | re.I) != [refs[name] if name != "scratch" else name for name in names]:
             raise ValueError(f"Base image drift in {file}")
     for file in (".github/workflows/image-audit.yml", ".github/workflows/integration.yml", "docs/LINUX_SETUP.md"):
         text = (root / file).read_text()
