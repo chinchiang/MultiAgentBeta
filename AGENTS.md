@@ -16,7 +16,7 @@ PYTHONPATH=backend python -m pytest tests -q -rfEs                # 逐項列出
 python scripts/package-release.py --manifest-only                 # 任何被追蹤的檔案變更後執行
 python scripts/package-release.py --check                         # CI 會跑
 python scripts/package-release.py --sbom ../vibe-audit.cdx.json   # 只產生發行用的 CycloneDX SBOM（不加參數執行時，發行 SBOM、amd64 與 arm64 的工具映像 SBOM、zip 與 SHA256SUMS 都寫到 repo 的上一層）
-python scripts/package-release.py --tools-sbom ../tools.cdx.json  # 只產生工具映像的 SBOM（由 Dockerfile.tools.locked 與 deploy/worker/locks 產生；預設 amd64，加 --arch arm64 產生 arm64 的）
+python scripts/package-release.py --tools-sbom ../tools.cdx.json  # 預設產生工具相依總表，另加 --tool-runtime python 或 node 產生各映像的 SBOM（由 Dockerfile.tools.locked 與 deploy/worker/locks 產生；預設 amd64，加 --arch arm64 產生 arm64 的）
 python scripts/redact-receipts.py --check                         # docs/ 裡的收據不得含主機或帳號名稱
 python scripts/dependency-drift.py --advisories                   # 全部鎖定檔對 OSV 查安全公告（需要網路；CI 每個 PR 都跑）
 python scripts/reanchor-doc-refs.py                               # 改動程式後，把 docs/ 裡被移走的行號參照對回去（CI 對 pull request 跑 --check）
@@ -63,5 +63,5 @@ python -m pip install --require-hashes -r requirements.mutation.lock.txt && pyth
 |---|---|
 | `VIBEAUDIT_TEST_DATABASE_URL`、`VIBEAUDIT_TEST_POSTGRES` | PostgreSQL 儲存、lease、續跑（resume）與 controller 鎖測試 |
 | `VIBEAUDIT_TEST_NODE` | TypeScript Web fixture（需要 Node 24） |
-| `VIBEAUDIT_TEST_WORKER_IMAGE`、`VIBEAUDIT_INTEGRATION_IMAGE`、`VIBEAUDIT_FIXTURE_IMAGE`、`VIBEAUDIT_TEST_RUNTIME_CONFIG` | Docker worker、掃描器、工具與 fixture 整合（見 docs/DOCKER_INTEGRATION_TESTING.md） |
+| `VIBEAUDIT_TEST_WORKER_IMAGE`、`VIBEAUDIT_INTEGRATION_IMAGE`、`VIBEAUDIT_NODE_TOOLS_IMAGE`、`VIBEAUDIT_FIXTURE_IMAGE`、`VIBEAUDIT_TEST_RUNTIME_CONFIG` | Docker worker、掃描器、工具與 fixture 整合（見 docs/DOCKER_INTEGRATION_TESTING.md） |
 | `VIBEAUDIT_JUNIT_XML` | `scripts/verify-linux.sh` 寫出 JUnit 收據 |

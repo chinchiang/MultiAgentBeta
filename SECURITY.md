@@ -31,6 +31,8 @@ python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills wo
 
 PR 的 `dependency-regressions` 用同一次 OSV 查詢檢查相對於基底新增的相依項目，版本、鎖定檔或直接相依身分改變也算新增。完整公告檢查仍涵蓋既有項目。映像稽核要求共用基底套件、各語言掃描結果、掃描器執行檔與 Go 模組證據。更新基底或掃描器時一併檢閱 `scripts/image-audit.py` 的必要套件。
 
+發行的 `-tools-{arch}.cdx.json` 是相依總表。請以 `-tools-python-{arch}.cdx.json` 或 `-tools-node-{arch}.cdx.json` 對照實際映像，各有 amd64 和 arm64 版本。CI 分別核對兩份清單，並檢查工具隔離。
+
 基底映像的多架構索引與平台摘要以 `deploy/base-images.lock.json` 為準。更新前執行 `python scripts/check-base-images.py --upstream` 與 `python scripts/check-debian-security.py`。每週相依檢查也執行這兩項。若有候選更新，在 PR 同步更新索引、平台摘要、Dockerfile、工作流程、部署文件、快照及對應版本，重新建置兩個架構。上游狀態改變後，仍須核對實際映像才能移除公告。
 
 每個 PR 都執行 `image-regressions`。PR 以基底提交的 `deploy/debian-packages.lock.json` 分架構核對允許的命中組合，變更只能縮減該集合。首次導入時使用歷史清單 `docs/phase-2-5-advisories.csv`。只有原有的 HIGH 公告、映像、套件及版本組合可以通過。新增組合、CRITICAL、缺件或任一架構未完成都會失敗。修補後應經審查移除基準中已解除的組合，避免往後重新引入。排程、手動與發行仍以完整清單判定，所有 HIGH 與 CRITICAL 都阻擋發行。請核對 `advisory-diff.json` 的 `regressions`、`pr_blocked` 與 `release_blocked`。
@@ -80,6 +82,8 @@ python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills wo
 Administrators can create the release environment with `python scripts/release-environment.py OWNER/REPO --create --reviewers ID1 ID2`. Only v* tags are allowed. Supply two distinct numeric GitHub user IDs. Pass only OWNER/REPO for read-only checks. One reviewer other than the initiator must approve. Administrators cannot bypass protection. Pull requests to main also require one approval and dismiss stale approvals. Version tags matching v* cannot be updated or deleted. Version tags trigger read-only CI, image audits and read-only packaging. The release job skips checkout and verifies the checksum manifest digest, file names and contents before attesting and drafting. Review audit artifacts and integration results for the same commit before manual publication.
 
 The PR job `dependency-regressions` checks newly introduced pins against OSV in one pass, including changes of version, lock location or direct dependency status. The full audit still covers existing pins. Image checks require base packages, language results, scanner binaries and Go module evidence. Review required packages in `scripts/image-audit.py` on base and scanner updates.
+
+The `-tools-{arch}.cdx.json` file is the aggregate input list. Use `-tools-python-{arch}.cdx.json` and `-tools-node-{arch}.cdx.json` for individual images on amd64 and arm64. CI checks each inventory and runtime separation.
 
 The reviewed index and platform digests are in `deploy/base-images.lock.json`. Run `python scripts/check-base-images.py --upstream` and `python scripts/check-debian-security.py` before updates. Weekly dependency checks run both. For a candidate, update the index, platform digests, Dockerfiles, workflows, setup instructions, snapshot and corresponding pins together in a PR. Rebuild both architectures and verify actual images before retiring any findings.
 

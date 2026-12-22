@@ -5,17 +5,12 @@ FROM public.ecr.aws/docker/library/rust@sha256:bdf548b9314415469f081d13981d641e7
 COPY base2048/ /build/
 RUN --mount=type=bind,from=buildpython,source=/usr/local,target=/opt/python,ro sh /build/build.sh
 
-FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
-# Node ships in the image. npm is mounted only while installing the pinned closure.
-ARG NODE_VERSION=24.24.0
-ARG NPM_VERSION=11.21.3
+FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS tools-python
 # apt reads the Debian archive as it stood on the base image's build day, so a rebuild installs the same packages, each
 # also named at its exact version. The archive keyring still verifies every Release file; Check-Valid-Until is off only
 # because a snapshot's Release files are past their Valid-Until date by design. To move the snapshot, change the
 # timestamp and the versions together (apt-cache policy in the new snapshot names them).
-RUN test "$(node --version)" = "v$NODE_VERSION" \
- && snapshot=20261220T000000Z \
+RUN snapshot=20261220T000000Z \
  && printf '%s\n' \
     'Types: deb' "URIs: https://snapshot.debian.org/archive/debian/$snapshot" 'Suites: trixie trixie-updates' \
     'Components: main' 'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' '' \
@@ -35,6 +30,20 @@ COPY locks/python-requirements.txt /opt/python-tool-versions.lock.txt
 RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r /opt/python-build-versions.lock.txt \
  && pip install --no-cache-dir --require-hashes --only-binary :all: --no-binary ecoji --no-build-isolation \
     -r /opt/python-tool-versions.lock.txt
+# Temporary containment for CVE-2026-146838. Retain the libc package records.
+RUN --network=none python3 -I -c 'from pathlib import Path; module, = Path("/usr/lib").glob("*/gconv/CP1255.so"); module.unlink()'
+ENV LANG=C.UTF-8 LC_ALL=C.UTF-8
+ENV HOME=/tmp DO_NOT_TRACK=1 PROMPTFOO_DISABLE_TELEMETRY=1
+WORKDIR /tmp
+USER 65533:65533
+ENTRYPOINT ["python3"]
+
+FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+# Node ships in the image. npm is mounted only while installing the pinned closure.
+ARG NODE_VERSION=24.24.0
+ARG NPM_VERSION=11.21.3
+RUN test "$(node --version)" = "v$NODE_VERSION"
 WORKDIR /opt/vibe-tools
 COPY locks/package.json locks/package-lock.json ./
 RUN --mount=type=bind,from=node,source=/usr/local/lib/node_modules/npm,target=/opt/npm,ro \
@@ -42,10 +51,12 @@ RUN --mount=type=bind,from=node,source=/usr/local/lib/node_modules/npm,target=/o
     test "$(node /opt/npm/bin/npm-cli.js --version)" = "$NPM_VERSION" \
  && node /opt/npm/bin/npm-cli.js ci --ignore-scripts --no-audit --no-fund \
  && ln -s /opt/vibe-tools/node_modules/.bin/promptfoo /usr/local/bin/promptfoo
-RUN mkdir -p /node_modules && ln -s /opt/vibe-tools/node_modules/playwright /node_modules/playwright
-# Temporary containment for CVE-2026-146838. Retain the libc package records.
-RUN --network=none python3 -I -c 'from pathlib import Path; module, = Path("/usr/lib").glob("*/gconv/CP1255.so"); module.unlink()'
-ENV LANG=C.UTF-8 LC_ALL=C.UTF-8
+COPY runtime.py /runtime.py
+RUN --network=none python3 -I /runtime.py --node
+
+FROM scratch AS tools-node
+COPY --from=4 /rootfs/ /
+ENV PATH=/usr/local/bin
 ENV HOME=/tmp DO_NOT_TRACK=1 PROMPTFOO_DISABLE_TELEMETRY=1
 WORKDIR /tmp
 USER 65533:65533

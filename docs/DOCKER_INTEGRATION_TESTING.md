@@ -34,7 +34,8 @@ export VIBEAUDIT_DATABASE_URL="$VIBEAUDIT_TEST_POSTGRES"
 export VIBEAUDIT_TEST_RUNTIME_CONFIG=/tmp/va-runtime.json
 export VIBEAUDIT_TEST_WORKER_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-worker:test)"
 export VIBEAUDIT_FIXTURE_IMAGE="$VIBEAUDIT_TEST_WORKER_IMAGE"
-export VIBEAUDIT_INTEGRATION_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools:integration)"
+export VIBEAUDIT_INTEGRATION_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools-python:integration)"
+export VIBEAUDIT_NODE_TOOLS_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools-node:integration)"
 export VIBEAUDIT_ZAP_IMAGE="$(docker image inspect --format '{{.Id}}' ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef)"
 export VIBEAUDIT_TEST_NODE="$(command -v node)"   # 必須是 Node 24
 .venv/bin/python -m pytest tests -q -rfEs
@@ -116,7 +117,8 @@ export VIBEAUDIT_DATABASE_URL="$VIBEAUDIT_TEST_POSTGRES"
 export VIBEAUDIT_TEST_RUNTIME_CONFIG=/tmp/va-runtime.json
 export VIBEAUDIT_TEST_WORKER_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-worker:test)"
 export VIBEAUDIT_FIXTURE_IMAGE="$VIBEAUDIT_TEST_WORKER_IMAGE"
-export VIBEAUDIT_INTEGRATION_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools:integration)"
+export VIBEAUDIT_INTEGRATION_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools-python:integration)"
+export VIBEAUDIT_NODE_TOOLS_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools-node:integration)"
 export VIBEAUDIT_ZAP_IMAGE="$(docker image inspect --format '{{.Id}}' ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef)"
 export VIBEAUDIT_TEST_NODE="$(command -v node)"   # must be Node 24
 .venv/bin/python -m pytest tests -q -rfEs

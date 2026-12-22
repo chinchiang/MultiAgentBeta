@@ -251,7 +251,7 @@ def test_the_release_sbom_lists_what_the_release_runs_with_the_locks_hashes(monk
 NODE_VERSION = "24.24.0"
 NPM_VERSION = "11.21.3"
 # What the tool image's SBOM is read from.
-TOOL_IMAGE_INPUTS = ("deploy/worker/Dockerfile.tools.locked", "deploy/worker/locks/package-lock.json",
+TOOL_IMAGE_INPUTS = ("deploy/debian-packages.lock.json", "deploy/worker/Dockerfile.tools.locked", "deploy/worker/locks/package-lock.json",
                      "deploy/worker/locks/python-requirements.txt", "deploy/worker/locks/python-build-requirements.txt")
 
 
@@ -392,6 +392,21 @@ def test_the_release_archive_carries_a_tool_image_sbom_per_architecture_and_one_
     sums = (tmp_path / f"vibe-audit-{module.VERSION}.SHA256SUMS").read_text(encoding="ascii")
     published = [f"vibe-audit-{module.VERSION}.zip", f"vibe-audit-{module.VERSION}.cdx.json", *(path.name for path in tools.values())]
     with zipfile.ZipFile(result["archive"]) as archive:
+        for runtime in ("python", "node"):
+            for arch in TOOL_IMAGE_ARCHITECTURES:
+                key = f"{runtime}-{arch}"
+                path = tmp_path / f"vibe-audit-{module.VERSION}-tools-{key}.cdx.json"
+                published.append(path.name)
+                tools[key] = path
+                assert path.read_bytes() == archive.read(f"vibe-audit/tools-sbom-{key}.cdx.json")
+                assert path.read_bytes() == module.tools_sbom(repo, arch, runtime=runtime)
+                components = json.loads(path.read_bytes())["components"]
+                names = {c["name"].lower() for c in components}
+                assert {"libc6", "base-files"} <= names
+                assert ({"pillow", "pyrit", "schemathesis"} <= names) == (runtime == "python")
+                assert ({"promptfoo", "playwright"} <= names) == (runtime == "node")
+                forbidden = "pkg:pypi/" if runtime == "node" else "pkg:npm/"
+                assert not any(c.get("purl", "").startswith(forbidden) for c in components)
         for role in ("gitleaks", "osv"):
             for arch in TOOL_IMAGE_ARCHITECTURES:
                 name = f"{role}-{arch}"
@@ -728,18 +743,22 @@ def test_the_tool_image_recipe_builds_from_the_images_its_locked_build_does():
         froms = dockerfile_froms((ROOT / "deploy" / "worker" / name).read_text(encoding="utf-8"))
         assert all(re.fullmatch(r"\S+@sha256:[0-9a-f]{64}", image) for _, image, _ in froms), froms
         return froms
-    locked = pinned_froms("Dockerfile.tools.locked")
+    recipe = (ROOT / "deploy/worker/Dockerfile.tools.locked").read_text(encoding="utf-8")
+    *locked, projection = dockerfile_froms(recipe)
+    assert projection[1:] == ("scratch", "tools-node")
+    assert all(re.fullmatch(r"\S+@sha256:[0-9a-f]{64}", image) for _, image, _ in locked)
     # Two files that both read as no FROM at all would otherwise compare equal.
     assert locked
     # The native build stages do not participate in the amd64 lock refresh.
-    assert [alias for _, _, alias in locked] == ["node", "buildpython", "base2048", ""]
-    assert locked[1][1] == locked[-1][1]
+    assert [alias for _, _, alias in locked] == ["node", "buildpython", "base2048", "tools-python", ""]
+    assert locked[1][1] == locked[-2][1] == locked[-1][1]
     assert pinned_froms("Dockerfile.tools") == [locked[0], locked[-1]]
 
 
 def test_build_checks_both_node_and_build_only_npm_versions():
     dockerfile = (ROOT / "deploy" / "worker" / "Dockerfile.tools.locked").read_text(encoding="utf-8")
-    final = dockerfile[dockerfile.rindex("\nFROM "):]
+    final = dockerfile.split("FROM scratch AS tools-node")[0]
+    final = final[final.rindex("\nFROM "):]
     assert re.findall(r"^ARG (NODE_VERSION|NPM_VERSION)=(\S+)$", final, re.M) == [("NODE_VERSION", NODE_VERSION), ("NPM_VERSION", NPM_VERSION)]
     assert 'test "$(node --version)" = "v$NODE_VERSION"' in final and 'test "$(node /opt/npm/bin/npm-cli.js --version)" = "$NPM_VERSION"' in final
 
@@ -997,7 +1016,7 @@ def test_image_checks_require_scanner_evidence_and_complete_comparison(tmp_path)
     assert any(item.startswith("pkg:deb/debian/libc6@") for item in expected)
     with pytest.raises(ValueError, match="Incomplete"):
         audit.advisory_diff(tmp_path, ["worker"])
-    roles = ["worker", "osv", "tools", "gitleaks"]
+    roles = ["worker", "osv", "tools", "tools-node", "gitleaks"]
     for role in roles:
         (tmp_path / role).mkdir()
         (tmp_path / role / "vulnerabilities.json").write_text(json.dumps({"Results": [{"Vulnerabilities": [
@@ -1039,7 +1058,7 @@ def test_known_high_still_blocks_release_and_changed_exposures_block_pr(tmp_path
     spec.loader.exec_module(audit)
     base = tmp_path / "base.csv"
     base.write_text("advisory,current_amd64_priority,current_amd64_and_fixes\nCVE-1,P1,osv/stdlib@v1 -> v2\n")
-    roles = ["worker", "tools", "osv", "gitleaks"]
+    roles = ["worker", "tools", "tools-node", "osv", "gitleaks"]
     image = "sha256:" + "a" * 64
     finding = {"Severity": "HIGH", "VulnerabilityID": "CVE-1", "PkgName": "stdlib", "InstalledVersion": "v1"}
 

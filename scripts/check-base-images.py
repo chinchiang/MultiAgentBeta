@@ -37,7 +37,7 @@ def check(root=ROOT):
         refs[name] = f"{REGISTRY}{name}@{row['index']}"
     stages = {
         "worker/Dockerfile.tools": ["node", "python"],
-        "worker/Dockerfile.tools.locked": ["node", "python", "rust", "python"],
+        "worker/Dockerfile.tools.locked": ["node", "python", "rust", "python", "python", "scratch"],
         "scanners/Dockerfile.gitleaks": ["golang", "python", "scratch"],
         "scanners/Dockerfile.osv": ["golang", "python", "scratch"],
     }

@@ -4,8 +4,8 @@
   python scripts/package-release.py --manifest-only  regenerate source-manifest.sha256 only
   python scripts/package-release.py --check          fail if source-manifest.sha256 does not match the tree
   python scripts/package-release.py --sbom PATH      write the release's SBOM only
-  python scripts/package-release.py --tools-sbom PATH [--arch amd64|arm64]  write the tool image's SBOM for one
-                                                      architecture only (amd64 unless --arch names another)
+  python scripts/package-release.py --tools-sbom PATH [--arch amd64|arm64]  write the aggregate tool inventory (default amd64)
+                                                      add --tool-runtime python or node for a specific target
 
 The SBOM (CycloneDX 1.6 JSON) lists what the release runs: every pin of requirements.lock.txt, with the sha256 of each
 file PyPI publishes for it, and every npm package frontend/dist is built from (frontend/package-lock.json without its
@@ -386,6 +386,11 @@ def _tool_image_components(root):
     the apt sources' Suites name; Suites that are missing, name an alias or anything but a codename, or name more than
     one release are refused (_debian_release)."""
     dockerfile = re.sub(r"\\\r?\n\s*", " ", (root/"deploy"/"worker"/"Dockerfile.tools.locked").read_text(encoding="utf-8"))
+    # Only the reviewed scratch projection may copy the assembled Node rootfs.
+    projection = "FROM scratch AS tools-node\nCOPY --from=4 /rootfs/ /\n"
+    if dockerfile.count(projection) != 1:
+        raise ValueError("Missing locked Node runtime projection")
+    dockerfile = dockerfile.replace(projection, "")
     images, stages, args, copies = [], {}, [], []
     native_steps = []
     for line in (raw.strip() for raw in dockerfile.splitlines()):
@@ -433,6 +438,8 @@ def _tool_image_components(root):
         raise ValueError("Dockerfile.tools.locked has no FROM")
     # The last FROM is the image itself, named or not; an earlier stage is in it only as far as files are copied from it.
     # An ARG declared again without a value keeps the one it was set to, as in Docker.
+    if len(images) != 5 or stages.get("tools-python") != images[-1]:
+        raise ValueError("Mismatched Python stages for tool runtimes")
     final_args, global_args = {}, {}
     for arg in args:
         if arg.stage_index == len(images) - 1 and (arg.value is not None or arg.name not in final_args):
@@ -470,16 +477,33 @@ def _cyclonedx_document(component, components, depends):
     return (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 
-def tools_sbom(root=ROOT, arch=TOOL_IMAGE_DEFAULT_ARCH):
+def tools_sbom(root=ROOT, arch=TOOL_IMAGE_DEFAULT_ARCH, *, runtime="aggregate"):
     """The CycloneDX 1.6 SBOM, as bytes, of the tool image built on arch, one of TOOL_IMAGE_ARCHITECTURES: reproducible
     from its Dockerfile and lock files."""
     if arch not in TOOL_IMAGE_ARCHITECTURES:
         raise ValueError(f"the tool image's SBOM is written for {', '.join(TOOL_IMAGE_ARCHITECTURES)}, not {arch}")
-    image = f"pkg:generic/vibeaudit-tools@{VERSION}?arch={arch}"
-    components = _tool_image_components(root) + _tool_python_components(root) + _tool_npm_components(root, arch)
-    component = {"type": "container", "bom-ref": image, "name": "vibeaudit-tools", "version": VERSION, "purl": image,
-                 "description": "Built by the operator from deploy/worker/Dockerfile.tools.locked"}
-    # The image holds every component; the locks do not say which of them the tools import directly.
+    base, node, *apt = _tool_image_components(root)
+    if runtime == "aggregate":
+        components = [base, node, *apt] + _tool_python_components(root) + _tool_npm_components(root, arch)
+        name = "vibeaudit-tools"
+    elif runtime in {"python", "node"}:
+        profile = json.loads((root / "deploy/debian-packages.lock.json").read_text(encoding="ascii"))["platforms"][arch]
+        if runtime == "python":
+            pins = profile["python"]
+            components = [base, *apt] + _tool_python_components(root)
+        else:
+            pins = profile["tools-node"]
+            components = [base, node] + _tool_npm_components(root, arch)
+        for pin in pins:
+            package, version = pin.split("@")
+            ref = f"pkg:deb/debian/{package}@{version.replace('+', '%2B').replace(':', '%3A')}?distro=trixie"
+            components.append({"type": "library", "bom-ref": ref, "name": package, "version": version, "purl": ref})
+        name = f"vibeaudit-tools-{runtime}"
+    else:
+        raise ValueError("Unknown tool runtime")
+    image = f"pkg:generic/{name}@{VERSION}?arch={arch}"
+    component = {"type": "container", "bom-ref": image, "name": name, "version": VERSION, "purl": image,
+                 "description": "Combined tool inputs" if runtime == "aggregate" else f"Dockerfile.tools.locked target tools-{runtime}"}
     return _cyclonedx_document(component, components, sorted(c["bom-ref"] for c in components))
 
 
@@ -534,7 +558,12 @@ def package(root=ROOT):
     sbom_file = root.parent/("vibe-audit-"+VERSION+".cdx.json")
     sbom_file.write_bytes(bill)
     tools_files = {arch: root.parent/f"vibe-audit-{VERSION}-tools-{arch}.cdx.json" for arch in tools}
-    scanners = {f"{role}-{arch}": scanner_sbom(root, role, arch) for role in ("gitleaks", "osv") for arch in tools}
+    for runtime in ("python", "node"):
+        for arch in TOOL_IMAGE_ARCHITECTURES:
+            key = f"{runtime}-{arch}"
+            tools[key] = tools_sbom(root, arch, runtime=runtime)
+            tools_files[key] = root.parent/f"vibe-audit-{VERSION}-tools-{key}.cdx.json"
+    scanners = {f"{role}-{arch}": scanner_sbom(root, role, arch) for role in ("gitleaks", "osv") for arch in TOOL_IMAGE_ARCHITECTURES}
     scanner_files = {name: root.parent/f"vibe-audit-{VERSION}-{name}.cdx.json" for name in scanners}
     for name, path in scanner_files.items():
         path.write_bytes(scanners[name])
@@ -576,7 +605,10 @@ def main():
     mode.add_argument("--sbom", metavar="PATH", type=Path)
     mode.add_argument("--tools-sbom", metavar="PATH", type=Path)
     parser.add_argument("--arch", choices=list(TOOL_IMAGE_ARCHITECTURES), help=f"the architecture of --tools-sbom (default: {TOOL_IMAGE_DEFAULT_ARCH})")
+    parser.add_argument("--tool-runtime", choices=("python", "node", "aggregate"))
     args = parser.parse_args()
+    if args.tool_runtime and not args.tools_sbom:
+        parser.error("--tool-runtime requires --tools-sbom")
     if args.arch and not args.tools_sbom:
         parser.error("--arch is read only with --tools-sbom")
     if args.check:
@@ -587,7 +619,7 @@ def main():
         print(MANIFEST+" matches "+str(len(deliverables()))+" files")
     elif args.sbom or args.tools_sbom:
         # One SBOM alone: the release's, or the tool image's on one architecture.
-        path, bill = (args.sbom, sbom()) if args.sbom else (args.tools_sbom, tools_sbom(arch=args.arch) if args.arch else tools_sbom())
+        path, bill = (args.sbom, sbom()) if args.sbom else (args.tools_sbom, tools_sbom(arch=args.arch or TOOL_IMAGE_DEFAULT_ARCH, runtime=args.tool_runtime or "aggregate"))
         path.write_bytes(bill)
         print(json.dumps({"sbom": str(path), "components": len(json.loads(bill)["components"]), "sha256": hashlib.sha256(bill).hexdigest()}))
     elif args.manifest_only:

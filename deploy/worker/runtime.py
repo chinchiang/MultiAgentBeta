@@ -2,6 +2,7 @@
 from pathlib import Path
 import re
 import shutil
+import sys
 import subprocess
 
 ROOT = Path("/rootfs")
@@ -18,7 +19,7 @@ def query(*argv):
     return subprocess.check_output(argv, text=True)  # noqa: S603
 
 
-def assemble():
+def assemble(node=False):
     # The mounted worker uses asyncio, SSL, subprocess and ctypes. UUID falls back
     # to the standard library implementation without the optional _uuid extension.
     std = Path("/usr/local/lib/python3.12")
@@ -33,7 +34,26 @@ def assemble():
     install("/etc/ssl/certs/ca-certificates.crt")
     owners = {"base-files", "ca-certificates"}
     paths = set()
-    for binary in [Path("/usr/local/bin/python3.12"), *(ROOT / std.relative_to("/") / "lib-dynload").glob("*.so")]:
+    binaries = [Path("/usr/local/bin/python3.12"), *(ROOT / std.relative_to("/") / "lib-dynload").glob("*.so")]
+    if node:
+        binaries.append(Path("/usr/local/bin/node"))
+        # Promptfoo loads the libSQL native addon at runtime.
+        realtime, = Path("/usr/lib").glob("*-linux-gnu/librt.so.1")
+        paths.add(str(realtime).removeprefix("/usr"))
+        install("/usr/local/bin/node")
+        shutil.copytree("/opt/vibe-tools", ROOT / "opt/vibe-tools", symlinks=True)
+        (ROOT / "node_modules").mkdir()
+        (ROOT / "node_modules/playwright").symlink_to("/opt/vibe-tools/node_modules/playwright")
+        # Keep the locked CLI bytes intact except for the interpreter path. No shell or env is needed.
+        entry = Path("/opt/vibe-tools/node_modules/.bin/promptfoo").resolve(strict=True)
+        entry.relative_to("/opt/vibe-tools/node_modules")
+        target = ROOT / entry.relative_to("/")
+        first, rest = target.read_bytes().split(b"\n", 1)
+        if first.strip() != b"#!/usr/bin/env node":
+            raise ValueError("Unexpected promptfoo launcher")
+        target.write_bytes(b"#!/usr/local/bin/node\n" + rest)
+        (ROOT / "usr/local/bin/promptfoo").symlink_to(entry)
+    for binary in binaries:
         listing = query("/usr/bin/ldd", binary)
         if "not found" in listing:
             raise ValueError(listing)
@@ -60,4 +80,4 @@ def assemble():
 
 
 if __name__ == "__main__":
-    assemble()
+    assemble(sys.argv[1:] == ["--node"])

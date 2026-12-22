@@ -45,11 +45,16 @@ SCANNERS = {
 def required_packages(role, actual, results):
     """Minimum inventory for the pinned Debian/Python base and each executable."""
     types = {r.get("Type") for r in results if r.get("Class") == "lang-pkgs"}
-    if role == "tools" and not {"python-pkg", "node-pkg"} <= types:
+    if role == "tools" and "python-pkg" not in types:
         raise ValueError("Missing language scan")
     required = {"pkg:deb/debian/base-files@13.8+deb13u8", "pkg:deb/debian/libc6@2.41-12+deb13u6"}
     if role == "tools":
         required.add("pkg:pypi/pip@25.0.1")
+        if "node-pkg" in types or any(p.startswith("pkg:npm/") for p in actual):
+            raise ValueError("Node packages in Python runtime")
+    elif role == "tools-node":
+        if "node-pkg" not in types or "python-pkg" in types or any(p.startswith("pkg:pypi/") for p in actual):
+            raise ValueError("Invalid Node runtime inventory")
     elif any(p.startswith(("pkg:pypi/", "pkg:npm/")) for p in actual):
         raise ValueError("Unexpected package in minimal runtime")
     if role == "worker" and any(p.startswith("pkg:golang/") for p in actual):
@@ -101,7 +106,7 @@ def reviewed_high(base, arch):
 
 
 def reject_downgrades(base, current, arch):
-    for role in ("worker", "tools", *SCANNERS):
+    for role in ("worker", "tools", "tools-node", *SCANNERS):
         before = dict(pin.rsplit("@", 1) for pin in debian_inventory(base, arch, role))
         for pin in debian_inventory(current, arch, role):
             name, version = pin.rsplit("@", 1)
@@ -122,7 +127,7 @@ def known_high(path):
 
 def advisory_diff(directory, roles, baseline=ROOT / BASELINE, *, arch=None):
     """A known ID in a different image, package or version is a new exposure."""
-    if len(roles) != 4 or set(roles) != {"worker", "tools", *SCANNERS}:
+    if len(roles) != 5 or set(roles) != {"worker", "tools", "tools-node", *SCANNERS}:
         raise ValueError("Incomplete image set")
     if baseline.suffix == ".json" and not arch:
         raise ValueError("Missing baseline architecture")
@@ -180,7 +185,9 @@ def assess(image_id, bill, scan, database, declared=None, *, role=None):
     if not any(p.startswith("pkg:deb/") for p in actual) or not any(r.get("Class") == "os-pkgs" for r in scan["Results"]):
         raise ValueError("No operating system inventory or vulnerability results")
     expected = packages(declared) if declared else set()
-    if declared and not all(any(p.startswith(prefix) for p in expected) for prefix in ("pkg:pypi/", "pkg:npm/", "pkg:deb/")):
+    prefixes = {"tools": ("pkg:pypi/", "pkg:deb/"), "tools-node": ("pkg:npm/", "pkg:deb/")}
+    if declared and not all(any(p.startswith(prefix) for p in expected)
+                            for prefix in prefixes.get(role, ("pkg:pypi/", "pkg:npm/", "pkg:deb/"))):
         raise ValueError("Incomplete declared tool inventory")
     if role:
         expected.update(required_packages(role, actual, scan["Results"]))
@@ -203,9 +210,10 @@ def audit(name, image, out, cache, required_arch=None):
     if arch not in {"amd64", "arm64"} or not re.fullmatch("sha256:[a-f0-9]{64}", image_id):
         raise ValueError("Unsupported image identity")
     declared = None
-    if name == "tools":
+    if name in {"tools", "tools-node"}:
         path = out / "declared.cdx.json"
-        subprocess.run([sys.executable, str(ROOT / "scripts/package-release.py"), "--tools-sbom", str(path), "--arch", arch], check=True)
+        subprocess.run([sys.executable, str(ROOT / "scripts/package-release.py"), "--tools-sbom", str(path), "--arch", arch,
+                               "--tool-runtime", "node" if name == "tools-node" else "python"], check=True)
         declared = read(path)
     with TemporaryDirectory() as work:
         archive = Path(work) / "image.tar"
@@ -255,7 +263,7 @@ if __name__ == "__main__":
     summaries = []
     for item in args.images:
         name, image = item.split("=", 1)
-        if name not in {"worker", "gitleaks", "osv", "tools"} or not image or image.startswith("-"):
+        if name not in {"worker", "gitleaks", "osv", "tools", "tools-node"} or not image or image.startswith("-"):
             parser.error("Invalid image role or reference")
         out = args.directory / name
         out.mkdir(parents=True, exist_ok=False)

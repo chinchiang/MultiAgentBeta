@@ -17,7 +17,8 @@ SEMGREP_IMAGE="semgrep/semgrep@sha256:6fe804189b0cc51d2f174882a228666ddb8835685b
 ZAP_IMAGE="ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef"  # 2.17.0
 REFERENCES={"worker":"vibeaudit-worker:test","semgrep":SEMGREP_IMAGE,
     "gitleaks":"vibeaudit-gitleaks:8.30.1-va2","osv":"vibeaudit-osv:2.8.0-va2",
-    "zap":ZAP_IMAGE,**{tool:"vibeaudit-tools:integration" for tool in ("schemathesis","playwright","promptfoo","pyrit")}}
+    "zap":ZAP_IMAGE,**{tool:"vibeaudit-tools-python:integration" for tool in ("schemathesis","pyrit")},
+    **{tool:"vibeaudit-tools-node:integration" for tool in ("playwright","promptfoo")}}
 
 DIGEST_REFERENCE=re.compile(r"[^@\s]+@sha256:[0-9a-f]{64}")
 BASE_LABEL="org.opencontainers.image.base.name"
@@ -62,6 +63,8 @@ def main():
             raise SystemExit("Missing local provisioned image: "+reference)
         images[tool]=data["Id"]
         recorded[tool]=provenance(tool,reference,data)
+    if not args.static_only and images["pyrit"] == images["promptfoo"]:
+        raise SystemExit("Python and Node tools require separate images")
     profile={"backend":"docker","work_root":args.work_root,"database_url_env":args.database_env,
              "image_pins":images,"offline_db_dir":args.offline_db,"ttl_seconds":20}
     args.output.parent.mkdir(parents=True,exist_ok=True)

@@ -61,13 +61,25 @@ jobs:
           done
       - name: Build tools
         run: |
-          bash scripts/retry-rate-limited.sh docker build -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:audit deploy/worker
+          bash scripts/retry-rate-limited.sh docker build --target tools-python -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:audit deploy/worker
+          bash scripts/retry-rate-limited.sh docker build --target tools-node -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-node:audit deploy/worker
       - name: Check glibc exposure without changing vulnerability classification
         run: |
-          for role in worker gitleaks osv tools; do
+          for role in worker gitleaks osv tools tools-node; do
             docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
               -v "$PWD/scripts/verify-glibc.py:/verify.py:ro" --entrypoint python3 "vibeaudit-$role:audit" -I /verify.py
           done
+      - name: Enforce separation of the two tool runtimes
+        run: |
+          flags=(--rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges)
+          docker run "${flags[@]}" vibeaudit-tools-node:audit -I -c '
+          import importlib.util, shutil
+          assert all(shutil.which(name) for name in ("node", "promptfoo"))
+          assert not any(importlib.util.find_spec(name) for name in ("PIL", "pyrit", "reportlab", "schemathesis", "pip"))'
+          docker run "${flags[@]}" --entrypoint node vibeaudit-tools-node:audit -e 'require("playwright")'
+          docker run "${flags[@]}" vibeaudit-tools:audit -I -c '
+          import shutil
+          assert shutil.which("st") and not any(shutil.which(name) for name in ("node", "npm", "promptfoo"))'
       - name: Verify the native Python binding in isolation
         run: |
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges vibeaudit-tools:audit -c '
@@ -107,7 +119,7 @@ jobs:
             args+=(--pr-baseline "$baseline")
           fi
           python scripts/image-audit.py "${args[@]}" --arch "${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm64' || 'amd64' }}" --refresh --cache "$RUNNER_TEMP/db" "$RUNNER_TEMP/bills" \
-            worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit
+            worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit tools-node=vibeaudit-tools-node:audit
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

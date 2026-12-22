@@ -315,3 +315,17 @@ def test_no_dependabot_version_updates():
     assert not (ROOT / ".github" / "dependabot.yml").exists()
     drift = (ROOT / ".github" / "workflows" / "dependency-drift.yml").read_text(encoding="utf-8")
     assert "schedule:" in drift and "dependency-drift.py" in drift
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="Linux Docker provisioning")
+def test_dynamic_provisioning_refuses_shared_python_and_node_image(tmp_path, monkeypatch):
+    provision = _provision_script()
+    refs = provision.REFERENCES
+    assert refs["promptfoo"] == refs["playwright"] != refs["pyrit"] == refs["schemathesis"]
+    monkeypatch.setattr(provision, "docker_api", lambda *args, **kwargs: (
+        200, {"Id": "sha256:" + "c" * 64, "Config": {"Labels": {provision.BASE_LABEL: DIGEST}}}))
+    out = tmp_path / "profile.json"
+    monkeypatch.setattr(sys, "argv", ["provision-runtime.py", "--output", str(out)])
+    with pytest.raises(SystemExit, match="separate images"):
+        provision.main()
+    assert not out.exists()

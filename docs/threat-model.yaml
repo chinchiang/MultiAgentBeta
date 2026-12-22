@@ -561,7 +561,7 @@ threats:
       原本的殘留「apt-get 未釘版」（2026-10-06 由 @chinchiang 接受，當時還包括 Python lock 沒有 hash）因此已無。原本同列殘留的「worker 的 BASE_IMAGE 由操作者提供、程式不檢查」於 2026-10-07
       縮小為下列兩道格式檢查：(1) 建置時 BASE_IMAGE 不是單行的 <name>@sha256:<64 hex> 就失敗，並記在 OCI 標籤
       org.opencontainers.image.base.name（deploy/worker/Dockerfile:7-14）；(2) provision-runtime.py 不記錄沒有 digest 形式標籤的
-      worker image ID（scripts/provision-runtime.py:22-34、42）。這兩道只擋得住誤用 tag 建置、以及在這次變更前或用其他配方建出的
+      worker image ID（scripts/provision-runtime.py:23-35、43）。這兩道只擋得住誤用 tag 建置、以及在這次變更前或用其他配方建出的
       無標籤映像。標籤是映像自己的宣告，能操作 Docker daemon 的帳號（等同 host root，見 tb-host）可以自行設定，所以有標籤不等於
       證明基礎映像；從已標籤映像衍生的映像也會繼承這個標籤。.images.json 的 base_image_label 是這個宣告的紀錄，不是已驗證的來源。runtime 不檢查標籤，手寫的 runtime
       profile 不經過 provision-runtime.py。docs/runtime-images.json 2026-11-27 起記錄的 worker 已經過第 (2) 道，並附上
