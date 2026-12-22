@@ -1,0 +1,41 @@
+name: image-audit
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: "43 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Build the four project images
+        run: |
+          docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 -t vibeaudit-worker:audit deploy/worker
+          docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:audit deploy/scanners
+          docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:audit deploy/scanners
+          docker build -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:audit deploy/worker
+      - name: Check final inventories, declared tool packages and operating system advisories
+        run: |
+          python scripts/image-audit.py --arch "${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm64' || 'amd64' }}" --refresh --cache "$RUNNER_TEMP/db" "$RUNNER_TEMP/bills" \
+            worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: image-audit-${{ github.sha }}-${{ matrix.runner }}
+          path: ${{ runner.temp }}/bills/
+          if-no-files-found: error

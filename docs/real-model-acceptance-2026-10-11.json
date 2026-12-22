@@ -1,6 +1,7 @@
 {
  "generated": "2026-10-11",
- "note": "Real-model acceptance runs against the repository synthetic fixtures, 2026-10-10 to 2026-10-11. Synthetic targets only; no efficacy, detection-rate or cost claim.",
+ "last_run_date": "2026-11-03",
+ "note": "Real-model acceptance runs against the repository synthetic fixtures, 2026-10-10 to 2026-11-03. The original generation date predates later additions. The 14 runs reaching stage complete have status incomplete. Their top-level gaps were not retained, so the reasons are unknown. Synthetic targets only; no efficacy, detection-rate or cost claim.",
  "runs": [
   {
    "name": "真模型驗收：Web API 合成靶場（BOLA）",

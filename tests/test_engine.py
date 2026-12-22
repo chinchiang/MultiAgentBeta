@@ -2455,6 +2455,9 @@ async def test_limits_the_test_designer_names_leave_the_run_completed(engine):
     stored=engine.store.get(run["id"])
     assert (stored["status"],stored["gaps"])==("completed",[]),stored["gaps"]
     assert "No case covers the bulk export" in stored["limitations"]
+    properties = report_sarif(stored)["runs"][0]["properties"]
+    assert properties["report_summary"]["coverage"] == "complete"
+    assert "No case covers the bulk export" in properties["capabilityLimits"]
 
 
 async def test_designed_cases_that_fail_their_checks_are_asked_for_again_when_the_stage_resumes(engine):
@@ -3817,3 +3820,42 @@ async def test_threat_model_reads_the_snapshot_once_off_the_loop_and_writes_on_t
     assert len(reads) == 1 and reads[0] != loop_thread
     assert writes and all(thread == loop_thread for thread in writes)
     assert run["requirements"] and run["threat_model"]["hash"]
+
+
+@pytest.mark.parametrize(("status", "stage", "outcome", "gaps", "workflow", "coverage"), [
+    ("completed", "complete", "fail", [], "finished", "complete"),
+    ("completed", "complete", "pass", [], "finished", "complete"),
+    ("completed", "complete", "pass", ["missing"], "finished", "partial"),
+    ("incomplete", "complete", "inconclusive", [], "finished", "partial"),
+    ("incomplete", "complete", "pass", [], "finished", "partial"),
+    ("blocked", "whitebox", None, [], "blocked", "unverified"),
+    ("failed", "preflight", None, [], "failed", "unverified"),
+    ("cancelled", "blackbox", "pass", [], "cancelled", "partial"),
+    ("running", "report", None, [], "running", "unverified"),
+])
+def test_report_completeness(status, stage, outcome, gaps, workflow, coverage):
+    run = dict(id="r", name="example", status=status, stage=stage, mode="live", findings=[], gaps=gaps,
+               executions=[dict(case_id="one", status=outcome, reason="example")] if outcome else [])
+    properties = report_sarif(run)["runs"][0]["properties"]
+    assert properties["mode"] == "live" and properties["synthetic"] is False
+    assert (properties["status"], properties["stage"]) == (status, stage)
+    summary = properties["report_summary"]
+    assert (summary["workflow"], summary["coverage"]) == (workflow, coverage)
+    assert properties["coverageGaps"] == gaps
+    assert properties["caseOutcomes"] == ([{"caseId": "one", "status": outcome}] if outcome else [])
+    assert summary["gap_count"] == len(gaps)
+    assert summary["unresolved_count"] == int(outcome == "inconclusive")
+    assert summary["evidence_integrity"] == "unchecked"
+    assert f"Coverage: {coverage}" in report_markdown(run)
+    assert "涵蓋完整性" in report_markdown(run, "zh-Hant")
+
+
+def test_receipt_completion_counts():
+    receipt = json.loads(Path("docs/real-model-acceptance-2026-10-11.json").read_text(encoding="utf-8"))
+    rows = receipt["runs"]
+    assert len({row["run_id"] for row in rows}) == len(rows) == 28
+    assert {key: sum(row["status"] == key for row in rows) for key in ("completed", "incomplete", "blocked", "failed")} == {
+        "completed": 0, "incomplete": 14, "blocked": 10, "failed": 4}
+    finished = [row for row in rows if row["stage"] == "complete"]
+    assert len(finished) == 14 and all(row["status"] == "incomplete" and "gaps" not in row for row in finished)
+    assert max(row["created_at"][:10] for row in rows) == receipt["last_run_date"]

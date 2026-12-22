@@ -103,6 +103,7 @@ export function RunDetail({
   const [focusEvidence, setFocusEvidence] = useState("");
   // The model-designed cases whose oracle the operator checked while reviewing the set awaiting approval.
   const [oracleChecked, setOracleChecked] = useState<string[]>([]);
+  const summary = run.report_summary;
   const awaitingApproval = run.status === "awaiting_approval";
   const oracleCheck = (c: TestCase) =>
     awaitingApproval && c.designed_by === "model"
@@ -257,7 +258,11 @@ export function RunDetail({
         </div>
         <ol className="stage-list">
           {STAGES().map(([id, label], i) => {
-            const done = i < stageIndex || (run.status === "completed" && i === stageIndex);
+            const done =
+              i < stageIndex ||
+              ((summary?.workflow === "finished" || run.status === "completed") &&
+                i === stageIndex &&
+                id === "complete");
             return (
               <li
                 key={id}
@@ -295,9 +300,20 @@ export function RunDetail({
         <Metric
           title={t("驗證缺口", "Verification gaps")}
           value={run.gaps?.length ?? 0}
-          note={t("未驗證項目明確保留", "Unverified items are kept explicitly")}
+          note={
+            summary
+              ? [
+                  summary.coverage === "complete"
+                    ? t("涵蓋完整", "Complete coverage")
+                    : summary.coverage === "partial"
+                      ? t("部分涵蓋", "Partial coverage")
+                      : t("尚未驗證", "Unverified"),
+                  t(`未決案例 ${summary.unresolved_count}`, `Unresolved cases ${summary.unresolved_count}`),
+                ].join(" · ")
+              : t("未驗證項目明確保留", "Unverified items are kept explicitly")
+          }
           icon="alert"
-          warn={!!run.gaps?.length}
+          warn={!!run.gaps?.length || summary?.coverage === "partial"}
         />
       </div>
       {(() => {

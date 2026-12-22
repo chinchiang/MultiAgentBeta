@@ -1,6 +1,6 @@
 [build-system]
-# 77 is the first release that reads a PEP 639 license string.
-requires = ["setuptools>=77"]
+# Match the hash-locked setuptools in deploy/worker/locks/python-build-requirements.txt.
+requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]

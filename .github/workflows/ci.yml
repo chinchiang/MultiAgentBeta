@@ -3,7 +3,9 @@
 name: ci
 
 on:
+  workflow_call:
   push:
+    tags-ignore: ["v*"]
   pull_request:
 
 permissions:
@@ -137,6 +139,9 @@ jobs:
       - run: |
           set -o pipefail
           python scripts/dependency-drift.py --advisories | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Track Pillow fixes independently of OSV
+        if: always()
+        run: python scripts/dependency-drift.py --pillow
 
   # A pull request that moves code leaves no line reference in docs/ naming the lines it moved away
   # (tests/test_doc_refs.py only checks that each lands inside its file). Standard library only: nothing to install.

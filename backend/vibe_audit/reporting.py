@@ -104,10 +104,47 @@ def decisive_retest(entry: dict) -> bool:
     return entry.get("outcome") == "fail" or (entry.get("outcome") == "pass" and not entry.get("unconfirmed_oracles"))
 
 
-def report_markdown(run: dict, lang: str = "en") -> str:
+def report_summary(run: dict, *, evidence_checked: bool = False) -> dict:
+    """Derive the view without changing the persisted run or inferring success from an empty result."""
+    status = run.get("status", "unknown")
+    workflow = {"completed": "finished", "incomplete": "finished", "created": "pending",
+                "awaiting_approval": "awaiting_approval", "running": "running", "cancelling": "cancelling",
+                "cancelled": "cancelled", "failed": "failed", "blocked": "blocked"}.get(status, "unknown")
+    executions = run.get("executions", [])
+    unresolved = sum(item.get("status") not in {"pass", "fail"} for item in executions)
+    gaps = len(run.get("gaps", []))
+    if (status == "completed" and run.get("stage") == "complete" and "gaps" in run and "executions" in run
+            and not gaps and not unresolved and not run.get("workers_pending_cleanup")):
+        coverage = "complete"
+    elif executions or gaps or workflow == "finished":
+        coverage = "partial"
+    else:
+        coverage = "unverified"
+    # Only the export endpoint reads and verifies the artifacts. This says nothing about model accuracy.
+    integrity = "unchecked"
+    if evidence_checked:
+        integrity = "verified" if run.get("artifacts") else "absent"
+    return {"workflow": workflow, "coverage": coverage, "gap_count": gaps,
+            "unresolved_count": unresolved, "evidence_integrity": integrity}
+
+
+def _summary_line(summary: dict, lang: str) -> str:
+    if lang == "en":
+        return ("Workflow: {workflow} | Coverage: {coverage} | Gaps: {gap_count} | "
+                "Unresolved cases: {unresolved_count} | Evidence integrity: {evidence_integrity}").format(**summary)
+    labels = {"finished": "已結束", "pending": "待啟動", "unknown": "未知", "complete": "完整",
+              "partial": "部分涵蓋", "unverified": "尚未驗證", "verified": "已核對", "absent": "無證據檔",
+              "unchecked": "未核對", **_REPORT_LABELS_ZH["run_status"]}
+    return ("流程：{workflow}｜涵蓋完整性：{coverage}｜缺口：{gap_count}｜"
+            "未決案例：{unresolved_count}｜證據完整性：{evidence_integrity}").format(
+                **{key: labels.get(value, value) for key, value in summary.items()})
+
+
+def report_markdown(run: dict, lang: str = "en", *, evidence_checked: bool = False) -> str:
     if lang not in REPORT_LANGUAGES:
         raise ValueError("Unsupported report language")
     text = _REPORT_TEXT[lang]
+    summary = report_summary(run, evidence_checked=evidence_checked)
 
     # Escape untrusted values before Markdown consumers can interpret them.
     def safe(value):
@@ -190,6 +227,7 @@ def report_markdown(run: dict, lang: str = "en") -> str:
         text["run"].format(id=run["id"]),
         *retest,
         text["mode"].format(mode=run["mode"], status=run["status"]),
+        _summary_line(summary, lang),
         *error,
         *notices,
         "",
@@ -231,7 +269,7 @@ def sarif_text(value, limit=1000):
     return re.sub(r"(\\*)([\[\]])", lambda m: m.group(1) * 2 + "\\" + m.group(2), text)
 
 
-def report_sarif(run: dict) -> dict:
+def report_sarif(run: dict, *, evidence_checked: bool = False) -> dict:
     # The level follows how far the evidence got: only an observed failure is an error.
     cases = {c["id"]: c for c in run.get("cases", [])}
     exercised = {e["evidence_id"]: cases[e["case_id"]] for e in run.get("executions", []) if e.get("case_id") in cases}
@@ -272,7 +310,15 @@ def report_sarif(run: dict) -> dict:
             result["suppressions"] = [{"kind": "external", "status": "accepted", "justification": sarif_text("Refuted by the local operator citing black-box evidence " + ", ".join(map(str, f.get("counterevidence", []))))}]
         results.append(result)
     manifest = run.get("manifest") or {}
-    properties: dict[str, Any] = {"runId": run["id"]}
+    properties: dict[str, Any] = {
+        "runId": run["id"], "mode": run["mode"], "synthetic": run["mode"] == "demo",
+        "status": run.get("status", "unknown"), "stage": run.get("stage", "unknown"),
+        "report_summary": report_summary(run, evidence_checked=evidence_checked),
+        "coverageGaps": [sarif_text(value) for value in run.get("gaps", [])],
+        "capabilityLimits": [sarif_text(value) for value in run.get("limitations", [])],
+        "caseOutcomes": [{"caseId": sarif_text(item["case_id"]), "status": sarif_text(item["status"])}
+                         for item in run.get("executions", [])],
+    }
     if manifest.get("parent_run_id"):
         properties.update(retestOf=manifest["parent_run_id"], retestedFindingIds=list(manifest.get("parent_finding_ids", [])))
     return {

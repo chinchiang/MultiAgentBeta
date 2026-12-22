@@ -217,6 +217,13 @@ export type RunSummary = Pick<
   | "deployment_changed"
 >;
 export interface Run {
+  report_summary?: {
+    workflow: string;
+    coverage: "complete" | "partial" | "unverified";
+    gap_count: number;
+    unresolved_count: number;
+    evidence_integrity: "unchecked" | "absent" | "verified";
+  };
   id: string;
   name: string;
   mode: string;

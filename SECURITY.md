@@ -13,6 +13,20 @@
 
 請不要用公開的 issue 回報安全問題。請改用 GitHub 的安全通報（security advisory）私下回報：到本專案的 Security 分頁，選「Report a vulnerability」。請附上重現步驟、影響範圍，以及你所用的版本與執行環境。我們收到後會儘速回覆，並在修補發布後給予致謝。在修補釋出前，請勿公開揭露細節。
 
+## 相依套件與映像更新
+
+每週檢閱 dependency-drift 和 image-audit 結果。每月核對上游版本、維護狀態、基底映像摘要和 Debian 快照。重大公告立即開案。更新時在同一份 PR 調整版本、鎖定檔及建置配方，核對新相依，重新建置支援的架構，通過套件、整合及回歸測試後再發行。建置後端版本與工具建置鎖定檔一致。可編輯安裝前先依雜湊安裝執行期與建置鎖定檔，再用 `python -m pip install --no-build-isolation --no-deps -e .`。
+
+`python scripts/dependency-drift.py --advisories` 查八份鎖定檔。結束碼 1 表示有未接受的公告，2 表示檢查不完整或例外無效。例外只適用於該檢查，須經 PR 審查。在 ACCEPTED 以（公告 ID、生態系、套件、固定版本）為鍵，指定 owner、reason、expires（UTC 日期，當日起失效）。到期或已有修補時重新審查並移除。離線 OSV 資料庫下載時間需含時區且在最近七天內，過期時執行 `python scripts/provision-offline-db.py DIRECTORY`，重新核對清單。下載時間不能保證上游內容的新舊。
+
+image-audit.yml 在原生 amd64、arm64 執行。執行相同建置後可在 Linux 專案根目錄重跑以下指令，指定全新的輸出目錄。稽核以映像 ID 核對實際清單和漏洞報告，保存資料庫時間。比對範圍為工具映像的 PyPI、npm 和 Debian 套件名稱與版本。額外套件含基底與內附相依，須人工審查。Node 執行檔版本由 Dockerfile 核對。Trivy 資料庫超過 48 小時、證據不完整、缺少宣告套件或有 HIGH／CRITICAL 命中均阻擋發行。命中數可能含同一公告的多個套件，需另評估可達性。
+
+```sh
+python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit
+```
+
+管理員可用 `python scripts/release-environment.py OWNER/REPO --create` 建立 release 環境，僅接受 v* 標籤。省略 --create 可唯讀檢查。暫不要求第二人核准。兩位核准者就緒後，在 GitHub 設定必要審查者並禁止自行核准，另確認管理員不得略過、標籤與工作流程已受保護。版本標籤觸發唯讀 CI、映像稽核及唯讀打包。發行工作不取出原始碼，核對清單摘要、檔名與所有檔案後才簽署並建立草稿。請先審查稽核產物及同一提交的整合測試，再人工發布。
+
 ## 驗證發行物
 
 發行物由 `.github/workflows/release.yml` 在推上版本 tag 時於 GitHub Actions 建置，不在維護者的電腦上打包。每個 Release 附上 zip、zip 內同樣附帶的 CycloneDX SBOM、工具映像的 SBOM（amd64 與 arm64 各一份：`-tools-amd64.cdx.json`、`-tools-arm64.cdx.json`）與 `SHA256SUMS`，每個檔案都有 GitHub 以 Sigstore 簽署的建置來源證明（build provenance）。下載後：
@@ -40,6 +54,20 @@ Only 0.2.1 receives security fixes. Earlier versions are out of support; please 
 ## Reporting a Vulnerability
 
 Please do not report security issues through a public issue. Report privately through a GitHub security advisory instead: open the project's Security tab and choose "Report a vulnerability". Include reproduction steps, the impact, and the version and runtime you used. We will respond as soon as we can and credit you once a fix ships. Please do not disclose details publicly before the fix is released.
+
+## Updating dependencies and images
+
+Review dependency-drift and image-audit weekly. Check upstream versions, maintenance status, base digests and the Debian snapshot monthly. Triage critical advisories immediately. Update pins, locks and recipes in one PR, review new dependencies, rebuild supported architectures and pass package, integration and regression checks before release. The build backend matches the tool build lock. For editable installs, install the runtime and build locks with hashes first, then run `python -m pip install --no-build-isolation --no-deps -e .`.
+
+`python scripts/dependency-drift.py --advisories` checks eight locks. Exit 1 indicates unaccepted advisories. Exit 2 indicates an incomplete check or invalid exception. Exceptions apply only to this check and require PR review. Key ACCEPTED by (advisory ID, ecosystem, package, pinned version) with owner, reason and expires (exclusive UTC date). Review and remove exceptions on expiry or when a fix ships. Offline OSV data needs a timezone-aware download time within seven days. Refresh with `python scripts/provision-offline-db.py DIRECTORY` and verify the manifest again. Acquisition time cannot establish upstream freshness.
+
+image-audit.yml runs on native amd64 and arm64. After the same builds, rerun from the Linux project root with a fresh output directory. The audit binds observed inventories and vulnerability reports to image IDs and records database time. It compares declared PyPI, npm and Debian names and versions for the tools image. Review additional packages, including base and bundled dependencies. The Dockerfile checks Node itself. A Trivy database older than 48 hours, incomplete evidence, missing declared packages or HIGH/CRITICAL matches block releases. Multiple packages can match one advisory. Assess reachability separately.
+
+```sh
+python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit
+```
+
+Administrators can create the release environment with `python scripts/release-environment.py OWNER/REPO --create`. Only v* tags are allowed. Omit --create for read-only checks. Independent review is temporarily optional. When both reviewers are available, configure required reviewers and prevent self-review in GitHub. Verify administrator bypass is disabled and protect tags and workflow files separately. Version tags trigger read-only CI, image audits and read-only packaging. The release job skips checkout and verifies the checksum manifest digest, file names and contents before attesting and drafting. Review audit artifacts and integration results for the same commit before manual publication.
 
 ## Verifying a Release
 

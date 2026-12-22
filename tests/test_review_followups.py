@@ -355,7 +355,7 @@ async def test_osv_findings_name_only_records_in_the_provisioned_database(tmp_pa
     import json, zipfile
     from vibe_audit.worker_runtime import WorkerRuntime
     database = tmp_path / "osv"
-    archive = database / "osv-scanner" / "PyPI" / "all.zip"
+    archive = database / "osv-scalibr" / "PyPI" / "all.zip"
     archive.parent.mkdir(parents=True)
     with zipfile.ZipFile(archive, "w") as bundle:
         bundle.writestr("PYSEC-2024-1.json", "{}")
