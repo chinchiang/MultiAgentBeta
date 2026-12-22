@@ -39,8 +39,8 @@ export VIBEAUDIT_SOURCE_ROOTS='/srv/authorized-test-sources'
 
 ```sh
 docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 -t vibeaudit-worker:test deploy/worker
-docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1 deploy/scanners
-docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0 deploy/scanners
+docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1-va1 deploy/scanners
+docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0-va1 deploy/scanners
 docker build -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:integration deploy/worker
 docker pull semgrep/semgrep@sha256:6fe804189b0cc51d2f174882a228666ddb8835685bced62ab3aa8b231b7e6af1  # 1.153.0
 docker pull ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef  # 2.17.0
@@ -139,8 +139,8 @@ The USER/PASSWORD above are placeholders. Validation uses a local peer role in W
 
 ```sh
 docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 -t vibeaudit-worker:test deploy/worker
-docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1 deploy/scanners
-docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0 deploy/scanners
+docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1-va1 deploy/scanners
+docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0-va1 deploy/scanners
 docker build -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:integration deploy/worker
 docker pull semgrep/semgrep@sha256:6fe804189b0cc51d2f174882a228666ddb8835685bced62ab3aa8b231b7e6af1  # 1.153.0
 docker pull ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef  # 2.17.0

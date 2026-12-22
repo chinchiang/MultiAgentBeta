@@ -1,4 +1,4 @@
-# A version tag builds the release here, not on a maintainer's machine: the archive, its SBOM, the tool image's SBOM and
+# A version tag builds the release here, not on a maintainer's machine: the archive, its SBOM, tool and scanner SBOMs and
 # SHA256SUMS are packaged from the tagged commit, their provenance is attested with GitHub's Sigstore-backed build
 # provenance, and they are published as a draft release a maintainer reviews and publishes. Anyone can then check that a
 # file came from this repository's workflow at that commit:
@@ -97,7 +97,7 @@ jobs:
           [[ "$MANIFEST" =~ ^[0-9a-f]{64}$ ]]
           base="vibe-audit-${GITHUB_REF_NAME#v}"
           printf '%s  %s\n' "$MANIFEST" "$base.SHA256SUMS" | sha256sum --strict -c -
-          printf '%s\n' "$base.zip" "$base.cdx.json" "$base-tools-amd64.cdx.json" "$base-tools-arm64.cdx.json" | sort > "$RUNNER_TEMP/files"
+          printf '%s\n' "$base.zip" "$base.cdx.json" "$base-tools-amd64.cdx.json" "$base-tools-arm64.cdx.json" "$base"-{gitleaks,osv}-{amd64,arm64}.cdx.json | sort > "$RUNNER_TEMP/files"
           cut -c67- "$base.SHA256SUMS" | sort | diff - "$RUNNER_TEMP/files"
           echo "$base.SHA256SUMS" >> "$RUNNER_TEMP/files"
           find . -mindepth 1 -printf '%P\n' | sort | diff - <(sort "$RUNNER_TEMP/files")

@@ -22,7 +22,7 @@ node build stage at the version its ARG pins. npm is mounted only during the bui
 base image's own operating system packages are not in it, and the image the operator builds is not scanned: this is what the locks say it holds.
 No purl type names node, so its entry also carries the NVD CPE Syft gives a node binary: a scanner that matches by CPE,
 such as Grype or Dependency-Track, can look up node's CVEs with it, while Trivy, which does not match against NVD, cannot.
-The worker and scanner images have no SBOM. SHA256SUMS names the archive and every SBOM; .github/workflows/release.yml
+Scanner executable SBOMs describe embedded Go modules per architecture, excluding the runtime base image. SHA256SUMS names the archive and every SBOM; .github/workflows/release.yml
 builds them from a version tag and attests their provenance.
 """
 from pathlib import Path, PureWindowsPath
@@ -502,6 +502,26 @@ def _project_dependencies(root):
     return tomllib.loads((root/"pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
 
 
+def scanner_sbom(root, role, arch):
+    """Describe the verified executable, excluding the Debian packages of its container."""
+    directory = root / "deploy/scanners/locks" / role
+    checksums = {name: digest for digest, name in map(str.split, (directory / "SHA256SUMS").read_text(encoding="ascii").splitlines())}
+    digest = checksums[f"scanner-{arch}"]
+    if not re.fullmatch("[a-f0-9]{64}", digest):
+        raise ValueError("Invalid scanner SHA256")
+    modules = []
+    for name, version, checksum in map(str.split, (directory / "modules.lock").read_text(encoding="ascii").splitlines()):
+        ref = f"pkg:golang/{name.lower()}@{version}"
+        modules.append({"type": "library", "name": name, "version": version, "bom-ref": ref, "purl": ref,
+                        "properties": [{"name": "vibeaudit:go:h1", "value": checksum}]})
+    stdlib = "pkg:golang/stdlib@v1.27.5"
+    modules.append({"type": "library", "name": "stdlib", "version": "v1.27.5", "bom-ref": stdlib, "purl": stdlib})
+    component = {"type": "application", "name": role, "version": modules[0]["version"].removeprefix("v") + "+vibeaudit.1",
+                 "bom-ref": f"{role}-linux-{arch}", "hashes": [{"alg": "SHA-256", "content": digest}],
+                 "properties": [{"name": "vibeaudit:platform", "value": f"linux/{arch}"}]}
+    return _cyclonedx_document(component, modules, sorted(m["bom-ref"] for m in modules))
+
+
 def package(root=ROOT):
     names = deliverables(root)
     (root/MANIFEST).write_bytes(render(names, root))
@@ -514,6 +534,10 @@ def package(root=ROOT):
     sbom_file = root.parent/("vibe-audit-"+VERSION+".cdx.json")
     sbom_file.write_bytes(bill)
     tools_files = {arch: root.parent/f"vibe-audit-{VERSION}-tools-{arch}.cdx.json" for arch in tools}
+    scanners = {f"{role}-{arch}": scanner_sbom(root, role, arch) for role in ("gitleaks", "osv") for arch in tools}
+    scanner_files = {name: root.parent/f"vibe-audit-{VERSION}-{name}.cdx.json" for name in scanners}
+    for name, path in scanner_files.items():
+        path.write_bytes(scanners[name])
     for arch, path in tools_files.items():
         path.write_bytes(tools[arch])
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as output:
@@ -522,6 +546,8 @@ def package(root=ROOT):
         output.writestr("vibe-audit/sbom.cdx.json", bill)
         for arch, tool_bill in tools.items():
             output.writestr(f"vibe-audit/tools-sbom-{arch}.cdx.json", tool_bill)
+        for name, scanner_bill in scanners.items():
+            output.writestr(f"vibe-audit/{name}.cdx.json", scanner_bill)
     with zipfile.ZipFile(archive) as output:
         assert output.testzip() is None
         packed = output.namelist()
@@ -534,10 +560,11 @@ def package(root=ROOT):
     archive.with_suffix(".zip.sha256").write_text(checksum+"  "+archive.name+"\n", encoding="ascii")
     # One list of every published file, in the format sha256sum -c reads.
     checksums = root.parent/("vibe-audit-"+VERSION+".SHA256SUMS")
-    checksums.write_text("".join(hashlib.sha256(path.read_bytes()).hexdigest()+"  "+path.name+"\n" for path in (archive, sbom_file, *tools_files.values())),
+    checksums.write_text("".join(hashlib.sha256(path.read_bytes()).hexdigest()+"  "+path.name+"\n" for path in (archive, sbom_file, *tools_files.values(), *scanner_files.values())),
                          encoding="ascii")
     return {"archive": str(archive), "files": len(names), "bytes": archive.stat().st_size, "sha256": checksum,
             "sbom": str(sbom_file), "sbom_sha256": hashlib.sha256(bill).hexdigest(),
+            "scanner_sboms": {name: str(path) for name, path in scanner_files.items()},
             "tools_sboms": {arch: str(path) for arch, path in tools_files.items()}, "checksums": str(checksums)}
 
 
