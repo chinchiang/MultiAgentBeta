@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Vibe Audit 0.2.1：以證據把關的多模型資安測試工作台。Python 後端在 `backend/vibe_audit`，React 控制台在 `frontend/`。改動跨模組的流程或階段前讀 `docs/ARCHITECTURE.md`；改 API 或模組介面前讀 `IMPLEMENTATION.md`；審查（review）diff 前讀 `CODING_STANDARDS.md`；為新概念命名，或在程式與文件裡寫到模型回答、階段答案、保留額度、請求計畫、執行範圍等專案用語前，讀 `GLOSSARY.md`。
+Vibe Audit 0.2.2：以證據把關的多模型資安測試工作台。Python 後端在 `backend/vibe_audit`，React 控制台在 `frontend/`。改動跨模組的流程或階段前讀 `docs/ARCHITECTURE.md`；改 API 或模組介面前讀 `IMPLEMENTATION.md`；審查（review）diff 前讀 `CODING_STANDARDS.md`；為新概念命名，或在程式與文件裡寫到模型回答、階段答案、保留額度、請求計畫、執行範圍等專案用語前，讀 `GLOSSARY.md`。
 
 ## 回覆語言
 

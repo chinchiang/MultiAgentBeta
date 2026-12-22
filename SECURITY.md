@@ -2,6 +2,8 @@
 
 ## 支援的版本
 
+**安全提醒**　0.2.2 尚未發行。已公開的 [v0.2.1](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.1) 含有已知安全公告涉及的相依套件，請暫緩正式部署。舊版沒有附加 SBOM 或建置來源證明。
+
 只有 0.2.1 會收到安全修補。更早的版本不在支援範圍內，請先升級到 0.2.1 再回報問題。
 
 | 版本 | 是否支援 |
@@ -25,7 +27,9 @@ image-audit.yml 在原生 amd64、arm64 執行。執行相同建置後可在 Lin
 python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit
 ```
 
-管理員可用 `python scripts/release-environment.py OWNER/REPO --create` 建立 release 環境，僅接受 v* 標籤。省略 --create 可唯讀檢查。暫不要求第二人核准。兩位核准者就緒後，在 GitHub 設定必要審查者並禁止自行核准，另確認管理員不得略過、標籤與工作流程已受保護。版本標籤觸發唯讀 CI、映像稽核及唯讀打包。發行工作不取出原始碼，核對清單摘要、檔名與所有檔案後才簽署並建立草稿。請先審查稽核產物及同一提交的整合測試，再人工發布。
+管理員可用 `python scripts/release-environment.py OWNER/REPO --create --reviewers ID1 ID2` 建立 release 環境，僅接受 v* 標籤。以兩個不同的 GitHub 使用者數字 ID 指定審查者。僅傳 OWNER/REPO 可唯讀檢查。發起者以外的一人須核准，管理員不得略過。main 的 PR 也需一人核准，新提交使過期核准失效。v* 標籤禁止修改與刪除。版本標籤觸發唯讀 CI、映像稽核及唯讀打包。發行工作不取出原始碼，核對清單摘要、檔名與所有檔案後才簽署並建立草稿。請先審查稽核產物及同一提交的整合測試，再人工發布。
+
+PR 的 `dependency-regressions` 用同一次 OSV 查詢檢查相對於基底新增的相依項目，版本、鎖定檔或直接相依身分改變也算新增。完整公告檢查仍涵蓋既有項目。映像稽核要求共用基底套件、各語言掃描結果、掃描器執行檔與 Go 模組證據。更新基底或掃描器時一併檢閱 `scripts/image-audit.py` 的必要套件。
 
 ## 驗證發行物
 
@@ -43,6 +47,8 @@ gh attestation verify vibe-audit-<版本>.zip --repo chinchiang/MultiAgentBeta
 # Security Policy
 
 ## Supported Versions
+
+**Security notice**  0.2.2 is unreleased. The published [v0.2.1](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.1) pins dependencies with known advisories. Defer production deployment. That release has no attached SBOM or build provenance.
 
 Only 0.2.1 receives security fixes. Earlier versions are out of support; please upgrade to 0.2.1 before reporting an issue.
 
@@ -67,7 +73,9 @@ image-audit.yml runs on native amd64 and arm64. After the same builds, rerun fro
 python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit
 ```
 
-Administrators can create the release environment with `python scripts/release-environment.py OWNER/REPO --create`. Only v* tags are allowed. Omit --create for read-only checks. Independent review is temporarily optional. When both reviewers are available, configure required reviewers and prevent self-review in GitHub. Verify administrator bypass is disabled and protect tags and workflow files separately. Version tags trigger read-only CI, image audits and read-only packaging. The release job skips checkout and verifies the checksum manifest digest, file names and contents before attesting and drafting. Review audit artifacts and integration results for the same commit before manual publication.
+Administrators can create the release environment with `python scripts/release-environment.py OWNER/REPO --create --reviewers ID1 ID2`. Only v* tags are allowed. Supply two distinct numeric GitHub user IDs. Pass only OWNER/REPO for read-only checks. One reviewer other than the initiator must approve. Administrators cannot bypass protection. Pull requests to main also require one approval and dismiss stale approvals. Version tags matching v* cannot be updated or deleted. Version tags trigger read-only CI, image audits and read-only packaging. The release job skips checkout and verifies the checksum manifest digest, file names and contents before attesting and drafting. Review audit artifacts and integration results for the same commit before manual publication.
+
+The PR job `dependency-regressions` checks newly introduced pins against OSV in one pass, including changes of version, lock location or direct dependency status. The full audit still covers existing pins. Image checks require base packages, language results, scanner binaries and Go module evidence. Review required packages in `scripts/image-audit.py` on base and scanner updates.
 
 ## Verifying a Release
 

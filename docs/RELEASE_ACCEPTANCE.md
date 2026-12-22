@@ -25,7 +25,8 @@ flowchart LR
   T["v* 標籤"] --> C["CI · OSV 與 Pillow"]
   T --> I["四種映像 × amd64 / arm64"]
   T --> E["唯讀檢查 release 環境"]
-  C & I & E --> B["唯讀建置與 SHA256SUMS"]
+  T --> J["Docker 整合"]
+  C & I & E & J --> B["唯讀建置與 SHA256SUMS"]
   B --> R["release 環境 · 核對檔案與摘要"]
   R --> D["來源證明與草稿"]
   D --> P["人工發布"]
@@ -37,7 +38,9 @@ flowchart LR
 
 PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 系列涉及 GHSA-36hh-v3qg-5jq4 等公告。兩種架構均從已核對 SHA-256 的來源建置 `0.1.3+vibeaudit.1`，調整 Python 繫結至 PyO3 0.29.0。編解碼器維持原樣。工具 SBOM 記錄本機版本與來源雜湊，建置用 Rust、Cargo.lock 和 maturin 請見 `deploy/worker/Dockerfile.tools.locked` 與 `deploy/worker/base2048/`。
 
-依 [SECURITY.md](../SECURITY.md) 重跑八份鎖定檔與原生建置相依的 OSV 查詢、兩種原生架構的映像稽核及環境檢查。核對同一提交的整合測試。GitHub 管理員須先建立 release 環境，限 v* 標籤。第二人核准暫緩，兩位審查者加入後啟用必要審查並禁止自行核准。
+[PR #204 最後一次映像稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50945638587)已完成兩個架構的正式建置。逐一核對八份 Trivy 產物，各架構的 worker、tools、Gitleaks、OSV 分別有 51、51、92、56 次 HIGH，CRITICAL 均為 0。兩個架構各自去重的 57 個 ID 均與表中 amd64 的 P1、P2 集合相同。CSV 的 arm64 欄僅保留當時兩個掃描器的紀錄。新稽核另附 advisory-diff.json，比較四個映像與這份固定基準。任一 HIGH 或 CRITICAL 仍阻擋發行。
+
+[主線整合](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50947725830)在 4d7dcd8 通過 2,266 項，略過一項 Windows 專屬測試。此提交的 OSV 本機重查涵蓋 1,164 筆，僅命中 Pillow。2026-12-22 已建立僅限 v* 標籤的 release 環境，禁止管理員略過。已設定兩名審查者，由發起者以外的一人核准。新版標籤必須重新通過完整公告檢查、兩架構稽核、環境檢查與同一提交的整合工作。
 
 ---
 
@@ -68,7 +71,8 @@ flowchart LR
   T["v* tag"] --> C["CI · OSV and Pillow"]
   T --> I["Four images × amd64 / arm64"]
   T --> E["Read-only release environment check"]
-  C & I & E --> B["Read-only build and SHA256SUMS"]
+  T --> J["Docker integration"]
+  C & I & E & J --> B["Read-only build and SHA256SUMS"]
   B --> R["release environment · verify files and hashes"]
   R --> D["Attest provenance and draft"]
   D --> P["Manual publication"]
@@ -80,4 +84,6 @@ Local Trivy 0.77.0 used the database updated at 19:15 UTC on 2026-12-21. The amd
 
 PyPI provides no Linux arm64 wheel for base2048 0.1.3. Its source requests PyO3 0.17, affected by GHSA-36hh-v3qg-5jq4 among other advisories. Both architectures build `0.1.3+vibeaudit.1` from the SHA-256 verified source, updating the Python binding to PyO3 0.29.0 and leaving the codec intact. The tool SBOM records the local version and source hash. See `deploy/worker/Dockerfile.tools.locked` and `deploy/worker/base2048/` for the Rust toolchain, Cargo.lock and maturin.
 
-Follow [SECURITY.md](../SECURITY.md) to rerun OSV across eight locks and the native build inputs, audit both native architectures and verify the release environment. Review integration results for the same commit. A GitHub administrator must create the release environment restricted to v* tags. Independent approval is deferred. Enable required review and prevent self-review once the two reviewers join.
+[The final PR #204 image audit](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50945638587) completed both official builds. Across eight Trivy reports each architecture recorded 51, 51, 92 and 56 HIGH matches for worker, tools, Gitleaks and OSV respectively, with zero CRITICAL. Both sets of 57 distinct IDs exactly matched the amd64 P1 and P2 register. The historical arm64 column covers scanners only. New audits include advisory-diff.json comparing all four images with this fixed baseline. Every HIGH or CRITICAL still blocks release.
+
+[Main integration](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50947725830) at 4d7dcd8 passed 2,266 tests with one Windows-only skip. A local OSV recheck of 1,164 pins flagged only Pillow. The release environment created on 2026-12-22 permits only v* tags and disables admin bypass. One of two eligible reviewers must approve independently of the initiator. New tags must pass full advisory checks, both image audits, environment checks and integration at the same commit.

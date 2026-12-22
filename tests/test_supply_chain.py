@@ -412,8 +412,9 @@ def test_a_release_is_built_packaged_and_attested_in_ci_from_its_tag():
     jobs = workflow["jobs"]
     assert jobs["checks"]["uses"] == "./.github/workflows/ci.yml"
     assert jobs["images"]["uses"] == "./.github/workflows/image-audit.yml"
+    assert jobs["integration"]["uses"] == "./.github/workflows/integration.yml"
     build, job = jobs["build"], jobs["release"]
-    assert set(build["needs"]) == {"checks", "images", "protections"} and "permissions" not in build
+    assert set(build["needs"]) == {"checks", "images", "protections", "integration"} and "permissions" not in build
     assert job["needs"] == "build" and job["environment"] == "release"
     assert job["permissions"] == {"contents": "write", "id-token": "write", "attestations": "write"}
     chain = build["steps"] + job["steps"]
@@ -878,18 +879,28 @@ def test_release_environment_and_reviewer_policy(monkeypatch):
     spec = importlib.util.spec_from_file_location("protections", ROOT / "scripts/release-environment.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    env = {"name": "release", "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True},
+    env = {"name": "release", "can_admins_bypass": False, "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True},
            "protection_rules": []}
     policy = {"total_count": 1, "branch_policies": [{"type": "tag", "name": "v*"}]}
-    assert module.verify(env, policy) == "No required reviewers configured"
+    with pytest.raises(ValueError, match="administrator"):
+        module.verify(dict(env, can_admins_bypass=True), policy)
+    with pytest.raises(ValueError, match="Missing independent"):
+        module.verify(env, policy)
     for invalid in (dict(policy, total_count=2), dict(policy, branch_policies=[{"type": "branch", "name": "v*"}])):
         with pytest.raises(ValueError):
             module.verify(env, invalid)
-    env["protection_rules"].append({"type": "required_reviewers", "reviewers": [{"id": 1}], "prevent_self_review": False})
+    users = [{"type": "User", "reviewer": {"id": uid}} for uid in (1, 2)]
+    env["protection_rules"].append({"type": "required_reviewers", "reviewers": users, "prevent_self_review": False})
     with pytest.raises(ValueError):
         module.verify(env, policy)
     env["protection_rules"][0]["prevent_self_review"] = True
     assert module.verify(env, policy) == "Independent review enabled"
+    env["protection_rules"][0]["reviewers"] = [users[0], users[0]]
+    with pytest.raises(ValueError, match="two eligible"):
+        module.verify(env, policy)
+    monkeypatch.setattr(module, "api", lambda path: {"total_count": 0, "environments": []})
+    with pytest.raises(ValueError, match="distinct"):
+        module.configure("example/project", True, [1, 1])
     monkeypatch.setattr(module, "api", lambda path: {"total_count": 1, "environments": [env]})
     with pytest.raises(ValueError, match="overwrite"):
         module.configure("example/project", True)
@@ -928,3 +939,40 @@ def test_native_build_pins_and_install_step_are_required(tmp_path):
     assert ("crates.io", "pyo3", "0.29.0", "deploy/worker/base2048/Cargo.lock") in entries
     with pytest.raises(ValueError, match="Missing locked base2048"):
         tool_sbom_with(tmp_path, lambda text: re.sub(r"^RUN .*from=base2048,.*$", "", text, flags=re.M))
+
+
+def test_added_advisories_compare_exact_versions_and_lock_locations(monkeypatch):
+    module = drift()
+    previous = [("PyPI", "sample", "1", "tools")]
+    current = previous + [("PyPI", "sample", "1", "runtime"), ("PyPI", "sample", "2", "tools")]
+    monkeypatch.setattr(module, "pins", lambda root=None: previous if root else current)
+    monkeypatch.setattr(module, "native_pins", lambda root=None: [])
+    monkeypatch.setattr(module, "advisories", lambda rows: {row[:3]: ["OSV-1"] for row in rows})
+    assert [(r["version"], r["lock"]) for r in module.added_advisories(ROOT)] == [("1", "runtime"), ("2", "tools")]
+    assert module.main(["--added-against", "."]) == 1
+    monkeypatch.setattr(module, "advisories", lambda rows: {row[:3]: [] for row in rows})
+    assert module.main(["--added-against", "."]) == 0
+
+
+def test_image_checks_require_scanner_evidence_and_complete_comparison(tmp_path):
+    spec = importlib.util.spec_from_file_location("audit", ROOT / "scripts/image-audit.py")
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    results = [{"Class": "lang-pkgs", "Type": "python-pkg"}]
+    with pytest.raises(ValueError, match="binary"):
+        audit.required_packages("osv", set(), results)
+    results.append({"Class": "lang-pkgs", "Type": "gobinary", "Target": "usr/local/bin/osv-scanner"})
+    with pytest.raises(ValueError, match="standard library"):
+        audit.required_packages("osv", set(), results)
+    expected = audit.required_packages("osv", {"pkg:golang/stdlib@v1.27.3"}, results)
+    assert audit.SCANNERS["osv"][1] in expected
+    assert any(item.startswith("pkg:deb/debian/libc6@") for item in expected)
+    with pytest.raises(ValueError, match="Incomplete"):
+        audit.advisory_diff(tmp_path, ["worker"])
+    roles = ["worker", "osv", "tools", "gitleaks"]
+    for role in roles:
+        (tmp_path / role).mkdir()
+        (tmp_path / role / "vulnerabilities.json").write_text(json.dumps({"Results": [{"Vulnerabilities": [
+            {"Severity": "CRITICAL", "VulnerabilityID": "TEST-1"}, {"Severity": "LOW", "VulnerabilityID": "TEST-2"}
+        ]}]}))
+    assert audit.advisory_diff(tmp_path, roles)["added"] == ["TEST-1"]

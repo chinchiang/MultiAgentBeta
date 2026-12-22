@@ -324,5 +324,5 @@ def report_sarif(run: dict, *, evidence_checked: bool = False) -> dict:
     return {
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-        "runs": [{"tool": {"driver": {"name": "Vibe Audit", "version": "0.2.1"}}, "results": results, "properties": properties}],
+        "runs": [{"tool": {"driver": {"name": "Vibe Audit", "version": "0.2.2"}}, "results": results, "properties": properties}],
     }

@@ -75,16 +75,16 @@ def fetch(url, data=None):
     raise AssertionError("unreachable")
 
 
-def pins():
+def pins(root=ROOT):
     """[(ecosystem, name, version, where)] for every Python and npm pin; a package pinned twice is listed twice."""
     found = []
     for lock in LOCKS:
-        for line in (ROOT / lock).read_text(encoding="ascii").splitlines():
+        for line in (root / lock).read_text(encoding="ascii").splitlines():
             if match := PIN.match(line):
                 found.append(("PyPI", match[1].lower(), match[2], lock))
     for package_lock in PACKAGE_LOCKS:
         where = package_lock.relative_to(ROOT).as_posix()
-        packages = json.loads(package_lock.read_text(encoding="utf-8"))["packages"]
+        packages = json.loads((root / where).read_text(encoding="utf-8"))["packages"]
         direct = set(packages[""].get("dependencies", {})) | set(packages[""].get("devDependencies", {}))
         for path, info in packages.items():
             if path.startswith("node_modules/") and "version" in info:
@@ -239,9 +239,9 @@ def markdown(rows, show_all):
     return "\n".join(lines) + "\n"
 
 
-def native_pins():
+def native_pins(root=ROOT):
     """Additional OSV inputs for the isolated wheel builder."""
-    directory = ROOT / "deploy/worker/base2048"
+    directory = root / "deploy/worker/base2048"
     builder = PIN.match((directory / "maturin.txt").read_text(encoding="ascii"))
     if not builder:
         raise ValueError("Missing maturin pin")
@@ -294,8 +294,21 @@ def notify_ci(source, rows):
               file=sys.stderr)
 
 
+def added_advisories(base):
+    """Compare both trees against one OSV response. Moving a pin into another lock counts as new."""
+    previous = set(pins(base) + native_pins(base))
+    current = set(pins() + native_pins())
+    findings = advisories(sorted(current))
+    return [{"ecosystem": eco, "package": name, "version": version, "lock": lock, "ids": findings[eco, name, version]}
+            for eco, name, version, lock in sorted(current - previous) if findings[eco, name, version]]
+
+
 def main(argv):
     try:
+        if len(argv) == 2 and argv[0] == "--added-against":
+            added = added_advisories(Path(argv[1]))
+            print(json.dumps(added, indent=2))
+            return int(bool(added))
         if argv == ["--pillow"]:
             status = pillow_status()
             notify_ci("Pillow", status)

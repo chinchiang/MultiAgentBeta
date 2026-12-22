@@ -1,4 +1,6 @@
-# Vibe Audit 0.2.1
+# Vibe Audit 0.2.2
+
+**安全提醒**　0.2.2 尚未發行。已公開的 [v0.2.1](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.1) 含有已知安全公告涉及的相依套件，請暫緩正式部署。舊版沒有附加 SBOM 或建置來源證明。
 
 Multi-Agent 資安測試工具包：**白箱獨立審查 → 威脅建模 → 案例與 Oracle → 隔離黑箱 → 證據裁決**。
 
@@ -115,6 +117,7 @@ MultiAgentBeta/
 │   ├── api.py                     #   FastAPI：session／CSRF／Host-Origin、runs、approve-cases、SSE、證據、報告、靜態介面
 │   ├── workspace_api.py           #   專案、模型範本、標準目錄、追溯、複測、裁決、清理確認
 │   ├── service.py                 #   LangGraph 七個階段、閘門呼叫
+│   ├── closeout.py                #   最終存檔與複測回寫
 │   ├── reporting.py               #   Markdown（中／英）與 SARIF 2.1.0 報告渲染與跳脫
 │   ├── answers.py                 #   一次付費的模型回答：保留額度、計量、驗證與重試、備援代答、模型探測
 │   ├── stage_answers.py           #   階段答案：每個角色由誰回答，答案通過階段檢查才保留、續跑沿用
@@ -215,7 +218,9 @@ npm.cmd run build
 突變測試（Linux，離線）：`python -m pip install --require-hashes -r requirements.mutation.lock.txt` 後執行 `python scripts/mutation-test.py`。mutmut 會逐一改壞 `policy.py`、`adapters.py`、`target_transport.py`、`request_rules.py`、`answers.py`、`stage_answers.py`、`catalog.py`、`lease.py`、`snapshot.py` 與 `messages.py` 的運算子、常數與分支，再跑涵蓋該函式的單元測試（端對端測試套件因執行時間不在其中，仍由 ci.yml 執行）；測試仍通過或沒有測試涵蓋的改動就是盲點，腳本會列出，而任一模組的數量超過 `tests/mutation-baseline.json` 記錄的上限就以非零結束。`tests/test_properties.py` 以 Hypothesis 對純函式（redaction、origin 解析、雜湊、IP 判定、訊息對照、路由擷取、header 檢查）產生輸入驗證性質，同樣離線。lease 測試在 SQLite 與 PostgreSQL 各跑一次（設定 `VIBEAUDIT_TEST_DATABASE_URL` 時；每個測試用自己的資料庫），所以只在 PostgreSQL 上才有差別的鎖定與時鐘改動也抓得到。`.github/workflows/mutation.yml` 每週執行同一件事；pull request 則由 `.github/workflows/mutation-pr.yml` 執行 `python scripts/mutation-test.py --changed origin/main`，只改壞 diff 碰到的函式，每個函式的逃脫數不得超過基準為它記錄的數字（新函式不得有逃脫），只改函式時幾分鐘內就有結果。測試檔改了、刪了或在對照表裡換了模組（`tests/fakes.py` 這類輔助檔算進 import 它的測試檔），`[tool.vibeaudit.mutation.tests]` 列出它所測的模組會整個改壞，以模組上限把關，所以放寬測試也會被抓到；這要跑整個模組，可能要數十分鐘，`tests/test_properties.py` 涵蓋七個模組，接近完整執行。裡面改過的函式仍各自受函式上限把關。比對的基準是分支離開 main 的那個 commit（merge base）。觸發路徑就是這十個模組、`tests/**` 與 `pyproject.toml`（測試選用清單與對照表都在裡面），`tests/test_mutation_gate.py` 檢查它們一致；整模組可能接近完整執行，所以逾時上限與 `mutation.yml` 同為 330 分鐘，手動 dispatch 時以預設分支為比對基準。pull request 的 `mutation-pr.yml` 預設開啟，repository variable `VIBEAUDIT_MUTATION` 設為 `false` 才關閉；每週的 `mutation.yml` 預設關閉，設為 `true` 才自動執行。手動 dispatch 兩者一律執行。相依套件漂移（需要網路）：`python scripts/dependency-drift.py` 讀 `requirements.lock.txt`、`requirements.dev.lock.txt`、`requirements.mutation.lock.txt`、`requirements.audit.lock.txt`、`frontend/package-lock.json`，以及工具映像 `deploy/worker/locks` 的 `python-requirements.txt`、`python-build-requirements.txt` 與 `package-lock.json`，向 PyPI、npm registry 查最新版本、向 OSV 查固定版本的安全公告，印出 Markdown 報告（`--all` 列出全部、`--json` 輸出資料）；未接受的公告、例外失效或查詢不完整會以非零結束。另用 `--inventory` 產生登錄站維護狀態 JSON，含棄用和最近版本超過 730 天的提示，供人工審查。兩者都不會自動升級。`.github/workflows/dependency-drift.yml` 每週把報告寫進 job summary；`--advisories` 只查 OSV、不查最新版本，`ci.yml` 的 advisories job 在每次 push 與 pull request 執行，新公告不必等到每週報告。核心 Apache-2.0；外部工具、規則、模型與標準內容各保留原授權。
 
 ---
-# Vibe Audit 0.2.1
+# Vibe Audit 0.2.2
+
+**Security notice**  0.2.2 is unreleased. The published [v0.2.1](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.1) pins dependencies with known advisories. Defer production deployment. That release has no attached SBOM or build provenance.
 
 Multi-Agent security testing toolkit: **white-box independent review → threat modeling → cases and Oracles → isolated black-box → evidence adjudication**.
 
@@ -332,6 +337,7 @@ MultiAgentBeta/
 │   ├── api.py                     #   FastAPI: session/CSRF/Host-Origin, runs, approve-cases, SSE, evidence, reports, static UI
 │   ├── workspace_api.py           #   projects, model templates, standards catalog, trace, retest, decisions, cleanup attestation
 │   ├── service.py                 #   the seven LangGraph stages, gate calls
+│   ├── closeout.py                #   Final persistence and retest write-back
 │   ├── reporting.py               #   Markdown (Chinese/English) and SARIF 2.1.0 report rendering and escaping
 │   ├── answers.py                 #   One paid model answer: reservation, metering, validation and retry, fallback answers, model probes
 │   ├── stage_answers.py           #   Stage answers: who answers each role, kept only after the stage's checks pass and reused on resume

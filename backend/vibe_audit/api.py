@@ -499,7 +499,7 @@ def create_app(data_dir=None, database_url=None, testing=False, session_token=No
 
     # The schema is served behind the session; a Swagger page could not load its assets under this CSP.
     # The schema route is added under the session-checked router below; FastAPI's own would skip its dependencies.
-    app=FastAPI(title="Vibe Audit",version="0.2.1",lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
+    app=FastAPI(title="Vibe Audit",version="0.2.2",lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
     app.state.store=console.store
     app.state.engine=console.engine
     app.state.progress=console.progress
