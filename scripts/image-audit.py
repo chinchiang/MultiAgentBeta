@@ -83,6 +83,10 @@ def audit(name, image, out, cache, required_arch=None):
     result.update(architecture=arch, role=name)
     (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(name, image_id, arch, result["severity"], len(result["missing"]), "missing")
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        counts = result["severity"]
+        print(f"::notice::{arch} {name} HIGH={counts.get('HIGH', 0)} CRITICAL={counts.get('CRITICAL', 0)} "
+              f"missing={len(result['missing'])}")
     return result["blocked"]
 
 

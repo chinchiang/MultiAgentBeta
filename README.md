@@ -165,7 +165,7 @@ MultiAgentBeta/
 ├── .github/workflows/mutation.yml     # mutmut 突變測試：閘門與解析模組的每個突變都要被測試抓到（scripts/mutation-test.py）
 ├── .github/workflows/mutation-pr.yml  # pull request 只對改動的函式做突變測試（scripts/mutation-test.py --changed）
 ├── .github/workflows/dependency-drift.yml  # 每週列出落後登錄站的固定版本與 OSV 公告（scripts/dependency-drift.py）
-├── .github/workflows/image-audit.yml # 每週與發行前核對實際映像 SBOM、套件及公告
+├── .github/workflows/image-audit.yml # 建置相關 PR、每週與發行前核對實際映像 SBOM、套件及公告
 ├── .github/workflows/release.yml   # v* 標籤觸發 CI、映像及環境檢查，通過後打包、驗證、簽署並建立草稿
 ├── .claude/                       # SessionStart hook：本機與雲端 session 開始時建好 .venv，core.hooksPath 沒設定時指向 scripts/git-hooks（不進發佈檔）
 ├── CLAUDE.md                      # 開發指引（不進發佈檔）
@@ -382,7 +382,7 @@ MultiAgentBeta/
 ├── .github/workflows/mutation.yml     # mutmut mutation testing: every mutant of the gate and parser modules must be caught (scripts/mutation-test.py)
 ├── .github/workflows/mutation-pr.yml  # a pull request mutates only the functions it changed (scripts/mutation-test.py --changed)
 ├── .github/workflows/dependency-drift.yml  # weekly: pins behind their registries and OSV advisories (scripts/dependency-drift.py)
-├── .github/workflows/image-audit.yml # check final image inventories and advisories weekly and before release
+├── .github/workflows/image-audit.yml # check final inventories and advisories on image PRs, weekly and before release
 ├── .github/workflows/release.yml   # v* tags require CI, image and environment checks before packaging, verification, attestation and drafting
 ├── .claude/                       # SessionStart hook: builds .venv when a local or cloud session starts and points an unset core.hooksPath at scripts/git-hooks (excluded from releases)
 ├── CLAUDE.md                      # development guide (excluded from releases)

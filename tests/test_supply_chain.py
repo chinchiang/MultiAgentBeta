@@ -898,3 +898,16 @@ def test_pillow_tracker_requires_complete_metadata_and_reports_fixes(monkeypatch
     assert module.main(["--pillow"]) == 0
     del data["vulnerabilities"]
     assert module.main(["--pillow"]) == 2
+
+
+def test_build_only_npm_requires_a_pin_and_no_extra_commands(tmp_path):
+    with pytest.raises(ValueError, match="NPM_VERSION"):
+        tool_sbom_with(tmp_path, lambda text: text.replace(f"ARG NPM_VERSION={NPM_VERSION}", ""))
+    with pytest.raises(ValueError, match="only COPY --from"):
+        tool_sbom_with(tmp_path, lambda text: text.replace("--no-fund", "--no-fund && cp -r /opt/npm /tmp/npm"))
+
+
+def test_ci_summary_excludes_untrusted_text(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    drift().notify_ci("OSV", [{"advisories": [{"id": "GHSA-test"}, {"id": "bad\n::error::message"}]}])
+    assert capsys.readouterr().err == "::notice::OSV checked 1 pins, 1 distinct advisory IDs: GHSA-test\n"

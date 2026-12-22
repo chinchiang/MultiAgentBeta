@@ -1,5 +1,12 @@
 name: image-audit
 on:
+  pull_request:
+    paths:
+      - "deploy/scanners/**"
+      - "deploy/worker/**"
+      - "scripts/image-audit.py"
+      - "scripts/package-release.py"
+      - ".github/workflows/image-audit.yml"
   workflow_call:
   workflow_dispatch:
   schedule:
@@ -25,10 +32,10 @@ jobs:
           python-version: "3.12"
       - name: Build the four project images
         run: |
-          docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 -t vibeaudit-worker:audit deploy/worker
-          docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:audit deploy/scanners
-          docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:audit deploy/scanners
-          docker build -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:audit deploy/worker
+          bash scripts/retry-rate-limited.sh docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 -t vibeaudit-worker:audit deploy/worker
+          bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:audit deploy/scanners
+          bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:audit deploy/scanners
+          bash scripts/retry-rate-limited.sh docker build -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:audit deploy/worker
       - name: Check final inventories, declared tool packages and operating system advisories
         run: |
           python scripts/image-audit.py --arch "${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm64' || 'amd64' }}" --refresh --cache "$RUNNER_TEMP/db" "$RUNNER_TEMP/bills" \

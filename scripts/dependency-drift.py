@@ -18,6 +18,7 @@ last weekly report fails the next pull request rather than waiting for the week 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, UTC
 import json
+import os
 import re
 import sys
 import time
@@ -264,10 +265,19 @@ def pillow_status():
     return rows
 
 
+def notify_ci(source, rows):
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        # Do not interpolate arbitrary registry text into workflow commands.
+        ids = sorted({a["id"] for row in rows for a in row["advisories"] if re.fullmatch(r"[a-zA-Z0-9._-]+", a["id"])})
+        print(f"::notice::{source} checked {len(rows)} pins, {len(ids)} distinct advisory IDs: {', '.join(ids[:50])}",
+              file=sys.stderr)
+
+
 def main(argv):
     try:
         if argv == ["--pillow"]:
             status = pillow_status()
+            notify_ci("Pillow", status)
             print(json.dumps(status, indent=2))
             return int(any(row["advisories"] for row in status))
         if "--inventory" in argv:
@@ -282,6 +292,7 @@ def main(argv):
     except (ValueError, KeyError, TypeError, OSError) as error:
         print(f"Dependency check incomplete: {error}", file=sys.stderr)
         return 2
+    notify_ci("OSV", rows)
     if "--json" in argv:
         print(json.dumps(rows, indent=2))
     else:

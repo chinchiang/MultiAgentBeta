@@ -351,9 +351,9 @@ def _debian_release(dockerfile):
 
 # Only this exact read-only, build-only npm invocation is exempt from COPY accounting.
 _NPM_INSTALL = (
-    'RUN --mount=type=bind,from=node,source=/usr/local/lib/node_modules/npm,target=/opt/npm,ro  '
-    '--mount=type=tmpfs,target=/root/.npm  test "$(node /opt/npm/bin/npm-cli.js --version)" = "$NPM_VERSION"  '
-    '&& node /opt/npm/bin/npm-cli.js ci --ignore-scripts --no-audit --no-fund  && ln -s '
+    'RUN --mount=type=bind,from=node,source=/usr/local/lib/node_modules/npm,target=/opt/npm,ro '
+    '--mount=type=tmpfs,target=/root/.npm test "$(node /opt/npm/bin/npm-cli.js --version)" = "$NPM_VERSION" '
+    '&& node /opt/npm/bin/npm-cli.js ci --ignore-scripts --no-audit --no-fund && ln -s '
     '/opt/vibe-tools/node_modules/.bin/promptfoo /usr/local/bin/promptfoo'
 )
 
@@ -371,7 +371,7 @@ def _tool_image_components(root):
         # Any whitespace, a tab as well as a space, separates an instruction from its arguments.
         instruction, *rest = line.split(None, 1) or [""]
         words = rest[0].split() if rest else []
-        if line == _NPM_INSTALL:
+        if " ".join(line.split()) == _NPM_INSTALL:
             continue
         # Files come from another stage only through COPY --from, which is read below; a RUN --mount=...,from= or an
         # ONBUILD COPY --from would bring them in unlisted.
@@ -415,6 +415,8 @@ def _tool_image_components(root):
         elif arg.stage_index == -1 and arg.value is not None:
             global_args[arg.name] = arg.value
     components = [images[-1], *_copied_components(copies, stages, final_args, global_args)]
+    if "target=/opt/npm,ro" in dockerfile and not re.fullmatch(r"\d+\.\d+\.\d+", final_args.get("NPM_VERSION") or ""):
+        raise ValueError("Dockerfile.tools.locked requires a pinned NPM_VERSION for build-only npm")
     distro = None
     for line in re.findall(r"apt-get install ([^&]+)", dockerfile):
         for item in line.split():
