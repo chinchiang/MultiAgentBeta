@@ -49,7 +49,7 @@ def check(root=ROOT):
     if re.findall(r"^FROM\s+(\S+)", worker, re.M | re.I) != ["${BASE_IMAGE}", "scratch"]:
         raise ValueError("Unexpected worker base")
     for file in (".github/workflows/image-audit.yml", ".github/workflows/integration.yml", "docs/LINUX_SETUP.md"):
-        text = (root / file).read_text()
+        text = (root / file).read_text(encoding="utf-8")
         if refs["python"] not in text or any(x != refs["python"] for x in re.findall(r"BASE_IMAGE=(\S+)", text)):
             raise ValueError(f"Worker base drift in {file}")
     deb = json.loads((root / "deploy/debian-packages.lock.json").read_text())
