@@ -1,5 +1,13 @@
-FROM ghcr.io/google/osv-scanner@sha256:ac5adadd5ad1bedcb2b09b68f7955084237754dbcc2cb77220fdb05d3d71cb7e AS upstream
+FROM public.ecr.aws/docker/library/golang@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS builder
+WORKDIR /build
+ENV GOTOOLCHAIN=local GOWORK=off CGO_ENABLED=0 GOPROXY=https://proxy.golang.org
+COPY locks/osv/ ./
+RUN sha256sum go.mod go.sum > inputs && go mod download && sha256sum -c inputs
+COPY build.sh .
+RUN --network=none sh build.sh osv
+
 FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
-COPY --from=upstream /osv-scanner /usr/local/bin/osv-scanner
+COPY --from=builder /build/scanner /usr/local/bin/osv-scanner
+COPY --from=builder /build/LICENSE /usr/share/doc/osv-scanner/LICENSE
 USER 65532:65532
 ENTRYPOINT []
