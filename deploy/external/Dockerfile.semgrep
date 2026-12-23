@@ -13,4 +13,5 @@ RUN --network=none --mount=type=bind,from=packages,source=/apks,target=/apks,ro 
 FROM runtime-${TARGETARCH}
 LABEL org.opencontainers.image.base.name="semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402"
 RUN --network=none apk info -e busybox=1.37.0-r34 busybox-binsh=1.37.0-r34 ssl_client=1.37.0-r34 sqlite-libs=3.54.1-r1
+ENV HOME=/tmp
 USER 65532:65532
