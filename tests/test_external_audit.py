@@ -169,3 +169,32 @@ def test_risk_register_retains_paths_and_flags_cross_version_matches():
     assert current["scope"] == "runtime_only" and current["review"] == "trace_runtime_calls"
     with pytest.raises(ValueError, match="Inconsistent"):
         EXTERNAL["risk_register"](source, dict(runtime, database_updated="tomorrow"), bill)
+
+
+def test_candidate_inventory_retains_duplicates_paths_and_hashes():
+    inventory = runpy.run_path(str(ROOT / "scripts/rebuild-candidate.py"))["inventory"]
+    item = dict(type="library", name="fixture", version="1", purl="pkg:pypi/fixture@1",
+                properties=[{"name": "aquasecurity:trivy:FilePath", "value": "/a"}])
+    one = inventory({"components": [item]})
+    assert one == inventory({"serialNumber": "other", "components": [item]})
+    assert one != inventory({"components": [item, item]})
+    assert one != inventory({"components": [dict(item, properties=[])]})
+    assert one != inventory({"components": [dict(item, hashes=[dict(alg="SHA-256", content="abc")])]})
+    with pytest.raises(ValueError, match="Empty"):
+        inventory({"components": []})
+
+
+def test_tools_candidates_only_select_known_pins_and_keep_image_libraries_in_pyrit():
+    import re
+    folder = ROOT / "deploy/rebuild"
+    select = runpy.run_path(str(folder / "select_lock.py"))["select"]
+    lock = re.sub(r"\\\n\s*", " ", (ROOT / "deploy/worker/locks/python-requirements.txt").read_text())
+    for name in ("pyrit", "schemathesis"):
+        names = (folder / (name + ".list")).read_text().splitlines()
+        pins = select(lock, names).splitlines()
+        assert name in names and all("--hash=sha256:" in pin for pin in pins)
+        assert set(names) & {"pyrit", "schemathesis", "reportlab", "pillow"} == (
+            {"pyrit", "reportlab", "pillow"} if name == "pyrit" else {"schemathesis"})
+    for invalid in ([], ["unknown"], ["pyrit", "pyrit"]):
+        with pytest.raises(ValueError):
+            select(lock, invalid)

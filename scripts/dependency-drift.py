@@ -35,7 +35,8 @@ from packaging.version import InvalidVersion, Version
 ROOT = Path(__file__).resolve().parents[1]
 PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([A-Za-z0-9._+!-]+)")
 LOCKS = ["requirements.lock.txt", "requirements.dev.lock.txt", "requirements.mutation.lock.txt", "requirements.audit.lock.txt",
-         "deploy/worker/locks/python-requirements.txt", "deploy/worker/locks/python-build-requirements.txt"]
+         "deploy/worker/locks/python-requirements.txt", "deploy/worker/locks/python-build-requirements.txt",
+         "deploy/rebuild/semgrep.txt", "deploy/rebuild/verify.txt"]
 PACKAGE_LOCKS = [ROOT / "frontend" / "package-lock.json", ROOT / "deploy" / "worker" / "locks" / "package-lock.json"]
 TIMEOUT = 30
 # A pull request's check should not fail on one dropped connection or a registry's passing 5xx.

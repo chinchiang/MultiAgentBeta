@@ -19,7 +19,7 @@ def query(*argv):
     return subprocess.check_output(argv, text=True)  # noqa: S603
 
 
-def assemble(node=False, python_tools=False):
+def assemble(node=False, python_tools=False, include_st=True):
     # The mounted worker uses asyncio, SSL, subprocess and ctypes. UUID falls back
     # to the standard library implementation without the optional _uuid extension.
     std = Path("/usr/local/lib/python3.12")
@@ -45,7 +45,8 @@ def assemble(node=False, python_tools=False):
         site = std / "site-packages"
         shutil.copytree(site, lib / "site-packages", symlinks=True, ignore=lambda d, names: {
             n for n in names if n == "__pycache__" or (Path(d) == site and (n == "pip" or n.startswith("pip-")))})
-        install("/usr/local/bin/st")
+        if include_st:
+            install("/usr/local/bin/st")
         for alias in ("python", "python3.12"):
             (ROOT / "usr/local/bin" / alias).symlink_to("python3")
         # Wheel extensions load these libraries dynamically. Scan only trusted Debian binaries with ldd.

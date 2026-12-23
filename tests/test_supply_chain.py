@@ -105,7 +105,7 @@ def drift():
 
 
 def tracked_locks():
-    python = {path.relative_to(ROOT).as_posix() for path in [*ROOT.glob("requirements*.lock.txt"), *(ROOT / "deploy" / "worker" / "locks").glob("*.txt")]}
+    python = {path.relative_to(ROOT).as_posix() for path in [*ROOT.glob("requirements*.lock.txt"), *(ROOT / "deploy" / "worker" / "locks").glob("*.txt"), *(ROOT / "deploy" / "rebuild").glob("*.txt")]}
     npm = {path.relative_to(ROOT).as_posix() for path in ROOT.glob("**/package-lock.json") if "node_modules" not in path.parts}
     return python, npm
 
