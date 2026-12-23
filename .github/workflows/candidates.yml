@@ -43,20 +43,12 @@ jobs:
         if: matrix.role == 'zap'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          for path in zap-admin/commits/3fa437d1c0065590e12fc58bd31b31fd8f494224 zaproxy/commits/4e3ddc14f423d433dccc6ebd81c474beb3f8078c; do
-            test "$(gh api "repos/zaproxy/$path" --jq .commit.verification.verified)" = true
-          done
+        run: python scripts/verify-publishers.py --zap
       - name: Use a pinned BuildKit exporter on classic Docker hosts
         run: |
           docker buildx create --use --driver docker-container \
             --driver-opt image=moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
           docker buildx inspect --bootstrap
-      - name: Build isolated SQLite trial library
-        if: matrix.role == 'pyrit'
-        run: |
-          bash scripts/retry-rate-limited.sh docker buildx build -f deploy/rebuild/Dockerfile.sqlite --output "type=local,dest=$RUNNER_TEMP/sqlite" deploy
-          echo "SQLITE_TRIAL=$RUNNER_TEMP/sqlite" >> "$GITHUB_ENV"
       - name: Compare independent builds and exercise local fixtures
         run: python scripts/rebuild-candidate.py "${{ matrix.role }}" "$RUNNER_TEMP/evidence"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

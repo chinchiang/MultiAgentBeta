@@ -29,6 +29,10 @@ def verify():
                 raise RuntimeError("Native CP1255/CP1258 conversion still available")
     if any(Path("/usr/lib").glob("*/gconv/CP125[58].so")):
         raise RuntimeError("Native CP1255/CP1258 module still present")
+    if any(Path("/usr/share/i18n/charmaps").glob("CP125[58]*")):
+        raise RuntimeError("Unexpected legacy charmap")
+    if Path("/usr/lib/locale/locale-archive").exists() or any(Path("/usr/lib/locale").glob("yi_US*")):
+        raise RuntimeError("Unexpected compiled legacy locale or uninspected locale archive")
     print("glibc", libc.gnu_get_libc_version().decode(), "UTF-8 available, native CP1255/CP1258 disabled")
 
 

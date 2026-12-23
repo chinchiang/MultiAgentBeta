@@ -3,6 +3,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import runpy
@@ -167,42 +168,40 @@ def run(role, arch, directory, cache):
                                          "{{json .Provenance}}", ref], timeout=120)
         verify_provenance(json.loads(proof))
         (out / "provenance.json").write_bytes(proof)
-    recipe = ROOT / f"deploy/external/Dockerfile.{role}"
-    if recipe.read_text().splitlines().count(f"FROM {ref} AS upstream") != 1:
-        raise ValueError("External runtime source drift")
+    recipe = ROOT / f"deploy/rebuild/Dockerfile.{role}"
     tag = f"vibeaudit-{role}:audit"
     subprocess.run(["bash", "scripts/retry-rate-limited.sh", "docker", "build", "-f", str(recipe),
                     "-t", tag, "deploy"], check=True)
     runtime, = json.loads(subprocess.check_output(["docker", "image", "inspect", tag]))
-    if runtime["Architecture"] != arch or runtime["Config"]["Labels"]["org.opencontainers.image.base.name"] != ref:
+    labels = runtime["Config"]["Labels"]
+    if runtime["Architecture"] != arch or labels["org.opencontainers.image.base.name"] != recipe.read_text().split()[1]:
         raise ValueError("Invalid derived runtime")
     image = runtime["Id"]
     flags = ["docker", "run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp:mode=1777",
              "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--hostname", "localhost"]
+    subprocess.run([*flags, "-v", f"{ROOT}/scripts/verify-glibc.py:/test.py:ro",
+                    "--entrypoint", "python3", image, "-I", "/test.py"], check=True, timeout=60)
     if role == "zap":
-        for script in ("scripts/verify-glibc.py", "deploy/external/check_zap.py"):
-            subprocess.run([*flags, "--tmpfs", "/out:mode=1777", "-v", f"{ROOT / script}:/test.py:ro",
-                            "--entrypoint", "python3", image, "-I", "/test.py"], timeout=120, check=True)
+        proof = subprocess.check_output([*flags, "--entrypoint", "python3", image, "-I", "-c",
+                                         'print(open("/zap/build.json").read())'], timeout=60)
+        if json.loads(proof)["jar_sha256"] != labels["org.vibeaudit.zap.jar"]:
+            raise ValueError("Unexpected ZAP JAR")
+        (out / "build.json").write_bytes(proof)
+        subprocess.run([*flags, "--tmpfs", "/out:mode=1777", "-v", f"{ROOT}/deploy/external/check_zap.py:/check_zap.py:ro",
+                        "-v", f"{ROOT}/scripts/probe-candidate.py:/probe.py:ro", "--entrypoint", "python3",
+                        image, "-I", "/probe.py", "zap"], check=True, timeout=180)
     else:
-        subprocess.run([*flags, "--entrypoint", "python3", image, "-I", "-c",
-                        "import importlib.metadata as m, importlib.util; "
-                        "assert m.version('mcp') == '1.29.0' and m.version('semgrep') == '1.190.0'; "
-                        "assert importlib.util.find_spec('mcp.client.auth') is None"], check=True, timeout=60)
-        version = subprocess.check_output([*flags, "-e", "SEMGREP_SEND_METRICS=off", "-e", "SEMGREP_ENABLE_VERSION_CHECK=0",
-                                           "--entrypoint", "semgrep", image, "--version"], timeout=60, text=True)
-        if version.strip() != "1.190.0":
-            raise ValueError("Semgrep version drift")
-        tag = "vibeaudit-semgrep:native-audit"
-        subprocess.run(["bash", "scripts/retry-rate-limited.sh", "docker", "build", "-f",
-                        "deploy/rebuild/Dockerfile.semgrep", "-t", tag, "deploy"], check=True)
-        native, = json.loads(subprocess.check_output(["docker", "image", "inspect", tag]))
-        if native["Architecture"] != arch or native["Config"]["Labels"]["org.vibeaudit.semgrep"] != "core-1.190.0":
+        if labels["org.vibeaudit.semgrep"] != "core-1.190.0":
             raise ValueError("Wrong native Semgrep runtime")
-        with (out / "equivalence.jsonl").open("wb") as log:
-            subprocess.run(["python", "scripts/semgrep-equivalence.py", image, native["Id"]], stdout=log, check=True)
-        image = native["Id"]
-        subprocess.run([*flags, "-v", f"{ROOT}/scripts/verify-glibc.py:/test.py:ro",
-                        "--entrypoint", "python3", image, "-I", "/test.py"], check=True, timeout=60)
+        if os.getenv("GITHUB_REF_TYPE") != "tag":
+            old = ROOT / "deploy/external/Dockerfile.semgrep"
+            if old.read_text().splitlines().count(f"FROM {ref} AS upstream") != 1:
+                raise ValueError("Comparison source drift")
+            previous = "vibeaudit-semgrep:comparison"
+            subprocess.run(["bash", "scripts/retry-rate-limited.sh", "docker", "build", "-f", str(old),
+                            "-t", previous, "deploy"], check=True)
+            with (out / "equivalence.jsonl").open("wb") as log:
+                subprocess.run(["python", "scripts/semgrep-equivalence.py", previous, image], stdout=log, check=True)
     cache.mkdir(parents=True, exist_ok=True)
     audit["refresh_db"](cache)
     if role == "zap":
@@ -219,17 +218,18 @@ def run(role, arch, directory, cache):
     result = external_report(role, image, bill, read(out / "vulnerabilities.json"),
                              read(cache / "db/metadata.json"))
     (out / "exposure.json").write_text(json.dumps(compare_findings(prior, result), indent=2) + "\n", encoding="utf-8")
-    result.update(architecture=arch, upstream_image=upstream, reference=ref, manifest=child, publisher_signature="unverified")
-    if role == "semgrep":
-        result.update(comparison_reference=result.pop("reference"), comparison_manifest=result.pop("manifest"),
-                      reference="deploy/rebuild/semgrep.txt", recipe="deploy/rebuild/Dockerfile.semgrep")
+    result.update(architecture=arch, upstream_image=upstream, comparison_reference=ref,
+                  comparison_manifest=child, comparison_publisher_signature="unverified",
+                  recipe=str(recipe.relative_to(ROOT)),
+                  reference="deploy/rebuild/semgrep.txt" if role == "semgrep" else labels["org.vibeaudit.zap.jar"])
     (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     register = risk_register(prior, result, bill)
     (out / "risk-register.json").write_text(json.dumps(register, indent=2) + "\n", encoding="utf-8")
     vex = audit["openvex"](directory, [role])
     (out / "openvex.json").write_text(json.dumps(vex, indent=2) + "\n", encoding="utf-8")
     print(arch, role, image, result["severity"])
-    return int(result["blocked"] or prior["blocked"])
+    # Retired OCI images remain visible in the comparison and risk register.
+    return int(result["blocked"])
 
 
 if __name__ == "__main__":

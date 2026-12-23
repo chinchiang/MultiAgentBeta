@@ -391,6 +391,10 @@ def _tool_image_components(root):
     if dockerfile.count(python_projection) != 1:
         raise ValueError("Missing locked Python runtime projection")
     dockerfile = dockerfile.replace(python_projection, "")
+    native_copy = "COPY --from=base2048 /sqlite-out/libsqlite3.so.0 /native/libsqlite3.so.0"
+    if dockerfile.count(native_copy) != 1 or "ADD --checksum=sha256:1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8 https://sqlite.org/2026/sqlite-autoconf-3550000.tar.gz /sqlite.tar.gz" not in dockerfile:
+        raise ValueError("Missing locked SQLite build")
+    dockerfile = dockerfile.replace(native_copy, "")
     projection = "FROM scratch AS tools-node\nCOPY --from=5 /rootfs/ /\n"
     if dockerfile.count(projection) != 1:
         raise ValueError("Missing locked Node runtime projection")
@@ -494,7 +498,13 @@ def tools_sbom(root=ROOT, arch=TOOL_IMAGE_DEFAULT_ARCH, *, runtime="aggregate"):
         profile = json.loads((root / "deploy/debian-packages.lock.json").read_text(encoding="ascii"))["platforms"][arch]
         if runtime == "python":
             pins = profile["python"]
-            components = [base, *apt] + _tool_python_components(root)
+            components = [base, *apt] + [c for c in _tool_python_components(root)
+                                         if c["name"].lower() not in {"pillow", "reportlab"}]
+            ref = "pkg:generic/sqlite@3.55.0"
+            components.append({"type": "library", "bom-ref": ref, "purl": ref, "name": "sqlite", "version": "3.55.0",
+                               "description": "Source build without FTS5, session or CLI",
+                               "externalReferences": [{"type": "distribution", "url": "https://sqlite.org/2026/sqlite-autoconf-3550000.tar.gz",
+                                                       "hashes": [{"alg": "SHA-256", "content": "1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8"}]}]})
         else:
             pins = profile["tools-node"]
             components = [base, node] + _tool_npm_components(root, arch)

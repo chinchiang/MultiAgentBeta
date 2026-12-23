@@ -11,13 +11,14 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend"))
 from vibe_audit.worker_entry import docker_api
 
 # Pin both upstream indexes by digest. Historical validation receipts retain their original image IDs.
-SEMGREP_BASE="public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14"
+SCANNER_BASE="public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14"
 SEMGREP_LABEL="org.vibeaudit.semgrep"
 SEMGREP_IMAGE="semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402"  # 1.190.0
+ZAP_JAR="49458d1a9b43a3187b0a674ab835bf71e2bc07229cf2abb224402eedade8e90b"
 ZAP_IMAGE="ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c"  # 2.17.1
 REFERENCES={"worker":"vibeaudit-worker:test","semgrep":"vibeaudit-semgrep:1.190.0-core1",
     "gitleaks":"vibeaudit-gitleaks:8.30.1-va2","osv":"vibeaudit-osv:2.8.0-va2",
-    "zap":"vibeaudit-zap:2.17.1-va1","pyrit":"vibeaudit-tools-python:integration",
+    "zap":"vibeaudit-zap:2.17.1-src1","pyrit":"vibeaudit-tools-python:integration",
     "schemathesis":"vibeaudit-schemathesis:integration",
     **{tool:"vibeaudit-tools-node:integration" for tool in ("playwright","promptfoo")}}
 
@@ -43,7 +44,9 @@ def provenance(tool,reference,image):
     if tool=="worker":
         entry["base_image_label"]=worker_base(image)
     if tool in {"zap", "semgrep"}:
-        expected = ZAP_IMAGE if tool == "zap" else SEMGREP_BASE
+        expected = SCANNER_BASE
+        if tool == "zap" and (image["Config"].get("Labels") or {}).get("org.vibeaudit.zap.jar") != ZAP_JAR:
+            raise SystemExit("Expected source-built ZAP")
         if tool == "semgrep" and (image["Config"].get("Labels") or {}).get(SEMGREP_LABEL) != "core-1.190.0":
             raise SystemExit("Expected native Semgrep Core")
         if worker_base(image) != expected:

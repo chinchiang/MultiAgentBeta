@@ -121,15 +121,6 @@ def build(role, arch, directory, cache, prepared):
                                                'print(open("/zap/build.json").read())'], timeout=30)
             (directory / "build.json").write_bytes(receipt)
             result["jar_sha256"] = json.loads(receipt)["jar_sha256"]
-        if role == "pyrit" and os.getenv("SQLITE_TRIAL"):
-            trial = (Path(os.environ["SQLITE_TRIAL"]) / "libsqlite3.so.0").resolve(strict=True)
-            with (directory / "sqlite.log").open("wb") as out:
-                subprocess.run([*isolated, "--hostname", "localhost", "--entrypoint", "python3",
-                                "-v", f"{trial}:/opt/sqlite/libsqlite3.so.0:ro", "-e", "LD_LIBRARY_PATH=/opt/sqlite",
-                                "-v", f"{ROOT}/scripts/probe-candidate.py:/probe.py:ro",
-                                loaded, "-I", "/probe.py", role, "sqlite"], stdout=out, stderr=subprocess.STDOUT,
-                               check=True, timeout=180)
-            result["trial_sqlite"] = hashlib.sha256(trial.read_bytes()).hexdigest()
         (directory / "identity.json").write_text(json.dumps(result, indent=2) + "\n")
         return result
 

@@ -403,7 +403,8 @@ def test_the_release_archive_carries_a_tool_image_sbom_per_architecture_and_one_
                 components = json.loads(path.read_bytes())["components"]
                 names = {c["name"].lower() for c in components}
                 assert {"libc6", "base-files"} <= names
-                assert ({"pillow", "pyrit", "schemathesis"} <= names) == (runtime == "python")
+                assert ({"sqlite", "pyrit", "schemathesis"} <= names) == (runtime == "python")
+                assert not names & {"pillow", "reportlab", "libsqlite3-0"}
                 assert ({"promptfoo", "playwright"} <= names) == (runtime == "node")
                 forbidden = "pkg:pypi/" if runtime == "node" else "pkg:npm/"
                 assert not any(c.get("purl", "").startswith(forbidden) for c in components)
@@ -1113,7 +1114,7 @@ def test_pillow_metadata_tracks_required_parents_without_counting_optional_extra
         module.pillow_parents(entries, "tools", "13.0.0")
 
 
-def test_platform_lock_cannot_expand_itself(tmp_path):
+def test_platform_lock_cannot_expand_itself(tmp_path, monkeypatch):
     spec = importlib.util.spec_from_file_location("audit", ROOT / "scripts/image-audit.py")
     audit = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(audit)
@@ -1121,7 +1122,7 @@ def test_platform_lock_cannot_expand_itself(tmp_path):
     assert set(lock["platforms"]) == {"amd64", "arm64"}
     for arch in ("amd64", "arm64"):
         packages = {p.split("/")[-1].split("@")[0] for p in audit.debian_inventory(lock, arch, "tools")}
-        assert {"libsqlite3-0", "libodbc2", "libltdl7"} <= packages
+        assert {"libodbc2", "libltdl7"} <= packages and "libsqlite3-0" not in packages
         assert not packages & {"dpkg", "util-linux", "perl-base", "libc-bin", "bash"}
     for arch in lock["platforms"]:
         allowed = audit.reviewed_high(ROOT / "docs/phase-2-5-advisories.csv", arch)
@@ -1132,11 +1133,14 @@ def test_platform_lock_cannot_expand_itself(tmp_path):
             assert all("pkg:deb/debian/" + key.split("/", 1)[1] in pins
                        for _, key in allowed if key.startswith(role + "/"))
         smaller = audit.read(ROOT / audit.BASELINE)
-        smaller["platforms"][arch]["high"].popitem()
+        assert not allowed
+        lock["platforms"][arch]["high"]["TEST"] = ["libsqlite3-0@old"]
         base = tmp_path / "base.json"
         base.write_text(json.dumps(smaller))
-        with pytest.raises(ValueError, match="expands"):
-            audit.reviewed_high(base, arch)
+        with monkeypatch.context() as patch:
+            patch.setattr(audit, "read", lambda path: smaller if path == base else lock)
+            with pytest.raises(ValueError, match="expands"):
+                audit.reviewed_high(base, arch)
 
 
 @pytest.mark.skipif(not shutil.which("dpkg"), reason="Debian version comparison runs on the Linux image runners")

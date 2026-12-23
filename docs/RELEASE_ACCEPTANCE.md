@@ -2,6 +2,16 @@
 
 **2026-12-22 判定：阻擋發行。** 合併程式碼不會發布產品。歷史整合收據對應當時的映像。新版本仍需完成下列驗收。
 
+## Phase 2.6.14 原生相依與來源驗證
+
+Python Tools 與重建用 PyRIT 使用同一份 SQLite 3.55.0 編譯配方。前三項公告 CVE-2026-119373、119374、119379 的受影響版本早於 3.54.0，119586 涉及舊版命令列。映像不含 SQLite 命令列、session 或 FTS5。[154739](https://security-tracker.debian.org/tracker/CVE-2026-154739) 和 [154740](https://security-tracker.debian.org/tracker/CVE-2026-154740) 仍影響啟用 FTS5 的 3.55.0。檢查載入位置、摘要、編譯選項、讀寫與 FTS5 拒絕，保留 sqlite.json 與 measured.cdx.json。另追蹤上游公告，Trivy 無法單靠 Debian 清單辨識自建函式庫。
+
+PyRIT 僅支援工作台純文字流程。建置仍依上游鎖定 Pillow 與 ReportLab，最終映像排除兩者及 Pillow 原生函式庫。保留建置期 OSV 檢查與 pypdf 文字擷取驗收。更新既有設定前重新佈建及驗收。
+
+[glibc 修補](https://github.com/bminor/glibc/commit/622b721b2376ca512bcc4e671c26f1de9555d9a8) 調整兩份字元對照表。映像排除對照表、轉換模組、yi_US 與語系封存檔，因此直接回移不會改變這些映像的內容。Debian sid 的 2.43-10 跨發行版，musl 需重新驗證原生 wheel 與 JRE。保留 trixie 公告與發行阻擋。
+
+正式 ZAP 驗證來源與清單提交、比對發行內容並固定重建 JAR 摘要。附加元件和第三方 JAR 仍由上游供應。Semgrep 驗證 PyPI wheel。舊 OCI 的漏洞與簽章只供歷史對照，另以 python scripts/verify-publishers.py --historical-oci 查核。標籤發行不執行舊 CLI。發行簽署仍需跨主機驗證與人工核准。
+
 ## Phase 2.6.13 正式掃描與發行條件
 
 新佈建採用 Semgrep Core 1.190.0。舊映像只供離線對照，既有設定須重跑佈建與整合測試。先驗證 wheel 發行者，再依雜湊建置。五組案例核對完整規則 ID、位置、訊息、嚴重度、錯誤類別、掃描檔案、版本及結束碼。範圍限工作台的三條規則。正式映像的 PyPI 清單只接受 semgrep，保留 OSV 及映像檢查。七項公告的處置是移除相依。歷史映像仍受影響。
@@ -135,6 +145,16 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 # Phase 2.5 security remediation and release acceptance
 
 **Release blocked on 2026-12-22.** Merging does not publish a release. Historical integration receipts cover earlier images. The new build still needs the checks below.
+
+## Phase 2.6.14 Native dependencies and provenance
+
+Python Tools and rebuilt PyRIT share the SQLite 3.55.0 recipe. CVE-2026-119373, 119374 and 119379 affect versions before 3.54.0. 119586 concerns the older shell. Omit the shell, session and FTS5. [154739](https://security-tracker.debian.org/tracker/CVE-2026-154739) and [154740](https://security-tracker.debian.org/tracker/CVE-2026-154740) still affect FTS5 builds of 3.55.0. Verify the mapped library, digest, options, read/write and rejection of FTS5. Keep sqlite.json and measured.cdx.json. Track upstream independently of Debian package detection.
+
+Support only the harness text path for PyRIT. Keep Pillow and ReportLab in the upstream build lock and OSV checks. Exclude both and the bundled Pillow libraries from runtime. Preserve pypdf text extraction tests. Reprovision and validate existing deployments.
+
+The [glibc fix](https://github.com/bminor/glibc/commit/622b721b2376ca512bcc4e671c26f1de9555d9a8) changes two charmaps. The images exclude both maps, converter modules, yi_US and locale archives, so a direct backport would leave them unchanged. Debian sid 2.43-10 crosses distributions. Moving to musl requires native wheel and JRE revalidation. Keep the trixie finding and release block.
+
+Production ZAP verifies source and catalog commits, compares distribution files and pins the rebuilt JAR digest. Plugins and third-party JARs still come from upstream. Verify the Semgrep PyPI wheel. Retired OCI findings and signatures are historical comparisons. Run python scripts/verify-publishers.py --historical-oci to check them. Tag builds do not run the old CLI. Signing requires cross-host verification and human approval.
 
 ## Phase 2.6.13 Production scanner and release conditions
 

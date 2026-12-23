@@ -205,7 +205,7 @@ def test_provisioning_writes_nothing_for_a_worker_without_a_digest_pinned_base(t
         provision.main()
     assert not out.exists() and not out.with_suffix(".images.json").exists()
     labels["worker"] = {provision.BASE_LABEL: DIGEST}
-    labels["semgrep"] = {provision.BASE_LABEL: provision.SEMGREP_BASE}
+    labels["semgrep"] = {provision.BASE_LABEL: provision.SCANNER_BASE}
     with pytest.raises(SystemExit, match="native Semgrep"):
         provision.main()
     labels["semgrep"][provision.SEMGREP_LABEL] = "core-1.190.0"
@@ -229,8 +229,7 @@ def test_upstream_scanner_images_are_pulled_and_looked_up_by_one_digest():
         else:
             assert set(named) == upstream
             for role in ("semgrep", "zap"):
-                folder = "rebuild" if role == "semgrep" else "external"
-                assert f"docker build -f deploy/{folder}/Dockerfile.{role} -t {provision.REFERENCES[role]} deploy" in text
+                assert f"docker build -f deploy/rebuild/Dockerfile.{role} -t {provision.REFERENCES[role]} deploy" in text
     workflow = (ROOT / ".github" / "workflows" / "integration.yml").read_text(encoding="utf-8")
     assert all("docker pull " + reference in workflow for reference in upstream)
     # 換 digest 時，佈建紀錄與驗收紀錄也要跟著換，不能只改腳本、CI 與文件
@@ -337,9 +336,8 @@ def test_dynamic_provisioning_refuses_shared_python_and_node_image(tmp_path, mon
     assert refs["promptfoo"] == refs["playwright"]
     assert len({refs[k] for k in ("schemathesis", "pyrit", "promptfoo")}) == 3
     def inspect(method, path, **kwargs):
-        upstream = (provision.SEMGREP_BASE if "vibeaudit-semgrep" in path else
-                    provision.ZAP_IMAGE if "vibeaudit-zap" in path else DIGEST)
-        return 200, {"Id": "sha256:" + "c" * 64, "Config": {"Labels": {provision.BASE_LABEL: upstream, provision.SEMGREP_LABEL: "core-1.190.0"}}}
+        upstream = (provision.SCANNER_BASE if "vibeaudit-semgrep" in path or "vibeaudit-zap" in path else DIGEST)
+        return 200, {"Id": "sha256:" + "c" * 64, "Config": {"Labels": {provision.BASE_LABEL: upstream, provision.SEMGREP_LABEL: "core-1.190.0", "org.vibeaudit.zap.jar": provision.ZAP_JAR}}}
     monkeypatch.setattr(provision, "docker_api", inspect)
     out = tmp_path / "profile.json"
     monkeypatch.setattr(sys, "argv", ["provision-runtime.py", "--output", str(out)])

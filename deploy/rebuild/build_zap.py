@@ -59,6 +59,8 @@ def build(root):
         for name, path in sorted((classes | payload).items()):
             result.writestr(zipfile.ZipInfo(name), path.read_bytes())
     receipt["jar_sha256"] = digest(jar)
+    if receipt["jar_sha256"] != "49458d1a9b43a3187b0a674ab835bf71e2bc07229cf2abb224402eedade8e90b":
+        raise ValueError("Rebuilt ZAP JAR differs from reviewed cross-host digest")
     (zap / "build.json").write_text(json.dumps(receipt, sort_keys=True, indent=2) + "\n")
     print("Built ZAP Core", receipt["jar_sha256"])
 

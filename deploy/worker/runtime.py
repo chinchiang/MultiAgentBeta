@@ -42,9 +42,14 @@ def assemble(node=False, python_tools=False, *, profile="combined"):
             sqlite, = (std / "lib-dynload").glob("_sqlite3.*.so")
             install(str(sqlite))
             binaries.append(sqlite)
+            install("/native/libsqlite3.so.0", "/usr/lib/libsqlite3.so.0")
         site = std / "site-packages"
         shutil.copytree(site, lib / "site-packages", symlinks=True, ignore=lambda d, names: {
             n for n in names if n == "__pycache__" or (Path(d) == site and (n == "pip" or n.startswith("pip-")))})
+        if profile in {"combined", "pyrit"}:
+            # Keep the locked build closure intact, project only the text runtime.
+            for name in ("PIL", "pillow.libs", "pillow-13.0.0.dist-info", "reportlab", "reportlab-5.0.1.dist-info"):
+                shutil.rmtree(lib / "site-packages" / name)
         if profile in {"combined", "schemathesis"}:
             install("/usr/local/bin/st")
         if profile == "semgrep":
@@ -86,6 +91,8 @@ def assemble(node=False, python_tools=False, *, profile="combined"):
             raise ValueError(listing)
         paths.update(re.findall(r"(?:^\s*|=> )(/\S+) \(", listing, re.M))
     for lib in sorted(paths):
+        if Path(lib).name == "libsqlite3.so.0" and (ROOT / "usr/lib/libsqlite3.so.0").is_file():
+            continue
         source = Path(lib).resolve(strict=True)
         if source == Path("/usr/local/lib/libpython3.12.so.1.0"):
             continue

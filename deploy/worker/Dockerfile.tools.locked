@@ -4,6 +4,10 @@ FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62
 FROM public.ecr.aws/docker/library/rust@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS base2048
 COPY base2048/ /build/
 RUN --mount=type=bind,from=buildpython,source=/usr/local,target=/opt/python,ro sh /build/build.sh
+ADD --checksum=sha256:1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8 https://sqlite.org/2026/sqlite-autoconf-3550000.tar.gz /sqlite.tar.gz
+RUN --network=none mkdir /src /sqlite-out && tar -xzf /sqlite.tar.gz --strip-components=1 -C /src \
+ && gcc -O2 -fPIC -shared -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_COLUMN_METADATA \
+    -DSQLITE_DQS=0 -DSQLITE_THREADSAFE=1 -Wl,-soname,libsqlite3.so.0 -o /sqlite-out/libsqlite3.so.0 /src/sqlite3.c -lm -ldl -lpthread
 
 FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS python-deps
 # apt reads the Debian archive as it stood on the base image's build day, so a rebuild installs the same packages, each
@@ -26,6 +30,7 @@ RUN --mount=type=bind,from=base2048,source=/wheels,target=/wheels,ro python3 -m 
 # only; it is built without build isolation, so its build backend is the hash-checked setuptools installed first
 # rather than an unpinned one fetched for an isolated build environment.
 COPY locks/python-build-requirements.txt /opt/python-build-versions.lock.txt
+COPY --from=base2048 /sqlite-out/libsqlite3.so.0 /native/libsqlite3.so.0
 COPY locks/python-requirements.txt /opt/python-tool-versions.lock.txt
 RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r /opt/python-build-versions.lock.txt \
  && pip install --no-cache-dir --require-hashes --only-binary :all: --no-binary ecoji --no-build-isolation \

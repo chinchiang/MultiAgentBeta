@@ -43,6 +43,7 @@ RUN --network=none python3 -I /verify_zap.py && mv /build/ZAP_2.17.1 /zap && cp 
 RUN --network=none python3 -I /build_zap.py
 
 FROM scratch
+LABEL org.opencontainers.image.base.name="public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14" org.vibeaudit.zap.jar="49458d1a9b43a3187b0a674ab835bf71e2bc07229cf2abb224402eedade8e90b"
 COPY --from=verified /zap/build.json /zap/
 COPY --from=verified /rootfs/ /
 COPY --from=verified /zap/zap-2.17.1.jar /zap/

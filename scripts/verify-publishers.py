@@ -1,4 +1,4 @@
-"""Require GitHub-signed build provenance for each locked upstream OCI index."""
+"""Verify production sources. Retired OCI publisher checks are available for historical comparisons."""
 import json
 from pathlib import Path
 import re
@@ -36,8 +36,27 @@ def verify(lock):
         raise ValueError("Publisher verification incomplete: " + ", ".join(failed))
 
 
+def verify_zap():
+    recipe = (ROOT / "deploy/rebuild/Dockerfile.zap").read_text()
+    for repo, revision in (("zap-admin", "3fa437d1c0065590e12fc58bd31b31fd8f494224"),
+                           ("zaproxy", "4e3ddc14f423d433dccc6ebd81c474beb3f8078c")):
+        if revision not in recipe:
+            raise ValueError("Unexpected ZAP source reference")
+        data = json.loads(subprocess.check_output(["gh", "api", f"repos/zaproxy/{repo}/commits/{revision}"], timeout=60))
+        proof = data["commit"]["verification"]
+        if data["sha"] != revision or proof["verified"] is not True or proof["reason"] != "valid":
+            raise ValueError(f"Unverified source for {repo}")
+
+
 if __name__ == "__main__":
     try:
-        verify(json.loads((ROOT / "deploy/external-images.lock.json").read_text(encoding="utf-8")))
+        if sys.argv[1:] == ["--historical-oci"]:
+            verify(json.loads((ROOT / "deploy/external-images.lock.json").read_text(encoding="utf-8")))
+        elif sys.argv[1:] in ([], ["--zap"]):
+            verify_zap()
+            if not sys.argv[1:]:
+                subprocess.run(["bash", "scripts/verify-semgrep-wheel.sh"], check=True)
+        else:
+            raise ValueError("Unknown publisher scope")
     except ValueError as error:
         sys.exit(str(error))

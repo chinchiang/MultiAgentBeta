@@ -304,3 +304,38 @@ def test_offline_zap_compiles_source_after_input_verification():
     offline = runpy.run_path(str(ROOT / "scripts/rebuild-candidate.py"))["offline_recipe"]("zap", recipe)
     assert offline.index("/verify_zap.py") < offline.index("/build_zap.py") < offline.index("FROM scratch")
     assert "/zap/build.json" in offline
+
+
+def test_zap_publisher_rejects_unsigned_and_substituted_commits(monkeypatch):
+    import subprocess
+
+    policy = runpy.run_path(str(ROOT / "scripts/verify-publishers.py"))
+    state = {"verified": True, "reason": "valid"}
+    revision = None
+
+    def lookup(command, timeout):
+        assert command[:2] == ["gh", "api"] and timeout > 0
+        return json.dumps({"sha": revision or command[-1].split("/")[-1], "commit": {"verification": state}})
+
+    monkeypatch.setattr(subprocess, "check_output", lookup)
+    policy["verify_zap"]()
+    state["verified"] = False
+    with pytest.raises(ValueError, match="Unverified"):
+        policy["verify_zap"]()
+    state["verified"] = True
+    revision = "0" * 40
+    with pytest.raises(ValueError, match="Unverified"):
+        policy["verify_zap"]()
+
+
+def test_sqlite_runtime_and_rebuild_share_the_reviewed_recipe():
+    build = (ROOT / "deploy/rebuild/Dockerfile.sqlite").read_text().split("\n", 1)[1].split("FROM scratch")[0]
+    assert "ADD --checksum=sha256:" in build and "RUN --network=none" in build
+    for path in ("deploy/worker/Dockerfile.tools.locked", "deploy/rebuild/Dockerfile.tools"):
+        recipe = (ROOT / path).read_text()
+        assert recipe.count(build) == 1
+        assert "ENABLE_FTS5" not in recipe and "ENABLE_SESSION" not in recipe
+        assert "COPY --from=base2048 /sqlite-out/libsqlite3.so.0 /native/libsqlite3.so.0" in recipe
+    for pin in ("pkg:pypi/pillow@13.0.0", "pkg:pypi/reportlab@5.0.1", "pkg:deb/debian/libsqlite3-0@old"):
+        with pytest.raises(ValueError, match="Unexpected"):
+            AUDIT["required_packages"]("tools", {pin}, [{"Class": "lang-pkgs", "Type": "python-pkg"}])

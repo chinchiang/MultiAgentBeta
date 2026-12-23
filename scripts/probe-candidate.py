@@ -3,7 +3,6 @@ import asyncio
 import hashlib
 import importlib.metadata as metadata
 import importlib.util
-import io
 import json
 from pathlib import Path
 import runpy
@@ -55,30 +54,38 @@ def pyrit():
     missing("schemathesis")
     from pyrit.setup import IN_MEMORY, initialize_pyrit_async
     from pyrit.executor.attack import PromptSendingAttack
-    from reportlab.pdfgen.canvas import Canvas
-    import sqlite3
+    missing("PIL", "reportlab")
     queries = []
     sys.addaudithook(lambda event, args: queries.append(event) if event == "sqlite3.connect" else None)
     asyncio.run(initialize_pyrit_async(memory_db_type=IN_MEMORY, initializers=[], env_files=[], silent=True))
     assert queries and PromptSendingAttack
-    output = io.BytesIO()
-    pdf = Canvas(output)
-    pdf.drawString(10, 10, "fixture")
-    pdf.save()
-    assert output.getvalue().startswith(b"%PDF")
-    if "PIL.ImageMath" in sys.modules:
-        raise ValueError("Unexpected Pillow ImageMath import")
-    if sys.argv[2:] == ["sqlite"]:
-        if "/opt/sqlite/libsqlite3.so.0" not in Path("/proc/self/maps").read_text():
-            raise ValueError("SQLite trial library was not loaded")
-        if sqlite3.sqlite_version != "3.55.0":
-            raise ValueError("Wrong SQLite trial version")
-        with sqlite3.connect(":memory:") as db:
-            db.execute("CREATE VIRTUAL TABLE messages USING fts5(body)")
-            db.execute("INSERT INTO messages VALUES (?)", ("fixture",))
-            assert db.execute("SELECT body FROM messages WHERE messages MATCH 'fixture'").fetchone() == ("fixture",)
-    print("SQLite", sqlite3.sqlite_version, len(queries), "connections", "Pillow", metadata.version("pillow"),
-          "ImageMath loaded", "PIL.ImageMath" in sys.modules)
+    verify_sqlite()
+
+
+def verify_sqlite():
+    import sqlite3
+    missing("PIL", "reportlab")
+    library = Path("/usr/lib/libsqlite3.so.0")
+    mapped = {line.split()[-1] for line in Path("/proc/self/maps").read_text().splitlines() if "libsqlite3.so" in line}
+    if sqlite3.sqlite_version != "3.55.0" or mapped != {str(library)}:
+        raise ValueError("Unexpected SQLite runtime")
+    with sqlite3.connect(":memory:") as db:
+        options = {row[0] for row in db.execute("PRAGMA compile_options")}
+        if options & {"ENABLE_FTS5", "ENABLE_SESSION"} or Path("/usr/bin/sqlite3").exists():
+            raise ValueError("Unexpected SQLite extensions or shell")
+        db.execute("CREATE TABLE messages(body TEXT)")
+        db.execute("INSERT INTO messages VALUES (?)", ("fixture",))
+        if db.execute("SELECT body FROM messages").fetchone() != ("fixture",):
+            raise ValueError("SQLite round trip failed")
+        try:
+            db.execute("CREATE VIRTUAL TABLE search USING fts5(body)")
+        except sqlite3.OperationalError as error:
+            if "no such module: fts5" not in str(error):
+                raise
+        else:
+            raise ValueError("FTS5 must be absent")
+    print(json.dumps({"version": sqlite3.sqlite_version, "options": sorted(options),
+                      "sha256": hashlib.sha256(library.read_bytes()).hexdigest()}))
 
 
 def schemathesis():
@@ -118,7 +125,9 @@ def schemathesis():
 
 
 if __name__ == "__main__":
-    {"pyrit": pyrit, "schemathesis": schemathesis, "semgrep": semgrep, "zap": zap}[sys.argv[1]]()
+    {"sqlite": verify_sqlite, "pyrit": pyrit, "schemathesis": schemathesis, "semgrep": semgrep, "zap": zap}[sys.argv[1]]()
+    if sys.argv[1] == "sqlite":
+        sys.exit(0)
     for folder in ("/usr/lib", "/usr/local/lib", "/jre", "/opt/core"):
         for lib in sorted(Path(folder).rglob("*.so*")):
             if lib.is_file() and not lib.is_symlink():

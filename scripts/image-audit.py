@@ -49,6 +49,8 @@ def required_packages(role, actual, results):
         raise ValueError("Missing language scan")
     required = {"pkg:deb/debian/base-files@13.8+deb13u8", "pkg:deb/debian/libc6@2.41-12+deb13u6"}
     if role == "tools":
+        if any(p.startswith(("pkg:pypi/pillow@", "pkg:pypi/reportlab@", "pkg:deb/debian/libsqlite3-0@")) for p in actual):
+            raise ValueError("Unexpected image/PDF dependency or Debian SQLite")
         if any(p.startswith("pkg:pypi/pip@") for p in actual):
             raise ValueError("Unexpected installer in Python runtime")
         if "node-pkg" in types or any(p.startswith("pkg:npm/") for p in actual):
@@ -278,6 +280,19 @@ def audit(name, image, out, cache, required_arch=None):
                                "--tool-runtime", "node" if name == "tools-node" else "python"], check=True)
         declared = read(path)
     scan_archive(image_id, out, cache)
+    if name == "tools":
+        # Trivy does not identify a standalone SQLite .so as a Debian package.
+        receipt = subprocess.check_output(["docker", "run", "--rm", "--network=none", "--read-only",
+                                           "--cap-drop=ALL", "--security-opt=no-new-privileges",
+                                           "-v", f"{ROOT}/scripts/probe-candidate.py:/probe.py:ro",
+                                           image_id, "-I", "/probe.py", "sqlite"], timeout=60)
+        (out / "sqlite.json").write_bytes(receipt)
+        measured = read(out / "sqlite.json")
+        native, = [c for c in declared["components"] if c["name"] == "sqlite"]
+        if measured["version"] != native["version"] or not re.fullmatch("[0-9a-f]{64}", measured["sha256"]):
+            raise ValueError("Unexpected SQLite build")
+        native["hashes"] = [{"alg": "SHA-256", "content": measured["sha256"]}]
+        (out / "measured.cdx.json").write_text(json.dumps(declared, indent=2) + "\n", encoding="utf-8")
     result = assess(image_id, read(out / "inventory.cdx.json"), read(out / "vulnerabilities.json"),
                     read(cache / "db/metadata.json"), declared, role=name)
     if declared:

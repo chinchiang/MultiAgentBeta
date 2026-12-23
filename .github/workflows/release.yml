@@ -32,7 +32,10 @@ jobs:
       - run: python3 scripts/release-environment.py "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
-      - name: Verify upstream OCI publisher identities before packaging
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Verify signed ZAP inputs and Semgrep wheel provenance
         run: python3 scripts/verify-publishers.py
         env:
           GH_TOKEN: ${{ github.token }}
@@ -113,7 +116,7 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: release/*
-      - name: Attest the independently rebuilt ZAP Core candidate
+      - name: Attest the independently rebuilt ZAP Core runtime
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: zap-2.17.1.jar
