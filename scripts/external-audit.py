@@ -1,5 +1,6 @@
 """Check pinned third-party OCI images without executing their entrypoints."""
 import argparse
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -37,6 +38,25 @@ def verify_image(child, raw, info, arch):
     return config
 
 
+def critical_changes(role, scan):
+    """Track #215 findings across severity changes without changing release policy."""
+    with (ROOT / "docs/phase-2-6-7-critical.csv").open(encoding="utf-8", newline="") as stream:
+        previous = {row["advisory"] for row in csv.DictReader(stream) if row["role"] == role}
+    observed = {}
+    critical = set()
+    for result in scan["Results"]:
+        for item in result.get("Vulnerabilities", []):
+            key = item["VulnerabilityID"]
+            if item["Severity"] == "CRITICAL":
+                critical.add(key)
+            if key in previous:
+                observed.setdefault(key, []).append({"package": item["PkgName"], "severity": item["Severity"],
+                                                     "version": item["InstalledVersion"], "fixed": item.get("FixedVersion")})
+    return {"still_critical": sorted(previous & critical), "new_critical": sorted(critical - previous),
+            "other_severity": sorted(set(observed) - critical), "not_detected": sorted(previous - observed.keys()),
+            "matches": observed}
+
+
 def external_report(role, image, bill, scan, db):
     result = audit["assess"](image, bill, scan, db, external=True)
     types = {r.get("Type") for r in scan["Results"] if r.get("Class") == "lang-pkgs"}
@@ -47,7 +67,8 @@ def external_report(role, image, bill, scan, db):
              "severity": v["Severity"], "fixed": v.get("FixedVersion"), "target": r["Target"]}
             for r in scan["Results"] for v in r.get("Vulnerabilities", []) if v["Severity"] in {"HIGH", "CRITICAL"}]
     # No third-party findings have been accepted. Never derive allowances from the current scan.
-    result.update(role=role, regressions=hits, components=len(bill["components"]))
+    result.update(role=role, regressions=hits, components=len(bill["components"]),
+                  critical_changes=critical_changes(role, scan))
     return result
 
 

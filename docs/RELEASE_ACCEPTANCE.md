@@ -2,6 +2,12 @@
 
 **2026-12-22 判定：阻擋發行。** 合併程式碼不會發布產品。歷史整合收據對應當時的映像。新版本仍需完成下列驗收。
 
+## Phase 2.6.7 第三方映像重大公告
+
+[初始清單](phase-2-6-7-critical.csv)記錄 [#215 稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51188320670) 的 29 個重大公告。兩個架構各有 Semgrep 21 次、ZAP 48 次套件命中。三個公告同時影響兩個映像。平台維護者須審查每個架構的 summary.json 內 critical_changes，核對相同公告是否仍為重大、改列其他等級或未再偵測，並另查新增重大公告。未再偵測不證明弱點不可達。保留所有 HIGH 和 CRITICAL 阻擋。
+
+Semgrep 1.190.0 與 ZAP 2.17.1 以多架構摘要固定。部署前須重新拉取並產生執行設定。舊收據只適用原映像。更新後須驗證掃描器輸出、ZAP 自動化工作與隔離清理。
+
 ## Phase 2.6.5 Python 工具映像
 
 從鎖定的建置環境複製 Python、工具及必要共用函式庫，保留 14 個 Debian 套件的版本與著作權記錄。對照 #213 的 89 個套件，排除套件管理器、Shell 與 util-linux。僅保留原先已審查的六筆 SQLite 命中作為回歸比較，所有 HIGH 仍阻擋發行。原生 CP1255、CP1258 轉碼必須停用。必須在兩架構重建、比對軟體物料清單（SBOM）並完成工具整合測試。
@@ -79,6 +85,12 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 # Phase 2.5 security remediation and release acceptance
 
 **Release blocked on 2026-12-22.** Merging does not publish a release. Historical integration receipts cover earlier images. The new build still needs the checks below.
+
+## Phase 2.6.7 Critical external image advisories
+
+The [initial register](phase-2-6-7-critical.csv) covers 29 critical IDs from the [#215 audit](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51188320670). Each architecture recorded 21 Semgrep and 48 ZAP package matches. Three IDs affected both images. Platform maintainers review critical_changes in each architecture's summary.json for persistent critical findings, severity changes, IDs no longer detected and new critical IDs. Absence from a scan cannot establish unreachability. All HIGH and CRITICAL findings still block release.
+
+Semgrep 1.190.0 and ZAP 2.17.1 are pinned by multi-platform digest. Pull both and regenerate the runtime profile before deployment. Old receipts cover only the original images. Verify scanner output, ZAP automation and isolated cleanup after updates.
 
 ## Phase 2.6.5 Python tool image
 

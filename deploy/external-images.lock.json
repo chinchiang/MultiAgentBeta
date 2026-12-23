@@ -1,16 +1,16 @@
 {
   "semgrep": {
-    "reference": "semgrep/semgrep@sha256:6fe804189b0cc51d2f174882a228666ddb8835685bced62ab3aa8b231b7e6af1",
+    "reference": "semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402",
     "platforms": {
-      "amd64": "sha256:5a8029dce1478ec21b3735d5d1e67c859027d64284024341ebc405870eb02009",
-      "arm64": "sha256:e7d6466bffd81a01df6be50dd8ca8a3706f2241c5d9b172624fe89655e683a2e"
+      "amd64": "sha256:0c0fe9fef107f51e1f5b14be4214f6763da376af817efef17e30a859671dbdf9",
+      "arm64": "sha256:82f057d07952bcd966c988de398c4547159d3a8efe368affd6c47b2c9277d567"
     }
   },
   "zap": {
-    "reference": "ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef",
+    "reference": "ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c",
     "platforms": {
-      "amd64": "sha256:71db37cd5b75663b35758d10aaec05bf6fbac23f5020e3046c70e628a5f84efa",
-      "arm64": "sha256:05cbf4cab5d2fdaef55b0cd0b586f22d0ce4f75e0995f3cea2db23afbbdfd2f8"
+      "amd64": "sha256:5ca82326d46caeb263d64ace43af453219ba1c86375017d079b315680e24e2d7",
+      "arm64": "sha256:83c3f2f52905ef90a19873f831ec1729aa0fc3032298172e329770b7a5c6b44a"
     }
   }
 }

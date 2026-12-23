@@ -39,7 +39,7 @@ def test_external_high_is_blocked_and_missing_language_evidence_fails_closed():
     image = "sha256:" + "a" * 64
     db = {"UpdatedAt": datetime.now(UTC).isoformat()}
     bill = {"metadata": {"component": {"properties": [{"name": "aquasecurity:trivy:ImageID", "value": image}]}},
-            "components": [{"purl": "pkg:apk/alpine/example@1"}, {"purl": "pkg:pypi/semgrep@1.153.0"}]}
+            "components": [{"purl": "pkg:apk/alpine/example@1"}, {"purl": "pkg:pypi/semgrep@1.190.0"}]}
     scan = {"Metadata": {"ImageID": image}, "Results": [{"Class": "os-pkgs", "Target": "linux",
             "Vulnerabilities": [{"VulnerabilityID": "test", "Severity": "HIGH", "PkgName": "example",
                                  "InstalledVersion": "1"}]}, {"Class": "lang-pkgs", "Type": "python-pkg"}]}
@@ -63,3 +63,22 @@ def test_extra_packages_require_exact_paths_and_license():
     bill["components"][0]["properties"][0]["value"] = "/different"
     with pytest.raises(ValueError, match="origin"):
         check(role, bill, pins, lock)
+
+
+def test_initial_critical_inventory_tracks_all_ids_without_waivers():
+    import csv
+    with (ROOT / "docs/phase-2-6-7-critical.csv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == 69 and len({row["advisory"] for row in rows}) == 29
+    assert all(row["architectures"] == "amd64|arm64" for row in rows)
+    previous = {r["advisory"] for r in rows if r["role"] == "semgrep"}
+    assert len(previous) == 7
+    first, second, *rest = sorted(previous)
+    hits = [{"VulnerabilityID": key, "PkgName": "component", "InstalledVersion": "2", "Severity": severity}
+            for key, severity in [(first, "HIGH"), (second, "CRITICAL"), (second, "LOW"), ("new", "CRITICAL")]]
+    changes = EXTERNAL["critical_changes"]("semgrep", {"Results": [{"Vulnerabilities": hits}]})
+    assert changes["still_critical"] == [second]
+    assert changes["other_severity"] == [first]
+    assert changes["not_detected"] == rest
+    assert changes["new_critical"] == ["new"]
+    assert len(changes["matches"][second]) == 2

@@ -45,8 +45,8 @@ docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1
 docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0-va2 deploy
 docker build --target tools-python -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-python:integration deploy/worker
 docker build --target tools-node -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-node:integration deploy/worker
-docker pull semgrep/semgrep@sha256:6fe804189b0cc51d2f174882a228666ddb8835685bced62ab3aa8b231b7e6af1  # 1.153.0
-docker pull ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef  # 2.17.0
+docker pull semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402  # 1.190.0
+docker pull ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c  # 2.17.1
 ```
 
 兩個工具映像需各自建置。PyRIT、Schemathesis 使用 `tools-python`。Promptfoo、Playwright 使用 `tools-node`，僅保留隔離入口需要的 Python 環境。Promptfoo 啟動檔的第一行改為直接使用固定的 Node 路徑。此變更保留套件來源雜湊，實際映像以 ID 驗證。重新執行下節的設定產生器，舊的共用映像 ID 不適用。
@@ -150,8 +150,8 @@ docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1
 docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0-va2 deploy
 docker build --target tools-python -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-python:integration deploy/worker
 docker build --target tools-node -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-node:integration deploy/worker
-docker pull semgrep/semgrep@sha256:6fe804189b0cc51d2f174882a228666ddb8835685bced62ab3aa8b231b7e6af1  # 1.153.0
-docker pull ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef  # 2.17.0
+docker pull semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402  # 1.190.0
+docker pull ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c  # 2.17.1
 ```
 
 Build both targets. PyRIT and Schemathesis use `tools-python`. Promptfoo and Playwright use `tools-node` with a minimal Python worker entry point. The Promptfoo launcher uses the pinned Node path directly. Package hashes identify source artifacts. Verify deployed images by ID. Regenerate the runtime profile below to replace shared IDs.
