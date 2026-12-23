@@ -1,4 +1,4 @@
-FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS buildpython
+FROM public.ecr.aws/docker/library/python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS buildpython
 # Independent APT verification of the exact archive used for the scratch runtime.
 RUN printf '%s\n' 'Types: deb' 'URIs: https://snapshot.debian.org/archive/debian/20261222T000000Z' \
     'Suites: sid' 'Components: main' 'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \

@@ -360,7 +360,7 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     ]
     # Only the node executable ships from the Node stage.
     assert [c["purl"] for c in kinds["pkg:oci"]] == [
-        "pkg:oci/python@sha256%3Ad348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14?repository_url=public.ecr.aws/docker/library/python",
+        "pkg:oci/python@sha256%3Adf5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76?repository_url=public.ecr.aws/docker/library/python",
     ]
     node_stage = "pkg:oci/node@sha256%3A57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202?repository_url=public.ecr.aws/docker/library/node"
     copied = {c["purl"]: c for c in bill["components"] if c.get("pedigree")}

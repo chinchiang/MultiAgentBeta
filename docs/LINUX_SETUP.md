@@ -40,7 +40,7 @@ export VIBEAUDIT_SOURCE_ROOTS='/srv/authorized-test-sources'
 Worker 與掃描器的 `-va2` 映像以空白檔案系統（scratch）起始，保留隔離執行入口需要的 Python 及其函式庫。只從固定摘要的建置階段複製檔案，連同對應的 Debian 套件紀錄及授權一併保留。沒有 shell、pip 或 SQLite。升級後請重新產生執行設定，確認兩個原生架構的套件清單與整合測試。
 
 ```sh
-docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 -t vibeaudit-worker:test deploy/worker
+docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 -t vibeaudit-worker:test deploy/worker
 docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1-va2 deploy
 docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0-va2 deploy
 docker build --target tools-python -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-python:integration deploy/worker
@@ -152,7 +152,7 @@ The USER/PASSWORD above are placeholders. Validation uses a local peer role in W
 The worker and `-va2` scanners start from scratch and include Python and libraries needed by the isolated worker entry point. Files come from digest-pinned stages with Debian package records and licenses. The images omit the shell, pip and SQLite. Regenerate the runtime profile after upgrading and check both native inventories and integration tests.
 
 ```sh
-docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 -t vibeaudit-worker:test deploy/worker
+docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 -t vibeaudit-worker:test deploy/worker
 docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1-va2 deploy
 docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0-va2 deploy
 docker build --target tools-python -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-python:integration deploy/worker

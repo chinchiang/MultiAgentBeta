@@ -1,5 +1,5 @@
 FROM ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c AS upstream
-FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS buildpython
+FROM public.ecr.aws/docker/library/python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS buildpython
 RUN snapshot=20261220T000000Z \
  && printf '%s\n' \
     'Types: deb' "URIs: https://snapshot.debian.org/archive/debian/$snapshot" 'Suites: trixie trixie-updates' \
