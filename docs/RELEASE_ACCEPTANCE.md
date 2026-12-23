@@ -2,6 +2,12 @@
 
 **2026-12-22 判定：阻擋發行。** 合併程式碼不會發布產品。歷史整合收據對應當時的映像。新版本仍需完成下列驗收。
 
+## Phase 2.6.16 正式映像的 glibc 驗收
+
+八種映像各在 amd64、arm64 從固定的 Debian sid 二進位套件 libc6 2.44-6 離線替換所需檔案。其餘基底沿用 trixie，混用發行版須重新驗證相容性。這項建置未自行編譯 glibc。
+
+Trivy 依 Debian 13 比對的 HIGH 原始結果保留。只有 [Debian 公告](https://security-tracker.debian.org/tracker/CVE-2026-146838) 的 sid 修補狀態、簽署索引、套件雜湊、匯出的函式庫、實際載入器及映像身分均吻合，才將該映像唯一符合的紀錄標為已修補。缺證、重複命中或其他未解決的 HIGH、CRITICAL 均阻擋發行。更新 sid 版本時重新審查兩種架構。
+
 ## Phase 2.6.15 純文字建置與發行資格
 
 PyRIT 1.1.0 的上游 wheel 與原始中繼資料均依雜湊驗證。文字建置僅修改 METADATA 與 RECORD，將 Pillow、ReportLab 的相依條件改為本地選用項目 vibeaudit-media。建置不啟用該項目，不提供媒體功能。建置與執行均拒絕這兩個套件，斷網執行 pip check。上游版本繼續接受 OSV 稽核。
@@ -155,6 +161,12 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 # Phase 2.5 security remediation and release acceptance
 
 **Release blocked on 2026-12-22.** Merging does not publish a release. Historical integration receipts cover earlier images. The new build still needs the checks below.
+
+## Phase 2.6.16 Runtime glibc acceptance
+
+All eight images project required files offline from pinned Debian sid libc6 2.44-6 binaries on amd64 and arm64. The remaining base stays on trixie. Mixing suites requires compatibility tests. This build does not compile glibc from source.
+
+Keep raw Debian 13 Trivy HIGH results. Mark only a unique matching finding per image fixed after checking the [Debian advisory](https://security-tracker.debian.org/tracker/CVE-2026-146838) for sid, signed indexes, package hash, exported libraries, mapped interpreter and image identity. Missing evidence, duplicate matches and other unresolved HIGH or CRITICAL findings block release. Review both architectures on sid version changes.
 
 ## Phase 2.6.15 Text build and release eligibility
 

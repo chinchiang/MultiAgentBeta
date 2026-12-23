@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import uuid
@@ -47,7 +48,7 @@ def required_packages(role, actual, results):
     types = {r.get("Type") for r in results if r.get("Class") == "lang-pkgs"}
     if role in {"tools", "schemathesis"} and "python-pkg" not in types:
         raise ValueError("Missing language scan")
-    required = {"pkg:deb/debian/base-files@13.8+deb13u8", "pkg:deb/debian/libc6@2.41-12+deb13u6"}
+    required = {"pkg:deb/debian/base-files@13.8+deb13u8", "pkg:deb/debian/libc6@2.44-6"}
     if role == "tools":
         if any(p.startswith(("pkg:pypi/pillow@", "pkg:pypi/reportlab@", "pkg:deb/debian/libsqlite3-0@")) for p in actual):
             raise ValueError("Unexpected image/PDF dependency or Debian SQLite")
@@ -139,7 +140,24 @@ def known_high(path):
                 for entry in row["current_amd64_and_fixes"].split(" | ")}
 
 
-def advisory_diff(directory, roles, baseline=ROOT / BASELINE, *, arch=None):
+def verify_runtime_source(result, out, arch):
+    # A local audit without independent evidence retains every raw scanner blocker.
+    reference = os.getenv("GLIBC_REFERENCE")
+    if not reference:
+        if os.getenv("GITHUB_ACTIONS") == "true":
+            raise ValueError("Missing independent glibc verification")
+        return None
+    verifier = runpy.run_path(str(ROOT / "scripts/glibc-proof.py"))
+    proof = verifier["verify"](result["image"], arch, Path(reference))
+    match = verifier["fixed_match"](read(out / "vulnerabilities.json"), proof)
+    proof["fixed_match"] = match
+    (out / "glibc.json").write_text(json.dumps(proof, indent=2) + "\n")
+    result["unresolved_high"] = result["severity"].get("HIGH", 0) - int(match is not None)
+    result["blocked"] = bool(result["missing"] or result["unresolved_high"] or result["severity"].get("CRITICAL"))
+    return match
+
+
+def advisory_diff(directory, roles, baseline=ROOT / BASELINE, *, arch=None, fixed=None):
     """A known ID in a different image, package or version is a new exposure."""
     if len(roles) != 6 or set(roles) != {"worker", "tools", "tools-node", "schemathesis", *SCANNERS}:
         raise ValueError("Incomplete image set")
@@ -153,6 +171,8 @@ def advisory_diff(directory, roles, baseline=ROOT / BASELINE, *, arch=None):
         for result in data["Results"]:
             for item in result.get("Vulnerabilities", []):
                 if item["Severity"] in {"HIGH", "CRITICAL"}:
+                    if (fixed or {}).get(role) == (item["VulnerabilityID"], item["PkgName"], item["InstalledVersion"], item["Severity"]):
+                        continue
                     key = f"{role}/{item['PkgName']}@{item['InstalledVersion']}"
                     if result.get("Type") == "gobinary" or (arch and result.get("Type") != "debian"):
                         embedded.add(key)
@@ -166,7 +186,7 @@ def advisory_diff(directory, roles, baseline=ROOT / BASELINE, *, arch=None):
             "regressions": regressions}
 
 
-def openvex(directory, roles):
+def openvex(directory, roles, fixed=None):
     """Record observed image IDs without treating a scanner match as an exploitability decision."""
     products = {}
     for role in roles:
@@ -175,12 +195,14 @@ def openvex(directory, roles):
         for result in scan["Results"]:
             for item in result.get("Vulnerabilities", []):
                 if item["Severity"] in {"HIGH", "CRITICAL"}:
-                    products.setdefault(item["VulnerabilityID"], set()).add("urn:" + image)
+                    match = (item["VulnerabilityID"], item["PkgName"], item["InstalledVersion"], item["Severity"])
+                    status = "fixed" if (fixed or {}).get(role) == match else "under_investigation"
+                    products.setdefault((item["VulnerabilityID"], status), set()).add("urn:" + image)
     return {"@context": "https://openvex.dev/ns/v0.2.0", "@id": uuid.uuid4().urn,
             "author": "Vibe Audit image inventory", "timestamp": datetime.now(UTC).isoformat(), "version": 1,
-            "statements": [{"vulnerability": {"name": identifier}, "status": "under_investigation",
+            "statements": [{"vulnerability": {"name": identifier}, "status": status,
                             "products": [{"@id": image} for image in sorted(images)]}
-                           for identifier, images in sorted(products.items())]}
+                           for (identifier, status), images in sorted(products.items())]}
 
 
 def blocked_for_pr(changes, summaries):
@@ -304,6 +326,7 @@ def audit(name, image, out, cache, required_arch=None):
     if observed != locked:
         raise ValueError(f"Debian inventory mismatch for {name}/{arch}: {sorted(observed ^ locked)}")
     result.update(architecture=arch, role=name)
+    result["verified_fixed"] = verify_runtime_source(result, out, arch)
     (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(name, image_id, arch, result["severity"], len(result["missing"]), "missing")
     if os.environ.get("GITHUB_ACTIONS") == "true":
@@ -340,10 +363,13 @@ if __name__ == "__main__":
         parser.error("Expected one architecture per comparison")
     if args.pr_baseline and args.pr_baseline.suffix == ".json":
         reject_downgrades(read(args.pr_baseline), read(ROOT / BASELINE), summaries[0]["architecture"])
-    changes = advisory_diff(args.directory, roles, args.pr_baseline or ROOT / BASELINE, arch=summaries[0]["architecture"])
+    fixed = {s["role"]: s["verified_fixed"] for s in summaries if s["verified_fixed"]}
+    changes = advisory_diff(args.directory, roles, args.pr_baseline or ROOT / BASELINE,
+                            arch=summaries[0]["architecture"], fixed=fixed)
+    changes["verified_fixed"] = fixed
     changes["release_blocked"] = any(s["blocked"] for s in summaries)
     changes["pr_blocked"] = blocked_for_pr(changes, summaries)
-    (args.directory / "openvex.json").write_text(json.dumps(openvex(args.directory, roles), indent=2) + "\n", encoding="utf-8")
+    (args.directory / "openvex.json").write_text(json.dumps(openvex(args.directory, roles, fixed), indent=2) + "\n", encoding="utf-8")
     (args.directory / "advisory-diff.json").write_text(json.dumps(changes, indent=2) + "\n", encoding="utf-8")
     print(f"New or critical image matches: {len(changes['regressions'])}, release blocked: {changes['release_blocked']}")
     sys.exit(int(changes["pr_blocked" if args.pr_baseline else "release_blocked"]))

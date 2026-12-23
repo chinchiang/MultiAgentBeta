@@ -21,8 +21,13 @@ RUN --network=none set -eu; \
     sed '/^Creation date:/d' /before > /old-certs; \
     sed '/^Creation date:/d' /after > /new-certs; \
     cmp /old-certs /new-certs
+COPY worker/glibc.py /glibc.py
+USER _apt
+RUN python3 -I /glibc.py download
+USER root
 COPY worker/runtime.py external/zap_runtime.py /builder/
 RUN --network=none python3 /builder/zap_runtime.py
+RUN --network=none python3 -I /glibc.py project
 RUN apt-get -o Acquire::Retries=3 install -y --no-install-recommends openjdk-21-jdk-headless=21.0.13.1+2-1~deb13u1
 ADD --checksum=sha256:061e4954f5b7cbacdc60337f70308582029c44329fa34b38563f899eda72acc5 https://codeload.github.com/zaproxy/zaproxy/tar.gz/4e3ddc14f423d433dccc6ebd81c474beb3f8078c /zap.tar.gz
 ADD --checksum=sha256:ea7f7ba912748c42b6c2ee63ddf5fbd9d0d4276273e36b1c6a6bb2e70d13cd89 https://repo.maven.apache.org/maven2/biz/aQute/bnd/biz.aQute.bnd.annotation/7.3.0/biz.aQute.bnd.annotation-7.3.0.jar /compile/

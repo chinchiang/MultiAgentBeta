@@ -401,3 +401,44 @@ def test_glibc_is_a_separate_unprivileged_trial_with_per_architecture_hashes():
     assert set(pins) == {"amd64", "arm64"} and len(set(pins.values())) == 2
     for path in ("deploy/worker/Dockerfile.tools.locked", "deploy/rebuild/Dockerfile.tools"):
         assert "Suites: sid" not in (ROOT / path).read_text()
+
+
+def test_glibc_fixed_match_is_unique_and_bound_to_scan():
+    probe = runpy.run_path(str(ROOT / "scripts/glibc-proof.py"))
+    proof = dict(image="image", architecture="amd64")
+    hit = dict(VulnerabilityID=probe["ADVISORY"], PkgName="libc6", InstalledVersion="2.44-6",
+               DataSource={"ID": "debian"}, Status="affected", Severity="HIGH",
+               PkgIdentifier={"PURL": "pkg:deb/debian/libc6@2.44-6?arch=amd64&distro=debian-13.8"})
+    row = dict(Class="os-pkgs", Type="debian", Vulnerabilities=[hit])
+    scan = dict(Metadata=dict(ImageID="image", OS=dict(Family="debian", Name="13.8")), Results=[row])
+    match = probe["fixed_match"]
+    assert match(scan, proof) == (probe["ADVISORY"], "libc6", "2.44-6", "HIGH")
+    with pytest.raises(ValueError):
+        match(scan, dict(proof, image="other"))
+    assert match(scan, dict(proof, architecture="arm64")) is None
+    for override in (dict(Severity="CRITICAL"), dict(InstalledVersion="2.41"), dict(FixedVersion="2.45"),
+                     dict(Status="unknown"), dict(DataSource={}), dict(PkgIdentifier={})):
+        row["Vulnerabilities"] = [dict(hit, **override)]
+        assert match(scan, proof) is None
+    row["Vulnerabilities"] = [hit, hit]
+    assert match(scan, proof) is None
+
+
+def test_glibc_package_projection_and_tracker_must_match():
+    probe = runpy.run_path(str(ROOT / "scripts/glibc-proof.py"))
+    package = probe["PACKAGE"]
+    files = {"/lib/libc.so.6": "a", "/lib/ld-linux-x86-64.so.2": "b"}
+    receipt = dict(architecture="amd64", version="2.44-6", files=files, mapped=list(files),
+                   package_sha256=package["DIGESTS"]["amd64"], source=package["ARCHIVE"] + "libc6_2.44-6_amd64.deb")
+    expected = {Path(p).name: v for p, v in files.items()}
+    check = probe["validate_projection"]
+    check(receipt, "amd64", expected, files)
+    for override in (dict(mapped=[]), dict(package_sha256="bad"), dict(architecture="arm64")):
+        with pytest.raises(ValueError):
+            check(dict(receipt, **override), "amd64", expected, files)
+    with pytest.raises(ValueError):
+        check(receipt, "amd64", expected, {})
+    sid = dict(status="resolved", fixed_version="2.43-10", repositories=dict(sid="2.44-6"))
+    probe["validate_tracker"]({"releases": {"sid": sid}})
+    with pytest.raises(ValueError):
+        probe["validate_tracker"]({"releases": {"sid": dict(sid, status="open")}})

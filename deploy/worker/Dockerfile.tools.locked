@@ -37,8 +37,13 @@ RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r /opt/pyth
     -r /opt/python-tool-versions.lock.txt
 COPY text_pyrit.py /text_pyrit.py
 RUN --network=none python3 -I /text_pyrit.py && pip check
+COPY glibc.py /glibc.py
+USER _apt
+RUN python3 -I /glibc.py download
+USER root
 COPY runtime.py /runtime.py
 RUN --network=none python3 -I /runtime.py --python-tools
+RUN --network=none python3 -I /glibc.py project
 
 FROM scratch AS tools-python
 COPY --from=python-deps /rootfs/ /
@@ -62,8 +67,13 @@ RUN --mount=type=bind,from=node,source=/usr/local/lib/node_modules/npm,target=/o
     test "$(node /opt/npm/bin/npm-cli.js --version)" = "$NPM_VERSION" \
  && node /opt/npm/bin/npm-cli.js ci --ignore-scripts --no-audit --no-fund \
  && ln -s /opt/vibe-tools/node_modules/.bin/promptfoo /usr/local/bin/promptfoo
+COPY glibc.py /glibc.py
+USER _apt
+RUN python3 -I /glibc.py download
+USER root
 COPY runtime.py /runtime.py
 RUN --network=none python3 -I /runtime.py --node
+RUN --network=none python3 -I /glibc.py project
 
 FROM scratch AS tools-node
 COPY --from=5 /rootfs/ /

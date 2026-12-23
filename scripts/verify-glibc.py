@@ -1,6 +1,8 @@
 """Offline check of the native converter exposure, independent of package CVE checks."""
 import ctypes
 import errno
+import hashlib
+import json
 import locale
 import os
 import sys
@@ -33,7 +35,19 @@ def verify():
         raise RuntimeError("Unexpected legacy charmap")
     if Path("/usr/lib/locale/locale-archive").exists() or any(Path("/usr/lib/locale").glob("yi_US*")):
         raise RuntimeError("Unexpected compiled legacy locale or uninspected locale archive")
-    print("glibc", libc.gnu_get_libc_version().decode(), "UTF-8 available, native CP1255/CP1258 disabled")
+    receipt = json.loads(Path("/usr/share/doc/libc6/projection.json").read_bytes())
+    maps = {line.split()[-1] for line in Path("/proc/self/maps").read_text().splitlines() if "/" in line}
+    if libc.gnu_get_libc_version() != b"2.44":
+        raise RuntimeError("Unexpected loaded glibc")
+    for name, expected in receipt["files"].items():
+        path = Path(name)
+        if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            raise RuntimeError("Changed glibc payload")
+    receipt["mapped"] = sorted(maps.intersection(receipt["files"]))
+    if not any(name.endswith("/libc.so.6") for name in receipt["mapped"]) or not any(
+            "/ld-linux-" in name for name in receipt["mapped"]):
+        raise RuntimeError("Missing mapped libc or interpreter")
+    print(json.dumps(receipt, sort_keys=True))
 
 
 if __name__ == "__main__":

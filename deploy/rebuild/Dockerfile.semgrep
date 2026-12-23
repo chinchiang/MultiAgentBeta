@@ -1,4 +1,8 @@
 FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS build
+COPY worker/glibc.py /glibc.py
+USER _apt
+RUN python3 -I /glibc.py download
+USER root
 COPY rebuild/semgrep.txt /lock.txt
 RUN pip download --no-deps --no-cache-dir --only-binary=:all: --require-hashes -r /lock.txt -d /wheels
 FROM build AS core-build
@@ -7,6 +11,7 @@ RUN --network=none pip install --target=/opt/wheel --no-index --find-links=/whee
  && mv semgrep/bin /opt/core && mv semgrep-1.190.0.dist-info /opt/metadata
 COPY worker/runtime.py /runtime.py
 RUN --network=none python3 -I -c 'import sys; sys.path.insert(0, "/"); import runtime; runtime.assemble(python_tools=True, profile="semgrep")'
+RUN --network=none python3 -I /glibc.py project
 
 FROM scratch
 LABEL org.opencontainers.image.base.name="public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14" org.vibeaudit.semgrep="core-1.190.0"

@@ -11,8 +11,13 @@ RUN [ -n "${BASE_IMAGE}" ] && [ "$(printf '%s\n' "${BASE_IMAGE}" | grep -c '')" 
     && [ "$(printf '%s\n' "${BASE_IMAGE}" | grep -Ex '[^@[:space:]]+@sha256:[0-9a-f]{64}')" = "${BASE_IMAGE}" ] \
     || { echo "BASE_IMAGE must be pinned by digest: <name>@sha256:<64 hex>" >&2; exit 1; } \
     && mkdir -p /rootfs
+COPY glibc.py /glibc.py
+USER _apt
+RUN python3 -I /glibc.py download
+USER root
 COPY runtime.py /build-runtime.py
 RUN --network=none python3 -I /build-runtime.py
+RUN --network=none python3 -I /glibc.py project
 
 FROM scratch
 ARG BASE_IMAGE

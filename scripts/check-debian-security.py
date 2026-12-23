@@ -61,6 +61,9 @@ def sqlite_status(data):
 if __name__ == "__main__":
     with urlopen(TRACKER, timeout=90) as response:
         data = json.load(response)
+        if sys.argv[1:] == ["--glibc"]:
+            print(json.dumps(data["glibc"]["CVE-2026-146838"], sort_keys=True))
+            raise SystemExit(0)
         if sys.argv[1:] == ["--sqlite"]:
             rows = sqlite_status(data)
         elif not sys.argv[1:]:

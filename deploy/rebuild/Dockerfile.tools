@@ -25,6 +25,10 @@ RUN snapshot=20261220T000000Z \
 
 COPY worker/locks/python*.txt /locks/
 COPY rebuild/select_lock.py rebuild/*.list /
+COPY worker/glibc.py /glibc.py
+USER _apt
+RUN python3 -I /glibc.py download
+USER root
 COPY worker/runtime.py /runtime.py
 ENV PIP_NO_COMPILE=1 PYTHONDONTWRITEBYTECODE=1
 
@@ -36,6 +40,7 @@ COPY rebuild/defer_sqlite.py /defer_sqlite.py
 RUN --network=none pip install --no-index --find-links=/wheelhouse --no-compile --require-hashes --only-binary=:all: -r /selected.txt && pip check
 RUN --network=none python3 -I /defer_sqlite.py
 RUN --network=none python3 -I -c 'import sys; sys.path.insert(0, "/"); import runtime; runtime.assemble(python_tools=True, profile="schemathesis")'
+RUN --network=none python3 -I /glibc.py project
 
 FROM python-deps AS pyrit-input
 COPY --from=base2048 /sqlite-out/libsqlite3.so.0 /native/libsqlite3.so.0
@@ -49,6 +54,7 @@ COPY worker/text_pyrit.py /text_pyrit.py
 FROM pyrit-input AS pyrit-build
 RUN --network=none pip install --no-index --find-links=/wheelhouse --no-compile --require-hashes --only-binary=:all: --no-binary ecoji --no-build-isolation --no-deps -r /selected.txt && python3 -I /text_pyrit.py && pip check
 RUN --network=none python3 -I -c 'import sys; sys.path.insert(0, "/"); import runtime; runtime.assemble(python_tools=True, profile="pyrit")'
+RUN --network=none python3 -I /glibc.py project
 
 FROM scratch AS schemathesis
 COPY --from=schema-build /limiter-changes.json /usr/share/doc/pyrate-limiter/local-changes.json

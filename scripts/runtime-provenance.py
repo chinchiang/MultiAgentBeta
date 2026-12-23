@@ -1,9 +1,11 @@
 """Bind the native audit receipts to the checked-out release inputs."""
 import argparse
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
 
 ROOT = Path(__file__).resolve().parents[1]
 RECIPES = {
@@ -38,6 +40,7 @@ def identity(summary, bill, scan, role, arch):
 def collect(root, revision):
     if not re.fullmatch("[a-f0-9]{40}", revision):
         raise ValueError("Expected commit SHA")
+    verifier = runpy.run_path(str(ROOT / "scripts/glibc-proof.py"))
     rows = []
     for runner, arch in (("ubuntu-24.04", "amd64"), ("ubuntu-24.04-arm", "arm64")):
         for role, recipe in RECIPES.items():
@@ -50,6 +53,23 @@ def collect(root, revision):
             row = dict(role=role, architecture=arch, image=image, recipe=recipe, scanner=summary["scanner"],
                        recipe_sha256=sha(ROOT / "deploy" / recipe), inventory_sha256=sha(bill), scan_sha256=sha(scan),
                        blocked=summary["blocked"], severity=summary["severity"])
+            proof = read(folder / "glibc.json")
+            verifier["validate_tracker"]({"releases": {"sid": proof["tracker"]}})
+            raw = read(scan)
+            match = verifier["fixed_match"](raw, proof)
+            counts = Counter(v["Severity"] for r in raw["Results"] for v in r.get("Vulnerabilities", []))
+            unresolved = counts["HIGH"] - int(match is not None)
+            if (counts != summary["severity"] or unresolved != summary["unresolved_high"]
+                    or unresolved or counts["CRITICAL"] or summary["missing"] or summary["blocked"]):
+                raise ValueError("Unresolved or inconsistent runtime findings")
+            fixed = list(match) if match else None
+            if (proof["image"] != image or proof["architecture"] != arch
+                    or proof["package_sha256"] != verifier["PACKAGE"]["DIGESTS"][arch]
+                    or proof["version"] != verifier["VERSION"] or proof["fixed_match"] != fixed
+                    or summary["verified_fixed"] != fixed or not proof["files"]):
+                raise ValueError("Unbound glibc proof")
+            row["glibc"] = proof
+            row["unresolved_high"] = summary["unresolved_high"]
             if role == "zap":
                 proof = read(folder / "build.json")
                 if (proof["jar_sha256"] not in (ROOT / "deploy" / recipe).read_text()

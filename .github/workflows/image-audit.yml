@@ -104,6 +104,11 @@ jobs:
           assert importlib.metadata.version("base2048") == "0.1.3+vibeaudit.1"
           data = bytes(range(256))
           assert base2048.decode(base2048.encode(data)) == data'
+      - name: Authenticate the runtime package independently through signed Debian APT indexes
+        run: |
+          bash scripts/retry-rate-limited.sh docker buildx build -f deploy/rebuild/Dockerfile.glibc --output "type=local,dest=$RUNNER_TEMP/loader" deploy
+          python scripts/check-debian-security.py --glibc > "$RUNNER_TEMP/loader/tracker.json"
+          echo "GLIBC_REFERENCE=$RUNNER_TEMP/loader" >> "$GITHUB_ENV"
       - name: Check final inventories, declared tool packages and operating system advisories
         run: |
           args=()
@@ -116,12 +121,6 @@ jobs:
           fi
           python scripts/image-audit.py "${args[@]}" --arch "${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm64' || 'amd64' }}" --refresh --cache "$RUNNER_TEMP/db" "$RUNNER_TEMP/bills" \
             worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit tools-node=vibeaudit-tools-node:audit schemathesis=vibeaudit-schemathesis:audit
-      - name: Test the patched Debian loader without replacing production libc
-        if: always() && github.event_name == 'pull_request'
-        run: |
-          bash scripts/retry-rate-limited.sh docker buildx build -f deploy/rebuild/Dockerfile.glibc --output "type=local,dest=$RUNNER_TEMP/loader" deploy
-          set -o pipefail
-          bash scripts/glibc-trial.sh "$RUNNER_TEMP/loader" vibeaudit-tools:audit | tee "$RUNNER_TEMP/bills/glibc-trial.log"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -150,6 +149,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/verify-publishers.py --zap
+      - name: Authenticate the runtime package independently through signed Debian APT indexes
+        run: |
+          bash scripts/retry-rate-limited.sh docker buildx build -f deploy/rebuild/Dockerfile.glibc --output "type=local,dest=$RUNNER_TEMP/loader" deploy
+          python scripts/check-debian-security.py --glibc > "$RUNNER_TEMP/loader/tracker.json"
+          echo "GLIBC_REFERENCE=$RUNNER_TEMP/loader" >> "$GITHUB_ENV"
       - name: Verify external index and scan the pinned native image offline
         run: |
           python scripts/external-audit.py "${{ matrix.role }}" "${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm64' || 'amd64' }}" "$RUNNER_TEMP/bills" --cache "$RUNNER_TEMP/db"

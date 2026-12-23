@@ -89,12 +89,12 @@ def verify_runtime(role, bill):
     if role == "semgrep":
         allowed = {"base-files", "ca-certificates", "coreutils", "libbz2-1.0", "libc6", "libffi8",
                    "libgcc-s1", "liblzma5", "libssl3t64", "libstdc++6", "libzstd1", "zlib1g"}
-        if {n for n, _ in pins} != allowed or ("libc6", "2.41-12+deb13u6") not in pins:
+        if {n for n, _ in pins} != allowed or ("libc6", "2.44-6") not in pins:
             raise ValueError("Unexpected native runtime packages")
     else:
         allowed = {"base-files", "ca-certificates", "ca-certificates-java", "libbz2-1.0", "libc6", "libffi8",
                    "libgcc-s1", "liblzma5", "libssl3t64", "libstdc++6", "libzstd1", "openjdk-21-jre-headless", "zlib1g"}
-        if {n for n, _ in pins} != allowed or ("openjdk-21-jre-headless", "21.0.13.1+2-1~deb13u1") not in pins:
+        if ("libc6", "2.44-6") not in pins or {n for n, _ in pins} != allowed or ("openjdk-21-jre-headless", "21.0.13.1+2-1~deb13u1") not in pins:
             raise ValueError("Unexpected ZAP runtime packages")
 
 
@@ -123,7 +123,9 @@ def risk_register(source, runtime, bill):
         for index, hit in enumerate(report["regressions"]):
             key = hit["id"], hit["package"], hit["version"], hit["severity"]
             versions = sorted(installed.get(hit["package"], ()))
-            if scope[key] == "upstream_only":
+            if layer == "runtime" and key == runtime.get("verified_fixed"):
+                path = "fixed_by_verified_debian_package"
+            elif scope[key] == "upstream_only":
                 path = "name_absent_from_runtime_bill"
                 if versions:
                     path = "version_changed" if hit["version"] not in versions else "same_version_recheck"
@@ -217,6 +219,8 @@ def run(role, arch, directory, cache):
     verify_runtime(role, bill)
     result = external_report(role, image, bill, read(out / "vulnerabilities.json"),
                              read(cache / "db/metadata.json"))
+    fixed = audit["verify_runtime_source"](result, out, arch)
+    result["verified_fixed"] = fixed
     (out / "exposure.json").write_text(json.dumps(compare_findings(prior, result), indent=2) + "\n", encoding="utf-8")
     result.update(architecture=arch, upstream_image=upstream, comparison_reference=ref,
                   comparison_manifest=child, comparison_publisher_signature="unverified",
@@ -225,7 +229,7 @@ def run(role, arch, directory, cache):
     (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     register = risk_register(prior, result, bill)
     (out / "risk-register.json").write_text(json.dumps(register, indent=2) + "\n", encoding="utf-8")
-    vex = audit["openvex"](directory, [role])
+    vex = audit["openvex"](directory, [role], {role: fixed})
     (out / "openvex.json").write_text(json.dumps(vex, indent=2) + "\n", encoding="utf-8")
     print(arch, role, image, result["severity"])
     # Retired OCI images remain visible in the comparison and risk register.
