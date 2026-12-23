@@ -442,3 +442,33 @@ def test_glibc_package_projection_and_tracker_must_match():
     probe["validate_tracker"]({"releases": {"sid": sid}})
     with pytest.raises(ValueError):
         probe["validate_tracker"]({"releases": {"sid": dict(sid, status="open")}})
+
+
+def test_stable_glibc_change_demands_review_even_before_status_update():
+    report = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))["report"]
+    cve = "CVE-2026-146838"
+    versions = {"trixie": "2.41-12+deb13u5", "trixie-security": "2.41-12+deb13u6"}
+    release = {"status": "open", "repositories": versions}
+    data = {"glibc": {cve: {"releases": {"trixie": release}}}}
+    assert not report(data, {cve: "glibc"})[0]["review"]
+    for new in ({"status": "resolved"}, {"fixed_version": "new"}, {"repositories": {}},
+                {"repositories": dict(versions, trixie="new")}):
+        data["glibc"][cve]["releases"]["trixie"] = dict(release, **new)
+        assert report(data, {cve: "glibc"})[0]["review"]
+
+
+def test_core_rejects_unknown_modified_removed_or_reintroduced_files(tmp_path):
+    wheel = tmp_path / "untrusted.whl"
+    wheel.write_bytes(b"invalid")
+    with pytest.raises(ValueError, match="Unpinned"):
+        EXTERNAL["wheel_inventory"](wheel)
+    expected = {"semgrep-core": "a", "libs/libcurl.so.4": "b"}
+    EXTERNAL["check_core"](expected, expected)
+    for actual in ({"semgrep-core": "a"}, dict(expected, other="c"),
+                   dict(expected, **{"libs/libcurl.so.4": "c"})):
+        with pytest.raises(ValueError):
+            EXTERNAL["check_core"](expected, actual)
+    for name in ("libm.so.6", "libresolv.so.2"):
+        files = dict(expected, **{"libs/" + name: "bad"})
+        with pytest.raises(ValueError):
+            EXTERNAL["check_core"](files, files)

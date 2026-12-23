@@ -78,6 +78,14 @@ def collect(root, revision):
                 row["build"] = proof
             elif role == "semgrep":
                 row["lock_sha256"] = sha(ROOT / "deploy/rebuild/semgrep.txt")
+                core = read(folder / "core.json")
+                if (core["image"] != image or "--hash=sha256:" + core["wheel_sha256"] not in
+                        (ROOT / "deploy/rebuild/semgrep.txt").read_text().split()
+                        or not all(re.fullmatch("[0-9a-f]{64}", v) for v in core["files"].values())
+                        or "semgrep-core" not in core["files"] or not any(k.startswith("libs/") for k in core["files"])
+                        or {"libs/libm.so.6", "libs/libresolv.so.2"} & core["files"].keys()):
+                    raise ValueError("Unbound Semgrep Core inventory")
+                row["core"] = core
                 row["osv"] = read(folder / "osv.json")
                 if len(row["osv"]) != 1 or row["osv"][0]["package"] != "semgrep":
                     raise ValueError("Missing Semgrep inventory")
@@ -86,6 +94,9 @@ def collect(root, revision):
                 component, = [c for c in read(folder / "measured.cdx.json")["components"] if c["name"] == "sqlite"]
                 if component["hashes"] != [{"alg": "SHA-256", "content": proof["sha256"]}] or not proof["pyrit_metadata_sha256"]:
                     raise ValueError("Wrong SQLite digest or missing text profile")
+                if (not proof["modules"] or set(proof["modules"]) & {"fts5", "fts5vocab", "zipfile"}
+                        or proof["zipfile_functions"] != [] or proof["version"] != "3.55.0"):
+                    raise ValueError("Unexpected SQLite runtime capabilities")
                 row["native"] = proof
             rows.append(row)
     if len({row["image"] for row in rows}) != 16:

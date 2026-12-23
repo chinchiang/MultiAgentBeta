@@ -4,7 +4,7 @@ on:
   workflow_call:
   workflow_dispatch:
   schedule:
-    - cron: "43 3 * * 1"
+    - cron: "43 3 * * *"
 
 permissions:
   contents: read
@@ -144,7 +144,10 @@ jobs:
         with:
           python-version: "3.12"
       - if: matrix.role == 'semgrep'
-        run: bash scripts/verify-semgrep-wheel.sh
+        run: |
+          export VERIFIED_WHEEL_DIR="$RUNNER_TEMP/verified-wheel"
+          bash scripts/verify-semgrep-wheel.sh
+          echo "VERIFIED_WHEEL_DIR=$VERIFIED_WHEEL_DIR" >> "$GITHUB_ENV"
       - if: matrix.role == 'zap'
         env:
           GH_TOKEN: ${{ github.token }}

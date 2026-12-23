@@ -23,6 +23,7 @@ for attempt in 1 2 3 4 5 6; do
     printf '%s\n' "retry-rate-limited: still rate-limited after $attempt tries: $*" >&2
     exit "$status"
   fi
-  printf '%s\n' "retry-rate-limited: rate-limited on try $attempt; trying again in $((attempt * delay)) s" >&2
-  sleep $((attempt * delay))
+  wait_seconds=$((attempt * delay + RANDOM % (delay + 1)))
+  printf '%s\n' "retry-rate-limited: rate-limited on try $attempt; trying again in $wait_seconds s" >&2
+  sleep "$wait_seconds"
 done

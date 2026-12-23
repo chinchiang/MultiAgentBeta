@@ -99,6 +99,13 @@ def verify_sqlite():
         options = {row[0] for row in db.execute("PRAGMA compile_options")}
         if options & {"ENABLE_FTS5", "ENABLE_SESSION"} or Path("/usr/bin/sqlite3").exists():
             raise ValueError("Unexpected SQLite extensions or shell")
+        modules = {name.lower() for name, in db.execute("SELECT name FROM pragma_module_list")}
+        functions = {name.lower() for name, in db.execute("SELECT name FROM pragma_function_list")}
+        zip_functions = sorted(n for n in functions if n.startswith("zipfile"))
+        if modules & {"fts5", "fts5vocab", "zipfile"} or zip_functions:
+            raise ValueError("Unexpected SQLite FTS5 or ZIP extension")
+        if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+            raise ValueError("SQLite integrity check failed")
         db.execute("CREATE TABLE messages(body TEXT)")
         db.execute("INSERT INTO messages VALUES (?)", ("fixture",))
         if db.execute("SELECT body FROM messages").fetchone() != ("fixture",):
@@ -110,7 +117,8 @@ def verify_sqlite():
                 raise
         else:
             raise ValueError("FTS5 must be absent")
-    print(json.dumps({"pyrit_metadata_sha256": verify_text_profile(), "version": sqlite3.sqlite_version, "options": sorted(options),
+    print(json.dumps({"pyrit_metadata_sha256": verify_text_profile(), "version": sqlite3.sqlite_version,
+                      "options": sorted(options), "modules": sorted(modules), "zipfile_functions": zip_functions,
                       "sha256": hashlib.sha256(library.read_bytes()).hexdigest()}))
 
 
