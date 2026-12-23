@@ -48,8 +48,6 @@ def assemble(node=False, python_tools=False, *, profile="combined"):
         if profile in {"combined", "schemathesis"}:
             install("/usr/local/bin/st")
         if profile == "semgrep":
-            install("/usr/local/bin/semgrep")
-            install("/usr/local/bin/pysemgrep")
             install("/usr/bin/uname", "/usr/local/bin/uname")
             owners.add("coreutils")
             binaries.append(Path("/usr/bin/uname"))

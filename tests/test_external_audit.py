@@ -227,3 +227,44 @@ def test_local_wheel_preserves_code_and_embedded_component_evidence(tmp_path):
     wheel.write_bytes(b"changed")
     with pytest.raises(ValueError, match="changed"):
         repack(src, tmp_path / "other")
+
+
+def test_native_scanner_and_offline_projections_have_no_network_steps():
+    candidate = runpy.run_path(str(ROOT / "scripts/rebuild-candidate.py"))
+    for role, (recipe, _, _) in candidate["STAGES"].items():
+        source = (ROOT / f"deploy/rebuild/Dockerfile.{recipe}").read_text()
+        offline = candidate["offline_recipe"](role, source)
+        assert [line for line in offline.splitlines() if line.startswith("FROM ")] == [
+            f"FROM localinput AS {candidate['STAGES'][role][2]}", "FROM scratch"]
+        assert "RUN --network=none" in offline
+        with pytest.raises(ValueError, match="Network input"):
+            candidate["offline_recipe"](role, source.replace("RUN --network=none", "RUN"))
+    lock = (ROOT / "deploy/rebuild/semgrep.txt").read_text().splitlines()
+    assert len(lock) == 1 and lock[0].startswith("semgrep==") and lock[0].count("--hash=sha256:") == 2
+
+
+def test_cross_host_requires_distinct_boot_and_identical_images(tmp_path):
+    compare = runpy.run_path(str(ROOT / "scripts/compare-candidate.py"))["compare"]
+    runner = "ubuntu-24.04-arm"
+    identity = dict(manifest="image", config="config", layers=["layer"], components=1, inventory="bill")
+    for replica in ("a", "b"):
+        folder = tmp_path / f"candidate-zap-{runner}-{replica}"
+        folder.mkdir()
+        (folder / "host.json").write_text(json.dumps(dict(role="zap", arch="arm64", boot="one")))
+        for name in ("first", "second"):
+            (folder / name).mkdir()
+            (folder / name / "identity.json").write_text(json.dumps(identity))
+    with pytest.raises(ValueError, match="Same kernel"):
+        compare(tmp_path, "zap", runner)
+    (folder / "host.json").write_text(json.dumps(dict(role="zap", arch="arm64", boot="two")))
+    assert compare(tmp_path, "zap", runner)["inventory"] == "bill"
+    (folder / "second/identity.json").write_text(json.dumps(dict(identity, inventory="changed")))
+    with pytest.raises(ValueError, match="mismatch"):
+        compare(tmp_path, "zap", runner)
+
+
+def test_zap_catalog_rejects_unpinned_metadata(tmp_path):
+    verify = runpy.run_path(str(ROOT / "deploy/rebuild/verify_zap.py"))["verify_catalog"]
+    (tmp_path / "catalog.xml").write_text("<ZAP/>")
+    with pytest.raises(ValueError, match="catalog"):
+        verify(tmp_path)

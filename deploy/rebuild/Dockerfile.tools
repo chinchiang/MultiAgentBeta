@@ -24,19 +24,22 @@ COPY rebuild/select_lock.py rebuild/*.list /
 COPY worker/runtime.py /runtime.py
 ENV PIP_NO_COMPILE=1 PYTHONDONTWRITEBYTECODE=1
 
-FROM python-deps AS schema-build
+FROM python-deps AS schema-input
 RUN --network=none python3 -I /select_lock.py /schemathesis.list
-RUN pip install --no-cache-dir --no-compile --require-hashes --only-binary=:all: -r /selected.txt && pip check
+RUN pip download --no-cache-dir --require-hashes --only-binary=:all: -d /wheelhouse -r /selected.txt
+FROM schema-input AS schema-build
+RUN --network=none pip install --no-index --find-links=/wheelhouse --no-compile --require-hashes --only-binary=:all: -r /selected.txt && pip check
 RUN --network=none python3 -I -c 'import sys; sys.path.insert(0, "/"); import runtime; runtime.assemble(python_tools=True, profile="schemathesis")'
 
-FROM python-deps AS pyrit-build
+FROM python-deps AS pyrit-input
 COPY rebuild/repack.py /repack.py
 RUN --network=none python3 -I /select_lock.py /pyrit.list
 RUN --network=none --mount=type=bind,from=base2048,source=/wheels,target=/wheels,ro python3 -I /repack.py \
  && python3 -m pip install --no-index --no-deps --require-hashes -r /normalized/requirements.txt
 RUN pip install --no-cache-dir --no-compile --require-hashes --only-binary=:all: -r /locks/python-build-requirements.txt \
- && pip install --no-cache-dir --no-compile --require-hashes --only-binary=:all: --no-binary ecoji --no-build-isolation -r /selected.txt \
- && pip check
+ && pip download --no-cache-dir --no-deps --require-hashes --only-binary=:all: --no-binary ecoji --no-build-isolation -d /wheelhouse -r /selected.txt
+FROM pyrit-input AS pyrit-build
+RUN --network=none pip install --no-index --find-links=/wheelhouse --no-compile --require-hashes --only-binary=:all: --no-binary ecoji --no-build-isolation -r /selected.txt && pip check
 RUN --network=none python3 -I -c 'import sys; sys.path.insert(0, "/"); import runtime; runtime.assemble(python_tools=True, profile="pyrit")'
 
 FROM scratch AS schemathesis

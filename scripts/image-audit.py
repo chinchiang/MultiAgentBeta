@@ -45,7 +45,7 @@ SCANNERS = {
 def required_packages(role, actual, results):
     """Minimum inventory for the pinned Debian/Python base and each executable."""
     types = {r.get("Type") for r in results if r.get("Class") == "lang-pkgs"}
-    if role == "tools" and "python-pkg" not in types:
+    if role in {"tools", "schemathesis"} and "python-pkg" not in types:
         raise ValueError("Missing language scan")
     required = {"pkg:deb/debian/base-files@13.8+deb13u8", "pkg:deb/debian/libc6@2.41-12+deb13u6"}
     if role == "tools":
@@ -53,6 +53,15 @@ def required_packages(role, actual, results):
             raise ValueError("Unexpected installer in Python runtime")
         if "node-pkg" in types or any(p.startswith("pkg:npm/") for p in actual):
             raise ValueError("Node packages in Python runtime")
+    elif role == "schemathesis":
+        names = set((ROOT / "deploy/rebuild/schemathesis.list").read_text().splitlines())
+        lock = (ROOT / "deploy/worker/locks/python-requirements.txt").read_text()
+        pins = {re.sub("[-_.]+", "-", n.lower()): v for n, v in re.findall(r"^([\w.-]+)==(\S+)", lock, re.M)}
+        expected = {f"pkg:pypi/{name}@{pins[name]}" for name in names}
+        if ("schemathesis" not in names or names & {"pyrit", "reportlab", "pillow"} or
+                {v for v in actual if not v.startswith("pkg:deb/")} != expected):
+            raise ValueError("Unexpected Schemathesis closure")
+        required.update(expected)
     elif role == "tools-node":
         if "node-pkg" not in types or "python-pkg" in types or any(p.startswith("pkg:pypi/") for p in actual):
             raise ValueError("Invalid Node runtime inventory")
@@ -82,6 +91,8 @@ def debian_inventory(lock, arch, role):
     profile = lock["platforms"][arch]
     kind = "scanners" if role in SCANNERS else role
     pins = set(profile.get(kind, profile["python"]))
+    if role == "schemathesis":
+        pins = {v for v in pins if not v.startswith("libsqlite3-0@")}
     if role == "tools":
         pins.update(profile["tools_extra"])
     return {"pkg:deb/debian/" + pin for pin in pins}
@@ -107,7 +118,7 @@ def reviewed_high(base, arch):
 
 
 def reject_downgrades(base, current, arch):
-    for role in ("worker", "tools", "tools-node", *SCANNERS):
+    for role in ("worker", "tools", "tools-node", "schemathesis", *SCANNERS):
         before = dict(pin.rsplit("@", 1) for pin in debian_inventory(base, arch, role))
         for pin in debian_inventory(current, arch, role):
             name, version = pin.rsplit("@", 1)
@@ -128,7 +139,7 @@ def known_high(path):
 
 def advisory_diff(directory, roles, baseline=ROOT / BASELINE, *, arch=None):
     """A known ID in a different image, package or version is a new exposure."""
-    if len(roles) != 5 or set(roles) != {"worker", "tools", "tools-node", *SCANNERS}:
+    if len(roles) != 6 or set(roles) != {"worker", "tools", "tools-node", "schemathesis", *SCANNERS}:
         raise ValueError("Incomplete image set")
     if baseline.suffix == ".json" and not arch:
         raise ValueError("Missing baseline architecture")
@@ -304,7 +315,7 @@ if __name__ == "__main__":
     summaries = []
     for item in args.images:
         name, image = item.split("=", 1)
-        if name not in {"worker", "gitleaks", "osv", "tools", "tools-node"} or not image or image.startswith("-"):
+        if name not in {"worker", "gitleaks", "osv", "tools", "tools-node", "schemathesis"} or not image or image.startswith("-"):
             parser.error("Invalid image role or reference")
         out = args.directory / name
         out.mkdir(parents=True, exist_ok=False)

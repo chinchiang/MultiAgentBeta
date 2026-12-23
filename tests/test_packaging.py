@@ -330,7 +330,8 @@ def test_no_dependabot_version_updates():
 def test_dynamic_provisioning_refuses_shared_python_and_node_image(tmp_path, monkeypatch):
     provision = _provision_script()
     refs = provision.REFERENCES
-    assert refs["promptfoo"] == refs["playwright"] != refs["pyrit"] == refs["schemathesis"]
+    assert refs["promptfoo"] == refs["playwright"]
+    assert len({refs[k] for k in ("schemathesis", "pyrit", "promptfoo")}) == 3
     def inspect(method, path, **kwargs):
         upstream = (provision.SEMGREP_IMAGE if "vibeaudit-semgrep" in path else
                     provision.ZAP_IMAGE if "vibeaudit-zap" in path else DIGEST)

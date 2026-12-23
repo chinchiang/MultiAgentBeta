@@ -45,15 +45,51 @@ def fingerprint(path, arch):
                 "layers": config["rootfs"]["diff_ids"]}
 
 
-def build(role, arch, directory, cache):
+STAGES = {
+    "semgrep": ("semgrep", "build", "core-build"),
+    "zap": ("zap", "buildpython", "verified"),
+    "pyrit": ("tools", "pyrit-input", "pyrit-build"),
+    "schemathesis": ("tools", "schema-input", "schema-build"),
+}
+
+
+def offline_recipe(role, source):
+    # Select only the final projection and the install stage. No registry FROM,
+    # ADD, or other network inputs may enter this phase.
+    recipe, seed, stage = STAGES[role]
+    tail = source.split(f"FROM {seed} AS {stage}\n")[1]
+    install = tail.split("\nFROM ")[0]
+    if recipe == "tools":
+        final = source.split(f"FROM scratch AS {role}\n")[1].split("\nFROM ")[0]
+    else:
+        final = tail.split("FROM scratch\n")[1]
+    result = f"FROM localinput AS {stage}\n{install}\nFROM scratch\n{final}"
+    if any(line.startswith("ADD ") or (line.startswith("RUN ") and not line.startswith("RUN --network=none "))
+           for line in result.splitlines()):
+        raise ValueError("Network input in offline recipe")
+    return result
+
+
+def prepare(role, arch, layout):
+    recipe, seed, _ = STAGES[role]
+    dockerfile = Path(f"deploy/rebuild/Dockerfile.{recipe}")
+    subprocess.run(["docker", "buildx", "build", "--no-cache", "--provenance=false", "--target", seed,
+                    "--platform", "linux/" + arch, "--build-arg", "SOURCE_DATE_EPOCH=1797897600",
+                    "--output", f"type=oci,tar=false,dest={layout}", "-f", str(dockerfile), "deploy"], check=True)
+    manifest, = json.loads((layout / "index.json").read_bytes())["manifests"]
+    return f"oci-layout://{layout}@{manifest['digest']}", offline_recipe(role, dockerfile.read_text())
+
+
+def build(role, arch, directory, cache, prepared):
     directory.mkdir()
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "image.tar"
-        recipe, target = ("tools", ["--target", role]) if role in ("pyrit", "schemathesis") else (role, [])
+        context, dockerfile = prepared
         subprocess.run(["docker", "buildx", "build", "--no-cache", "--provenance=false",
                         "--platform", "linux/" + arch, "--build-arg", "SOURCE_DATE_EPOCH=1797897600",
                         "--output", f"type=docker,rewrite-timestamp=true,dest={path}",
-                        "-f", f"deploy/rebuild/Dockerfile.{recipe}", *target, "deploy"], check=True)
+                        "--network=none", "--build-context", f"localinput={context}",
+                        "-f", "-", "deploy"], input=dockerfile, text=True, check=True)
         result = fingerprint(path, arch)
         isolated = ["docker", "run", "--rm", "--network=none", "--read-only", "--cap-drop=ALL",
                     "--security-opt=no-new-privileges", "--tmpfs", "/tmp:mode=1777"]
@@ -89,12 +125,17 @@ def main():
     args = parser.parse_args()
     arch = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
     args.output.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as db:
+    with tempfile.TemporaryDirectory() as db, tempfile.TemporaryDirectory() as inputs:
         cache = Path(db)
         AUDIT["refresh_db"](cache)
         if args.role == "zap":
             AUDIT["refresh_db"](cache, java=True)
-        first, second = [build(args.role, arch, args.output / name, cache) for name in ("first", "second")]
+        prepared = prepare(args.role, arch, Path(inputs) / "input")
+        (args.output / "offline.Dockerfile").write_text(prepared[1])
+        (args.output / "host.json").write_text(json.dumps({
+            "role": args.role, "arch": arch, "input": prepared[0].split("@")[-1],
+            "boot": hashlib.sha256(Path("/proc/sys/kernel/random/boot_id").read_bytes()).hexdigest()}))
+        first, second = [build(args.role, arch, args.output / name, cache, prepared) for name in ("first", "second")]
     print(json.dumps([first, second], indent=2))
     if first != second:
         raise SystemExit("Rebuild mismatch: " + ", ".join(k for k in first if first[k] != second[k]))

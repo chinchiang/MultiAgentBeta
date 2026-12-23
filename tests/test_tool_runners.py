@@ -176,6 +176,9 @@ async def test_real_tools_network_none_through_broker(tmp_path, tool, vulnerable
              "allowed_target_ips":["127.0.0.1"],"allowed_requests":[{"method":"GET","path":p} for p in ["/fixture","/private"]],
              "budget":{"max_requests":30,"max_seconds":600},"auth_profiles":[]}
     pin = os.environ["VIBEAUDIT_NODE_TOOLS_IMAGE" if tool in {"promptfoo", "playwright"} else "VIBEAUDIT_INTEGRATION_IMAGE"]
+    if tool == "schemathesis":
+        pin = os.environ["VIBEAUDIT_SCHEMATHESIS_IMAGE"]
+        assert pin != os.environ["VIBEAUDIT_INTEGRATION_IMAGE"]
     runtime = WorkerRuntime(tmp_path, database_url=os.environ["VIBEAUDIT_TEST_POSTGRES"],
         image_pins={"worker":os.environ.get("VIBEAUDIT_TEST_WORKER_IMAGE", pin), tool:pin, "zap":os.environ.get("VIBEAUDIT_ZAP_IMAGE",pin)}, ttl_seconds=20)
     hooks=[]

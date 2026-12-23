@@ -19,6 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        replica: [a, b]
         role: [semgrep, zap, schemathesis, pyrit]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -38,6 +39,14 @@ jobs:
           grep '^semgrep==' deploy/rebuild/semgrep.txt > "$RUNNER_TEMP/wheel.txt"
           python -m pip download --only-binary=:all: --no-deps --require-hashes -r "$RUNNER_TEMP/wheel.txt" -d "$RUNNER_TEMP/wheel"
           pypi-attestations verify pypi --repository https://github.com/semgrep/semgrep-proprietary "$RUNNER_TEMP"/wheel/*.whl
+      - name: Verify signed catalog and source commits via GitHub
+        if: matrix.role == 'zap'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for path in zap-admin/commits/3fa437d1c0065590e12fc58bd31b31fd8f494224 zaproxy/commits/4e3ddc14f423d433dccc6ebd81c474beb3f8078c; do
+            test "$(gh api "repos/zaproxy/$path" --jq .commit.verification.verified)" = true
+          done
       - name: Use a pinned BuildKit exporter on classic Docker hosts
         run: |
           docker buildx create --use --driver docker-container \
@@ -48,6 +57,19 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: candidate-${{ matrix.role }}-${{ matrix.runner }}
+          name: candidate-${{ matrix.role }}-${{ matrix.runner }}-${{ matrix.replica }}
           path: ${{ runner.temp }}/evidence/
           if-no-files-found: error
+
+  cross-host:
+    needs: compare
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: candidate-*
+          path: ${{ runner.temp }}/evidence
+      - run: python3 scripts/compare-candidate.py "$RUNNER_TEMP/evidence"

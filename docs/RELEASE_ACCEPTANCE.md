@@ -2,6 +2,14 @@
 
 **2026-12-22 判定：阻擋發行。** 合併程式碼不會發布產品。歷史整合收據對應當時的映像。新版本仍需完成下列驗收。
 
+## Phase 2.6.12 原生工具與跨主機驗收
+
+Semgrep 候選只使用通過 PyPI 來源驗證的雙架構 wheel 內原生 Core 與隨附函式庫，保留套件中繼資料。啟動器使用原生實驗性 scan。斷網測試驗證沒有安裝 Python CLI、MCP 或 wcmatch。這項變更僅涵蓋候選映像。正式 Semgrep 仍須處理五項 MCP 與兩項 wcmatch 公告，platform 應於 2026-12-29 UTC 前依 #220 的公告收據複查。
+
+ZAP 候選以 GitHub 驗證的 zap-admin 提交固定更新清單，核對 Linux 發行檔和三個附加元件，並逐位元比對 Core 選用的 101 個檔案。另驗證原始碼提交。發行標籤未簽署，尚無建置證明將二進位檔連回該提交。保留正式發行者驗證。
+
+Schemathesis 獨立映像加入正式配置、原生雙架構稽核與整合測試。重新建置後須重新產生部署設定。PyRIT 仍需 Pillow 與 SQLite。所有正式映像保留既有 glibc 及公告檢查。候選工作流程每架構使用兩個不同開機識別碼的執行器，各自連網準備固定輸入，從本機 OCI 輸入停用網路及快取組裝兩次，比對四份映像與清冊。驗收範圍不含在斷網環境從原始碼編譯全部上游套件。
+
 ## Phase 2.6.11 候選建置
 
 在原生 amd64 及 arm64 執行 `python scripts/rebuild-candidate.py ROLE scratch/rebuild/ROLE`，將兩處 ROLE 換成 semgrep、zap、schemathesis 或 pyrit。每次使用新的輸出目錄。候選流程只讀取原始碼，建置時下載固定輸入，兩次停用快取，以固定時間輸出，比對映像 manifest、設定、各層與 CycloneDX 元件身分、路徑及雜湊。檢視兩份漏洞報告與 probe.log。掃描及功能測試斷網。通過比對僅表示該次同機重建一致，仍須獨立離線重建及安全審查。
@@ -117,6 +125,14 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 # Phase 2.5 security remediation and release acceptance
 
 **Release blocked on 2026-12-22.** Merging does not publish a release. Historical integration receipts cover earlier images. The new build still needs the checks below.
+
+## Phase 2.6.12 Native tools and cross-host validation
+
+The Semgrep candidate keeps the native Core executable, bundled libraries and metadata from publisher-verified PyPI wheels on both architectures. Its launcher invokes experimental native scan. Offline probes check for absence of the Python CLI, MCP and wcmatch. The production Semgrep image still requires review of five MCP and two wcmatch advisories by platform owners using #220 evidence by 2026-12-29 UTC.
+
+The ZAP candidate pins the catalog from a GitHub-verified zap-admin commit, checks the Linux release and three extensions and compares all 101 selected Core files byte for byte. The source commit is checked separately. The unsigned release tag and missing binary-to-source provenance leave the production publisher gate in force.
+
+The dedicated Schemathesis image joins provisioning, native dual-architecture audits and integration tests. Regenerate deployment configuration after rebuilding. PyRIT still needs Pillow and SQLite. Keep production glibc and advisory checks. Two runners with distinct boot identifiers per architecture independently acquire pinned inputs online. Each assembles twice offline without cache from local OCI inputs. Compare all four image identities and inventories. Offline compilation of every upstream package from source remains outside this test.
 
 ## Phase 2.6.11 Candidate builds
 

@@ -15,7 +15,8 @@ SEMGREP_IMAGE="semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba5
 ZAP_IMAGE="ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c"  # 2.17.1
 REFERENCES={"worker":"vibeaudit-worker:test","semgrep":"vibeaudit-semgrep:1.190.0-va1",
     "gitleaks":"vibeaudit-gitleaks:8.30.1-va2","osv":"vibeaudit-osv:2.8.0-va2",
-    "zap":"vibeaudit-zap:2.17.1-va1",**{tool:"vibeaudit-tools-python:integration" for tool in ("schemathesis","pyrit")},
+    "zap":"vibeaudit-zap:2.17.1-va1","pyrit":"vibeaudit-tools-python:integration",
+    "schemathesis":"vibeaudit-schemathesis:integration",
     **{tool:"vibeaudit-tools-node:integration" for tool in ("playwright","promptfoo")}}
 
 DIGEST_REFERENCE=re.compile(r"[^@\s]+@sha256:[0-9a-f]{64}")
@@ -66,8 +67,8 @@ def main():
             raise SystemExit("Missing local provisioned image: "+reference)
         images[tool]=data["Id"]
         recorded[tool]=provenance(tool,reference,data)
-    if not args.static_only and images["pyrit"] == images["promptfoo"]:
-        raise SystemExit("Python and Node tools require separate images")
+    if not args.static_only and len({images[k] for k in ("schemathesis", "pyrit", "promptfoo")}) != 3:
+        raise SystemExit("Schemathesis, PyRIT and Node tools require separate images")
     profile={"backend":"docker","work_root":args.work_root,"database_url_env":args.database_env,
              "image_pins":images,"offline_db_dir":args.offline_db,"ttl_seconds":20}
     args.output.parent.mkdir(parents=True,exist_ok=True)

@@ -19,16 +19,15 @@ def missing(*names):
 
 
 def semgrep():
-    missing("mcp.client.auth")
-    assert metadata.version("mcp") == "1.29.0"
+    missing("mcp", "wcmatch", "semgrep")
     Path("/tmp/test.py").write_text("print(42)\n")
     rule = dict(id="fixture", languages=["python"], message="fixture", severity="INFO", pattern="print(42)")
     Path("/tmp/rules.yml").write_text(json.dumps({"rules": [rule]}))
     result = subprocess.check_output(["semgrep", "scan", "--metrics", "off", "--disable-version-check",
-                                      "--no-git-ignore", "--config", "/tmp/rules.yml", "--json", "test.py"], cwd="/tmp")
+                                      "--disable-nosem", "--no-git-ignore", "--no-autofix", "--jobs", "1", "--timeout", "5", "--config", "/tmp/rules.yml", "--json", "test.py"], cwd="/tmp")
     report = json.loads(result)
     assert len(report["results"]) == 1 and not report["errors"]
-    print("offline scan", report["version"], "mcp", metadata.version("mcp"), "client.auth absent")
+    print("offline scan", report["version"], "native core without mcp or wcmatch")
 
 
 def zap():

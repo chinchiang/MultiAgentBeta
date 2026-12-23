@@ -22,24 +22,28 @@ RUN --network=none set -eu; \
     sed '/^Creation date:/d' /after > /new-certs; \
     cmp /old-certs /new-certs
 COPY worker/runtime.py external/zap_runtime.py /builder/
-RUN --network=none python3 /builder/zap_runtime.py
 
 
 ADD --checksum=sha256:2701b3e6b2df74d6c68af6aa3a1bbe0185eb3ba56c304fd48e921c4beefa5070 https://github.com/zaproxy/zaproxy/releases/download/v2.17.1/ZAP_2.17.1_Core.zip /core.zip
 ADD --checksum=sha256:ea47570f309db7a816c9d68c0c60060f7159bb3e89770df3d4dbb9f4574d45a6 https://github.com/zaproxy/zap-extensions/releases/download/automation-v0.62.0/automation-beta-0.62.0.zap /addons/
 ADD --checksum=sha256:cca0589258a1c1c2a75dbffef5abf1ff46defa970800cf2748245f8e283aba3f https://github.com/zaproxy/zap-extensions/releases/download/requester-v7.10.0/requester-beta-7.10.0.zap /addons/
 ADD --checksum=sha256:f09eb7f64708be0781f7b443462d0fad33c272ccb115f0760522e00472750dfc https://github.com/zaproxy/zap-extensions/releases/download/commonlib-v1.45.0/commonlib-release-1.45.0.zap /addons/
-RUN --network=none python3 -I -m zipfile -e /core.zip /build && mv /build/ZAP_2.17.1 /zap && cp /addons/*.zap /zap/plugin/ && chmod 644 /zap/plugin/*.zap
+ADD --checksum=sha256:20e54f4e01497439f3bd24f20294c3e54421b78c49a40dee619b140a4754dd96 https://raw.githubusercontent.com/zaproxy/zap-admin/3fa437d1c0065590e12fc58bd31b31fd8f494224/ZapVersions-2.17.xml /catalog.xml
+ADD --checksum=sha256:422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58 https://github.com/zaproxy/zaproxy/releases/download/v2.17.1/ZAP_2.17.1_Linux.tar.gz /linux.tar.gz
+COPY rebuild/verify_zap.py /
+FROM buildpython AS verified
+RUN --network=none python3 /builder/zap_runtime.py
+RUN --network=none python3 -I /verify_zap.py && mv /build/ZAP_2.17.1 /zap && cp /addons/*.zap /zap/plugin/ && chmod 644 /zap/plugin/*.zap
 
 FROM scratch
-COPY --from=buildpython /rootfs/ /
-COPY --from=buildpython /zap/zap-2.17.1.jar /zap/
-COPY --from=buildpython /zap/lib/ /zap/lib/
-COPY --from=buildpython /zap/license/ /zap/license/
-COPY --from=buildpython /zap/db/ /zap/db/
-COPY --from=buildpython /zap/lang/ /zap/lang/
-COPY --from=buildpython /zap/xml/ /zap/xml/
-COPY --from=buildpython /zap/plugin/callhome-release-0.23.0.zap /zap/plugin/database-alpha-0.9.0.zap /zap/plugin/automation-beta-0.62.0.zap /zap/plugin/commonlib-release-1.45.0.zap /zap/plugin/network-beta-0.33.0.zap /zap/plugin/pscan-alpha-0.6.0.zap /zap/plugin/pscanrules-release-79.zap /zap/plugin/reports-release-0.46.0.zap /zap/plugin/requester-beta-7.10.0.zap /zap/plugin/
+COPY --from=verified /rootfs/ /
+COPY --from=verified /zap/zap-2.17.1.jar /zap/
+COPY --from=verified /zap/lib/ /zap/lib/
+COPY --from=verified /zap/license/ /zap/license/
+COPY --from=verified /zap/db/ /zap/db/
+COPY --from=verified /zap/lang/ /zap/lang/
+COPY --from=verified /zap/xml/ /zap/xml/
+COPY --from=verified /zap/plugin/callhome-release-0.23.0.zap /zap/plugin/database-alpha-0.9.0.zap /zap/plugin/automation-beta-0.62.0.zap /zap/plugin/commonlib-release-1.45.0.zap /zap/plugin/network-beta-0.33.0.zap /zap/plugin/pscan-alpha-0.6.0.zap /zap/plugin/pscanrules-release-79.zap /zap/plugin/reports-release-0.46.0.zap /zap/plugin/requester-beta-7.10.0.zap /zap/plugin/
 COPY --chmod=0555 external/zap_launcher.py /zap/zap.sh
 ENV PATH=/usr/local/bin:/zap HOME=/tmp LANG=C.UTF-8
 WORKDIR /tmp

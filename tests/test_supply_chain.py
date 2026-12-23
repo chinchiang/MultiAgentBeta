@@ -1017,7 +1017,7 @@ def test_image_checks_require_scanner_evidence_and_complete_comparison(tmp_path)
     assert any(item.startswith("pkg:deb/debian/libc6@") for item in expected)
     with pytest.raises(ValueError, match="Incomplete"):
         audit.advisory_diff(tmp_path, ["worker"])
-    roles = ["worker", "osv", "tools", "tools-node", "gitleaks"]
+    roles = ["schemathesis", "worker", "osv", "tools", "tools-node", "gitleaks"]
     for role in roles:
         (tmp_path / role).mkdir()
         (tmp_path / role / "vulnerabilities.json").write_text(json.dumps({"Results": [{"Vulnerabilities": [
@@ -1063,7 +1063,7 @@ def test_known_high_still_blocks_release_and_changed_exposures_block_pr(tmp_path
     spec.loader.exec_module(audit)
     base = tmp_path / "base.csv"
     base.write_text("advisory,current_amd64_priority,current_amd64_and_fixes\nCVE-1,P1,osv/stdlib@v1 -> v2\n")
-    roles = ["worker", "tools", "tools-node", "osv", "gitleaks"]
+    roles = ["schemathesis", "worker", "tools", "tools-node", "osv", "gitleaks"]
     image = "sha256:" + "a" * 64
     finding = {"Severity": "HIGH", "VulnerabilityID": "CVE-1", "PkgName": "stdlib", "InstalledVersion": "v1"}
 
