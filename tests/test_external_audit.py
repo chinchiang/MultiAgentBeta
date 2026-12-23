@@ -99,3 +99,43 @@ def test_derived_images_require_the_locked_origin_and_native_dependencies():
     assert "FROM scratch" in zap and "webdriver" not in zap
     assert "snapshot=" + AUDIT["read"](ROOT / "deploy/debian-packages.lock.json")["snapshot"] in zap
     assert "FROM public.ecr.aws/docker/library/python@" + AUDIT["read"](ROOT / "deploy/base-images.lock.json")["python"]["index"] in zap
+
+
+def test_publisher_check_binds_both_indices_and_rejects_missing_proof(monkeypatch):
+    import subprocess
+    import yaml
+
+    policy = runpy.run_path(str(ROOT / "scripts/verify-publishers.py"))
+    lock = AUDIT["read"](ROOT / "deploy/external-images.lock.json")
+    calls = []
+
+    def missing(command, *, check, timeout):
+        assert check and timeout > 0
+        calls.append(command)
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(subprocess, "run", missing)
+    with pytest.raises(ValueError, match="semgrep, zap"):
+        policy["verify"](lock)
+    assert len(calls) == 2
+    for role, command in zip(("semgrep", "zap"), calls, strict=True):
+        assert command[:3] == ["gh", "attestation", "verify"]
+        assert command[3].endswith(lock[role]["reference"])
+        assert command[command.index("--repo") + 1] == command[command.index("--signer-repo") + 1] == policy["SOURCES"][role][1]
+        assert command[-1] == "https://slsa.dev/provenance/v1"
+    with pytest.raises(ValueError, match="Invalid index"):
+        policy["verify"](dict(lock, semgrep={"reference": "semgrep/semgrep:latest"}))
+    workflow = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))
+    assert "protections" in workflow["jobs"]["build"]["needs"]
+    step, = [s for s in workflow["jobs"]["protections"]["steps"] if s.get("run") == "python3 scripts/verify-publishers.py"]
+    assert not step.get("continue-on-error") and not step.get("if")
+
+
+def test_exposure_retains_runtime_only_and_severity_changes():
+    item = {"id": "example", "package": "pkg", "version": "1", "severity": "HIGH"}
+    source = {"regressions": [item, dict(item, id="shared")]}
+    runtime = {"regressions": [dict(item, severity="CRITICAL"), dict(item, id="shared")], "database_updated": "now"}
+    result = EXTERNAL["compare_findings"](source, runtime)
+    assert result["both"] == [("shared", "pkg", "1", "HIGH")]
+    assert result["upstream_only"] == [("example", "pkg", "1", "HIGH")]
+    assert result["runtime_only"] == [("example", "pkg", "1", "CRITICAL")]

@@ -97,6 +97,16 @@ def verify_runtime(role, bill):
             raise ValueError("Unexpected ZAP runtime packages")
 
 
+def compare_findings(source, runtime):
+    """Compare all HIGH/CRITICAL matches without treating absence as a reachability decision."""
+    def keys(report):
+        return {(v["id"], v["package"], v["version"], v["severity"]) for v in report["regressions"]}
+
+    before, after = keys(source), keys(runtime)
+    return {"upstream_only": sorted(before - after), "both": sorted(before & after),
+            "runtime_only": sorted(after - before), "database_updated": runtime["database_updated"]}
+
+
 def run(role, arch, directory, cache):
     row = read(ROOT / "deploy/external-images.lock.json")[role]
     ref = row["reference"]
@@ -138,6 +148,10 @@ def run(role, arch, directory, cache):
             subprocess.run([*flags, "--tmpfs", "/out:mode=1777", "-v", f"{ROOT / script}:/test.py:ro",
                             "--entrypoint", "python3", image, "-I", "/test.py"], timeout=120, check=True)
     else:
+        subprocess.run([*flags, "--entrypoint", "python3", image, "-I", "-c",
+                        "import importlib.metadata as m, importlib.util; "
+                        "assert m.version('mcp') == '1.29.0' and m.version('semgrep') == '1.190.0'; "
+                        "assert importlib.util.find_spec('mcp.client.auth') is None"], check=True, timeout=60)
         version = subprocess.check_output([*flags, "-e", "SEMGREP_SEND_METRICS=off", "-e", "SEMGREP_ENABLE_VERSION_CHECK=0",
                                            "--entrypoint", "semgrep", image, "--version"], timeout=60, text=True)
         if version.strip() != "1.190.0":
@@ -156,6 +170,7 @@ def run(role, arch, directory, cache):
     verify_runtime(role, read(out / "inventory.cdx.json"))
     result = external_report(role, image, read(out / "inventory.cdx.json"), read(out / "vulnerabilities.json"),
                              read(cache / "db/metadata.json"))
+    (out / "exposure.json").write_text(json.dumps(compare_findings(prior, result), indent=2) + "\n", encoding="utf-8")
     result.update(architecture=arch, upstream_image=upstream, reference=ref, manifest=child, publisher_signature="unverified")
     (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     vex = audit["openvex"](directory, [role])

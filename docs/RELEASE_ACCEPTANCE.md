@@ -2,6 +2,20 @@
 
 **2026-12-22 判定：阻擋發行。** 合併程式碼不會發布產品。歷史整合收據對應當時的映像。新版本仍需完成下列驗收。
 
+## Phase 2.6.9 發行阻擋項目與複驗
+
+2026-12-23 依 [#217 稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51232281325) 及上游查詢，維持阻擋。平台維護者逐架構檢閱 exposure.json。上游獨有、共同與執行映像獨有的 HIGH 或 CRITICAL 以公告、套件、版本、嚴重度區分，原始命中及路徑留在兩份漏洞報告。缺少命中不證明不可達。所有既有阻擋繼續生效。
+
+| 項目 | 暴露範圍與證據 | 解除條件 |
+|---|---|---|
+| MCP CVE-2026-115563 | Semgrep 1.190.0 固定 mcp 1.29.0。執行層移除用戶端 OAuth 模組，保留相依紀錄及警示。僅支援固定斷網掃描。上游層仍含程式碼。 | 改用相容且已修補的 Semgrep，撤除暫時措施，驗證雙架構掃描。 |
+| glibc、SQLite | CP1255、CP1258 限制持續驗證。Python 工具仍需 SQLite。主機與映像須分開審查。 | Debian 穩定修補、更新鎖定並重掃。 |
+| Pillow | PyRIT 與 ReportLab 仍需要 Pillow。文字測試不能排除間接使用 ImageMath。 | 上游修補、重產雜湊、OSV 與工具測試通過。 |
+| ZAP | 上游的 9 個重大公告在精簡執行映像未再偵測，上游仍受管制。 | 檢閱兩層 SBOM 與所有命中，更新來源並重新驗證。 |
+| 發行者 | 兩個索引的 GitHub 查詢均回傳 404，無法認證簽署者。 | 打包前執行 `python scripts/verify-publishers.py`，逐一驗證固定 OCI 索引的 GitHub 簽署 SLSA v1 建置證明。其他信任來源須先審查並實作對應驗證。 |
+
+發行維護者須確認來源證明、必要檢查與獨立核准。查無資料、無權存取或服務錯誤都無法通過簽章查驗。簽署查驗依賴目前的來源倉庫與 GitHub 權限。
+
 ## Phase 2.6.7 第三方映像重大公告
 
 [初始清單](phase-2-6-7-critical.csv)記錄 [#215 稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51188320670) 的 29 個重大公告。兩個架構各有 Semgrep 21 次、ZAP 48 次套件命中。三個公告同時影響兩個映像。平台維護者須審查每個架構的 summary.json 內 critical_changes，核對相同公告是否仍為重大、改列其他等級或未再偵測，並另查新增重大公告。未再偵測不證明弱點不可達。保留所有 HIGH 和 CRITICAL 阻擋。
@@ -85,6 +99,20 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 # Phase 2.5 security remediation and release acceptance
 
 **Release blocked on 2026-12-22.** Merging does not publish a release. Historical integration receipts cover earlier images. The new build still needs the checks below.
+
+## Phase 2.6.9 Release blockers and revalidation
+
+Release remains blocked on 2026-12-23 based on the [#217 audit](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51232281325) and upstream checks. Platform maintainers review exposure.json per architecture. Upstream-only, shared and runtime-only HIGH or CRITICAL matches are keyed by advisory, package, version and severity. Both vulnerability reports retain individual matches and paths. Absence does not establish unreachability. All existing gates remain active.
+
+| Item | Exposure and evidence | Exit criteria |
+|---|---|---|
+| MCP CVE-2026-115563 | Semgrep 1.190.0 pins mcp 1.29.0. The runtime removes the client OAuth module and retains metadata and alerts. Only fixed offline scans are supported. Upstream layers still contain the code. | Adopt a compatible patched Semgrep, remove containment and verify both architectures. |
+| glibc and SQLite | Check CP1255 and CP1258 restrictions. Python tools still require SQLite. Review hosts separately. | Update pins after stable Debian fixes and rescan. |
+| Pillow | PyRIT and ReportLab require Pillow. Text tests cannot exclude indirect ImageMath use. | Apply a fixed version, regenerate hashes and pass OSV and tool tests. |
+| ZAP | Nine upstream critical IDs were absent from the minimal runtime. The upstream gate remains active. | Review both SBOMs and all findings, update sources and revalidate. |
+| Publishers | GitHub returned 404 for both indexes. Publisher identity remains unverified. | Before packaging, run `python scripts/verify-publishers.py` to verify GitHub-signed SLSA v1 build provenance per pinned OCI index. Other trust sources require review and corresponding verification first. |
+
+Release maintainers must confirm provenance, required checks and independent approval. Missing data, denied access and service failures block verification. Verification depends on current source repositories and GitHub permissions.
 
 ## Phase 2.6.7 Critical external image advisories
 
