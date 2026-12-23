@@ -47,9 +47,9 @@ def assemble(node=False, python_tools=False, *, profile="combined"):
         shutil.copytree(site, lib / "site-packages", symlinks=True, ignore=lambda d, names: {
             n for n in names if n == "__pycache__" or (Path(d) == site and (n == "pip" or n.startswith("pip-")))})
         if profile in {"combined", "pyrit"}:
-            # Keep the locked build closure intact, project only the text runtime.
-            for name in ("PIL", "pillow.libs", "pillow-13.0.0.dist-info", "reportlab", "reportlab-5.0.1.dist-info"):
-                shutil.rmtree(lib / "site-packages" / name)
+            for pattern in ("PIL", "pillow*", "reportlab*"):
+                if any(site.glob(pattern)):
+                    raise ValueError("Unexpected media dependency in text profile")
         if profile in {"combined", "schemathesis"}:
             install("/usr/local/bin/st")
         if profile == "semgrep":

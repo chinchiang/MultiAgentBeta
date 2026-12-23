@@ -56,7 +56,6 @@ openai
 openpyxl
 packaging
 pandas
-pillow
 pyarrow
 pycparser
 pydantic
@@ -71,7 +70,6 @@ python-docx
 python-dotenv
 pyyaml
 regex
-reportlab
 requests
 rich
 safetensors

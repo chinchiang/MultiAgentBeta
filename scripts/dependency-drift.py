@@ -335,7 +335,9 @@ def pillow_status():
         rows.append(dict(lock=lock, pinned=version, latest=fetch(url + "json")["info"]["version"],
                          required_by=pillow_parents(entries, lock, version), advisories=active))
     if not rows:
-        raise ValueError("Pillow lock missing. Review the tracker before retiring it")
+        packages = {name for eco, name, _, _ in entries if eco == "PyPI"}
+        if "pyrit" not in packages or "reportlab" in packages:
+            raise ValueError("Incomplete text profile")
     return rows
 
 
@@ -389,7 +391,7 @@ def main(argv):
             status = pillow_status()
             notify_ci("Pillow", status)
             print(json.dumps(status, indent=2))
-            return int(any(row["advisories"] for row in status))
+            return int(bool(status))
         if "--inventory" in argv:
             if "--advisories" in argv:
                 raise ValueError("Inventory cannot replace OSV checks")

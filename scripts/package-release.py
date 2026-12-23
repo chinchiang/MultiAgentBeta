@@ -498,8 +498,7 @@ def tools_sbom(root=ROOT, arch=TOOL_IMAGE_DEFAULT_ARCH, *, runtime="aggregate"):
         profile = json.loads((root / "deploy/debian-packages.lock.json").read_text(encoding="ascii"))["platforms"][arch]
         if runtime == "python":
             pins = profile["python"]
-            components = [base, *apt] + [c for c in _tool_python_components(root)
-                                         if c["name"].lower() not in {"pillow", "reportlab"}]
+            components = [base, *apt] + _tool_python_components(root)
             ref = "pkg:generic/sqlite@3.55.0"
             components.append({"type": "library", "bom-ref": ref, "purl": ref, "name": "sqlite", "version": "3.55.0",
                                "description": "Source build without FTS5, session or CLI",

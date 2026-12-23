@@ -184,7 +184,7 @@ def test_candidate_inventory_retains_duplicates_paths_and_hashes():
         inventory({"components": []})
 
 
-def test_tools_candidates_only_select_known_pins_and_keep_image_libraries_in_pyrit():
+def test_tools_candidates_only_select_known_pins_and_exclude_image_libraries():
     import re
     folder = ROOT / "deploy/rebuild"
     select = runpy.run_path(str(folder / "select_lock.py"))["select"]
@@ -194,7 +194,7 @@ def test_tools_candidates_only_select_known_pins_and_keep_image_libraries_in_pyr
         pins = select(lock, names).splitlines()
         assert name in names and all("--hash=sha256:" in pin for pin in pins)
         assert set(names) & {"pyrit", "schemathesis", "reportlab", "pillow"} == (
-            {"pyrit", "reportlab", "pillow"} if name == "pyrit" else {"schemathesis"})
+            {"pyrit"} if name == "pyrit" else {"schemathesis"})
     for invalid in ([], ["unknown"], ["pyrit", "pyrit"]):
         with pytest.raises(ValueError):
             select(lock, invalid)
@@ -315,6 +315,11 @@ def test_zap_publisher_rejects_unsigned_and_substituted_commits(monkeypatch):
 
     def lookup(command, timeout):
         assert command[:2] == ["gh", "api"] and timeout > 0
+        if "/releases/tags/" in command[-1]:
+            tag = command[-1].split("/")[-1]
+            pins = runpy.run_path(str(ROOT / "deploy/rebuild/build_zap.py"))["HISTORICAL"]
+            return json.dumps({"tag_name": tag, "assets": [{"name": name, "digest": "sha256:" + value}
+                                                            for name, (_, value) in pins.items()]})
         return json.dumps({"sha": revision or command[-1].split("/")[-1], "commit": {"verification": state}})
 
     monkeypatch.setattr(subprocess, "check_output", lookup)
@@ -339,3 +344,48 @@ def test_sqlite_runtime_and_rebuild_share_the_reviewed_recipe():
     for pin in ("pkg:pypi/pillow@13.0.0", "pkg:pypi/reportlab@5.0.1", "pkg:deb/debian/libsqlite3-0@old"):
         with pytest.raises(ValueError, match="Unexpected"):
             AUDIT["required_packages"]("tools", {pin}, [{"Class": "lang-pkgs", "Type": "python-pkg"}])
+
+
+def test_native_receipts_reject_wrong_role_architecture_or_subject():
+    identity = runpy.run_path(str(ROOT / "scripts/runtime-provenance.py"))["identity"]
+    image = "sha256:" + "a" * 64
+    summary = dict(image=image, role="worker", architecture="arm64")
+    prop = dict(name="aquasecurity:trivy:ImageID", value=image)
+    bill = {"metadata": {"component": {"properties": [prop]}}, "components": [{"name": "libc6"}]}
+    scan = {"Metadata": {"ImageID": image}}
+    assert identity(summary, bill, scan, "worker", "arm64") == image
+    for bad in (dict(summary, role="tools"), dict(summary, architecture="amd64"), dict(summary, image="latest")):
+        with pytest.raises(ValueError):
+            identity(bad, bill, scan, "worker", "arm64")
+    prop["value"] = "sha256:" + "b" * 64
+    with pytest.raises(ValueError):
+        identity(summary, bill, scan, "worker", "arm64")
+
+
+def test_sqlite_monitor_rejects_feed_loss_and_flags_new_or_changed_advisories():
+    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
+    check = tracker["sqlite_status"]
+    data = {"sqlite3": {i: {"description": "SQLite FTS5", "releases": {
+        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    assert len(check(data)) == 7 and not any(row["review"] for row in check(data))
+    item = next(iter(data["sqlite3"].values()))
+    data["sqlite3"]["CVE-NEW"] = item
+    assert any(row["review"] for row in check(data))
+    del data["sqlite3"]["CVE-NEW"]
+    item["releases"]["sid"]["status"] = "resolved"
+    assert any(row["review"] for row in check(data))
+    item["releases"]["sid"]["repositories"]["sid"] = "3.56.0-1"
+    with pytest.raises(ValueError, match="changed"):
+        check(data)
+    with pytest.raises(ValueError, match="Incomplete"):
+        check({"sqlite3": {}})
+
+
+def test_text_build_rejects_unreviewed_wheel_and_has_no_media_pins():
+    profile = runpy.run_path(str(ROOT / "deploy/worker/text_pyrit.py"))
+    with pytest.raises(ValueError, match="Unreviewed"):
+        profile["project"](b"changed")
+    for path in (ROOT / "deploy/worker/locks").glob("python*.txt"):
+        assert not {"pillow", "reportlab"} & {line.split("==")[0].lower() for line in path.read_text().splitlines()}
+    for path in ("deploy/worker/Dockerfile.tools.locked", "deploy/rebuild/Dockerfile.tools"):
+        assert "python3 -I /text_pyrit.py && pip check" in (ROOT / path).read_text()

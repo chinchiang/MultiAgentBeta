@@ -33,8 +33,10 @@ COPY locks/python-build-requirements.txt /opt/python-build-versions.lock.txt
 COPY --from=base2048 /sqlite-out/libsqlite3.so.0 /native/libsqlite3.so.0
 COPY locks/python-requirements.txt /opt/python-tool-versions.lock.txt
 RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r /opt/python-build-versions.lock.txt \
- && pip install --no-cache-dir --require-hashes --only-binary :all: --no-binary ecoji --no-build-isolation \
+ && pip install --no-deps --no-cache-dir --require-hashes --only-binary :all: --no-binary ecoji --no-build-isolation \
     -r /opt/python-tool-versions.lock.txt
+COPY text_pyrit.py /text_pyrit.py
+RUN --network=none python3 -I /text_pyrit.py && pip check
 COPY runtime.py /runtime.py
 RUN --network=none python3 -I /runtime.py --python-tools
 

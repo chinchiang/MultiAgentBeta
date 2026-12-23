@@ -1,0 +1,13 @@
+FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS buildpython
+# Compatibility trial only. Do not install sid packages into the production root.
+RUN printf '%s\n' 'Types: deb' 'URIs: https://snapshot.debian.org/archive/debian/20261222T000000Z' \
+    'Suites: sid' 'Components: main' 'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
+    > /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 update \
+ && apt-cache policy libc6 \
+ && apt-get -o Acquire::Retries=3 download libc6=2.44-6
+RUN --network=none dpkg-deb -x libc6_*.deb /trial \
+ && mkdir /loader && cp /trial/usr/lib/*-linux-gnu/*.so* /loader/ \
+ && sha256sum libc6_*.deb > /loader/receipt.sha256
+FROM scratch
+COPY --from=buildpython /loader/ /

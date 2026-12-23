@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 
@@ -46,6 +47,13 @@ def verify_zap():
         proof = data["commit"]["verification"]
         if data["sha"] != revision or proof["verified"] is not True or proof["reason"] != "valid":
             raise ValueError(f"Unverified source for {repo}")
+    historical = runpy.run_path(str(ROOT / "deploy/rebuild/build_zap.py"))["HISTORICAL"]
+    for name, (tag, expected) in historical.items():
+        uri = f"repos/zaproxy/zap-extensions/releases/tags/{tag}"
+        release = json.loads(subprocess.check_output(["gh", "api", uri], timeout=60))
+        asset, = [a for a in release["assets"] if a["name"] == name]
+        if release["tag_name"] != tag or asset["digest"] != "sha256:" + expected:
+            raise ValueError("ZAP release digest mismatch")
 
 
 if __name__ == "__main__":

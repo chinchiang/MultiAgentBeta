@@ -15,6 +15,43 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+HISTORICAL = {
+    "pscanrules-release-79.zap": ("pscanrules-v79", "824545a0c66bb0525f614153e6aee80ed10ae6a133d1624deddf85c219f6ba2d"),
+    "network-beta-0.33.0.zap": ("network-v0.33.0", "383f816fd5663d359f7bbde662f9a4aaf3fc9de8c59053a4abf7551e3a87d56f"),
+}
+
+
+def dependencies(zap, catalog):
+    """Bind each jar to its verified parent archive, including jars inside plugins."""
+    import xml.etree.ElementTree as ET
+
+    tree = ET.fromstring(catalog.read_bytes())  # noqa: S314
+    jars = {p.name: digest(p) for p in sorted((zap / "lib").glob("*.jar"))}
+    plugins = {}
+    for path in sorted((zap / "plugin").glob("*.zap")):
+        actual = digest(path)
+        if path.name in HISTORICAL:
+            tag, expected = HISTORICAL[path.name]
+            url = f"https://github.com/zaproxy/zap-extensions/releases/download/{tag}/{path.name}"
+            source = "release-asset"
+        else:
+            entry, = [e for e in tree.iter() if e.findtext("url", "").endswith("/" + path.name)]
+            expected = entry.findtext("hash").removeprefix("SHA-256:")
+            url = entry.findtext("url")
+            source = "signed-catalog"
+        if expected != actual:
+            raise ValueError("Unverified ZAP plugin " + path.name)
+        with zipfile.ZipFile(path) as archive:
+            names = [name for name in archive.namelist() if name.lower().endswith(".jar")]
+            if len(names) != len(set(names)):
+                raise ValueError("Ambiguous nested JAR")
+            nested = {n: hashlib.sha256(archive.read(n)).hexdigest() for n in sorted(names)}
+        plugins[path.name] = dict(source=source, url=url, sha256=actual, nested=nested)
+    if len(jars) != 30 or len(plugins) != 9 or sum(len(p["nested"]) for p in plugins.values()) != 27:
+        raise ValueError("Incomplete ZAP dependencies")
+    return {"libraries": jars, "plugins": plugins, "catalog": digest(catalog)}
+
+
 def build(root):
     archive = root / "zap.tar.gz"
     if digest(archive) != SOURCE:
@@ -58,6 +95,8 @@ def build(root):
         result.writestr(zipfile.ZipInfo("META-INF/MANIFEST.MF"), manifest)
         for name, path in sorted((classes | payload).items()):
             result.writestr(zipfile.ZipInfo(name), path.read_bytes())
+    receipt["dependencies"] = dependencies(zap, root / "catalog.xml")
+    receipt["dependencies"]["linux_archive"] = digest(root / "linux.tar.gz")
     receipt["jar_sha256"] = digest(jar)
     if receipt["jar_sha256"] != "49458d1a9b43a3187b0a674ab835bf71e2bc07229cf2abb224402eedade8e90b":
         raise ValueError("Rebuilt ZAP JAR differs from reviewed cross-host digest")

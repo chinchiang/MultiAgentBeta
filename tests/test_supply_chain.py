@@ -462,10 +462,14 @@ def test_a_release_is_built_packaged_and_attested_in_ci_from_its_tag():
     attested = first(r"^actions/attest-build-provenance@", uses)
     published = first(r"gh release create", runs)
     upload = first(r"^actions/upload-artifact@", uses)
-    download = first(r"^actions/download-artifact@", uses)
+    download = len(build["steps"]) + first(r"^actions/download-artifact@", uses[len(build["steps"]):])
     verify = first("sha256sum --strict", runs)
     assert max(checks) < packaged < upload < len(build["steps"]) <= download < verify < attested < published
     assert chain[attested]["with"] == {"subject-path": "release/*"}
+    verified = first(r"gh attestation verify", runs)
+    assert attested < verified < published
+    assert all(flag in runs[verified] for flag in ("--bundle", "--signer-workflow", "--source-digest", "--source-ref"))
+    assert "$base-runtime.json" in runs[verify]
     # What is attested and published: the archive, every SBOM and the one checksum list that covers them.
     collected = next(run for run in runs if "mkdir release" in run)
     assert re.findall(r"\.\./(\S+)", collected) == ["vibe-audit-*.zip", "vibe-audit-*.cdx.json", "vibe-audit-*.SHA256SUMS"]
@@ -951,7 +955,7 @@ def test_pillow_tracker_requires_complete_metadata_and_reports_fixes(monkeypatch
     assert module.main(["--pillow"]) == 1
     assert json.loads(capsys.readouterr().out)[0]["advisories"] == [issue]
     issue["withdrawn"] = "2026-12-22"
-    assert module.main(["--pillow"]) == 0
+    assert module.main(["--pillow"]) == 1
     del data["vulnerabilities"]
     assert module.main(["--pillow"]) == 2
 
@@ -1051,10 +1055,10 @@ def test_pr_image_gate_uses_base_commit_and_never_skips_the_matrix():
     assert "baseline=scratch/image-base/deploy/debian-packages.lock.json" in check
     assert 'args+=(--pr-baseline "$baseline")' in check
     gate = workflow["jobs"]["image-regressions"]
-    assert gate["needs"] == ["inventory", "external"] and "always()" in gate["if"]
+    assert gate["needs"] == ["inventory", "external", "evidence"] and "always()" in gate["if"]
     assert gate["steps"][0]["env"]["RESULT"] == "${{ needs.inventory.result }}"
     assert gate["steps"][0]["env"]["EXTERNAL"] == "${{ needs.external.result }}"
-    assert gate["steps"][0]["run"] == 'test "$RESULT" = success && test "$EXTERNAL" = success'
+    assert gate["steps"][0]["run"] == 'test "$RESULT" = success && test "$EXTERNAL" = success && test "$EVIDENCE" = success'
     external = workflow["jobs"]["external"]["strategy"]
     assert external["fail-fast"] is False
     assert external["matrix"] == {"runner": ["ubuntu-24.04", "ubuntu-24.04-arm"], "role": ["semgrep", "zap"]}

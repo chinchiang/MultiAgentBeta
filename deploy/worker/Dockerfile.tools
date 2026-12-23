@@ -15,7 +15,12 @@ RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && apt-get update \
  && apt-get install -y --no-install-recommends libodbc2 build-essential \
  && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir schemathesis==4.28.0 pyrit==1.1.0 \
+COPY locks/python-requirements.txt /opt/text.lock
+COPY locks/python-build-requirements.txt /opt/build.lock
+COPY text_pyrit.py /text_pyrit.py
+RUN pip install --require-hashes --only-binary=:all: -r /opt/build.lock \
+ && pip install --no-deps --no-build-isolation --require-hashes --only-binary=:all: --no-binary=ecoji -r /opt/text.lock \
+ && python3 -I /text_pyrit.py \
  && pip freeze > /opt/python-tool-versions.lock.txt
 WORKDIR /opt/vibe-tools
 RUN npm init -y \

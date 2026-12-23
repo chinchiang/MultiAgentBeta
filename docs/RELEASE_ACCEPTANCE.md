@@ -2,6 +2,16 @@
 
 **2026-12-22 判定：阻擋發行。** 合併程式碼不會發布產品。歷史整合收據對應當時的映像。新版本仍需完成下列驗收。
 
+## Phase 2.6.15 純文字建置與發行資格
+
+PyRIT 1.1.0 的上游 wheel 與原始中繼資料均依雜湊驗證。文字建置僅修改 METADATA 與 RECORD，將 Pillow、ReportLab 的相依條件改為本地選用項目 vibeaudit-media。建置不啟用該項目，不提供媒體功能。建置與執行均拒絕這兩個套件，斷網執行 pip check。上游版本繼續接受 OSV 稽核。
+
+每次 PR 與每週執行 python scripts/check-debian-security.py --sqlite，核對 [SQLite 來源公告](https://security-tracker.debian.org/tracker/source-package/sqlite3)。同版 Debian sid 是變動訊號，無法證明自主建置已套用 Debian 修補。追蹤五項 FTS5 公告與兩項舊公告。來源版本、未解決清單或狀態改變時重新審查。保留實際載入與停用 FTS5 的檢查。
+
+[glibc 公告](https://security-tracker.debian.org/tracker/CVE-2026-146838) 在 trixie 仍未解決。僅於隔離試驗從已簽署的 Debian 快照解開 libc6 2.44-6。用獨立載入器驗收 PyRIT、SQLite、OpenSSL 與 ODBC。這不涵蓋原始碼重建、JRE 或全部執行環境，不可將 sid 套件直接混入正式映像。
+
+ZAP 收據連結 30 個函式庫、9 個附加元件與 27 個內嵌 JAR。七個附加元件使用已簽署提交中的清單，另兩個核對 GitHub 歷史發行資產摘要。摘要比對無法替代個別廠商的簽章。稽核比對雙架構八種映像的 SBOM、弱點報告及映像 ID。發行流程核對來源提交和清單後，將 runtime.json 納入雜湊與簽署範圍，逐檔驗證簽署工作流程、提交及標籤。PR 收據未簽署。
+
 ## Phase 2.6.14 原生相依與來源驗證
 
 Python Tools 與重建用 PyRIT 使用同一份 SQLite 3.55.0 編譯配方。前三項公告 CVE-2026-119373、119374、119379 的受影響版本早於 3.54.0，119586 涉及舊版命令列。映像不含 SQLite 命令列、session 或 FTS5。[154739](https://security-tracker.debian.org/tracker/CVE-2026-154739) 和 [154740](https://security-tracker.debian.org/tracker/CVE-2026-154740) 仍影響啟用 FTS5 的 3.55.0。檢查載入位置、摘要、編譯選項、讀寫與 FTS5 拒絕，保留 sqlite.json 與 measured.cdx.json。另追蹤上游公告，Trivy 無法單靠 Debian 清單辨識自建函式庫。
@@ -145,6 +155,16 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 # Phase 2.5 security remediation and release acceptance
 
 **Release blocked on 2026-12-22.** Merging does not publish a release. Historical integration receipts cover earlier images. The new build still needs the checks below.
+
+## Phase 2.6.15 Text build and release eligibility
+
+Verify the upstream PyRIT 1.1.0 wheel and original metadata by hash. Change only METADATA and RECORD to make Pillow and ReportLab conditional on a local vibeaudit-media extra. Never request this extra or provide media features. Reject both packages at build and runtime, run pip check offline and retain OSV coverage of the upstream version.
+
+On PRs and weekly, run python scripts/check-debian-security.py --sqlite against [SQLite source advisories](https://security-tracker.debian.org/tracker/source-package/sqlite3). The matching Debian sid version signals changes. It cannot prove application of Debian patches to a local build. Track five FTS5 findings and two older reports. Review source version, open set or status changes. Retain mapped library and negative FTS5 checks.
+
+The [glibc issue](https://security-tracker.debian.org/tracker/CVE-2026-146838) remains open on trixie. Extract libc6 2.44-6 from a signed Debian snapshot only for an isolated loader trial covering PyRIT, SQLite, OpenSSL and ODBC. This excludes a source rebuild, the JRE and other runtimes. Keep sid packages out of production.
+
+The ZAP receipt binds 30 libraries, nine plugins and 27 nested JARs. Seven plugins match a catalog in a signed commit. Check the other two against historical GitHub asset digests. Digest matching cannot establish individual vendor signatures. Bind the SBOM, vulnerability report and image ID for eight roles on both architectures. At release verify the source commit and manifest, include runtime.json in checksums and signing, then verify the signing workflow, commit and tag for every published file. PR evidence is unsigned.
 
 ## Phase 2.6.14 Native dependencies and provenance
 

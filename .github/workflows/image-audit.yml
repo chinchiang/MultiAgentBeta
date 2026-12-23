@@ -116,6 +116,12 @@ jobs:
           fi
           python scripts/image-audit.py "${args[@]}" --arch "${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm64' || 'amd64' }}" --refresh --cache "$RUNNER_TEMP/db" "$RUNNER_TEMP/bills" \
             worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit tools-node=vibeaudit-tools-node:audit schemathesis=vibeaudit-schemathesis:audit
+      - name: Test the patched Debian loader without replacing production libc
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          bash scripts/retry-rate-limited.sh docker buildx build -f deploy/rebuild/Dockerfile.glibc --output "type=local,dest=$RUNNER_TEMP/loader" deploy
+          set -o pipefail
+          bash scripts/glibc-trial.sh "$RUNNER_TEMP/loader" vibeaudit-tools:audit | tee "$RUNNER_TEMP/bills/glibc-trial.log"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -159,13 +165,33 @@ jobs:
           path: ${{ runner.temp }}/bills/
           if-no-files-found: error
 
+  evidence:
+    if: always()
+    needs: [inventory, external]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '*-${{ github.sha }}-ubuntu-24.04*'
+          path: ${{ runner.temp }}/native
+      - run: python3 scripts/runtime-provenance.py "$RUNNER_TEMP/native" "$GITHUB_SHA" > runtime-evidence.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-evidence-${{ github.sha }}
+          path: runtime-evidence.json
+          if-no-files-found: error
+
   image-regressions:
     if: always() && github.event_name == 'pull_request'
-    needs: [inventory, external]
+    needs: [inventory, external, evidence]
     runs-on: ubuntu-24.04
     steps:
       - name: Require both native inventories
         env:
           RESULT: ${{ needs.inventory.result }}
           EXTERNAL: ${{ needs.external.result }}
-        run: test "$RESULT" = success && test "$EXTERNAL" = success
+          EVIDENCE: ${{ needs.evidence.result }}
+        run: test "$RESULT" = success && test "$EXTERNAL" = success && test "$EVIDENCE" = success

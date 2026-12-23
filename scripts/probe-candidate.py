@@ -40,18 +40,30 @@ def zap():
         raise ValueError("Wrong ZAP build receipt")
     plugins = sorted(Path("/zap/plugin").glob("*.zap"))
     assert len(plugins) == 9
+    expected = receipt["dependencies"]
+    libraries = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in Path("/zap/lib").glob("*.jar")}
+    if libraries != expected["libraries"] or {p.name for p in plugins} != set(expected["plugins"]):
+        raise ValueError("ZAP runtime dependency drift")
     for artifact in [Path("/zap/zap-2.17.1.jar"), *plugins]:
         print("artifact", artifact.name, hashlib.sha256(artifact.read_bytes()).hexdigest())
     for plugin in plugins:
+        record = expected["plugins"][plugin.name]
+        if record["sha256"] != hashlib.sha256(plugin.read_bytes()).hexdigest():
+            raise ValueError("Unexpected ZAP plugin")
         with zipfile.ZipFile(plugin) as package:
+            nested = {n: hashlib.sha256(package.read(n)).hexdigest() for n in package.namelist() if n.lower().endswith(".jar")}
+            if nested != record["nested"]:
+                raise ValueError("Unexpected nested JAR")
             for name in sorted(package.namelist()):
                 if name.endswith(".jar"):
                     print("nested", plugin.name, name, hashlib.sha256(package.read(name)).hexdigest())
     runpy.run_path("/check_zap.py")
 
 
-def pyrit():
-    missing("schemathesis")
+def pyrit(*, combined=False):
+    if not combined:
+        missing("schemathesis")
+    verify_text_profile()
     from pyrit.setup import IN_MEMORY, initialize_pyrit_async
     from pyrit.executor.attack import PromptSendingAttack
     missing("PIL", "reportlab")
@@ -60,6 +72,18 @@ def pyrit():
     asyncio.run(initialize_pyrit_async(memory_db_type=IN_MEMORY, initializers=[], env_files=[], silent=True))
     assert queries and PromptSendingAttack
     verify_sqlite()
+
+
+def verify_text_profile():
+    missing("PIL", "reportlab")
+    dist = metadata.distribution("pyrit")
+    if dist.metadata.get("X-VibeAudit-Profile") != "text":
+        raise ValueError("Missing PyRIT text profile")
+    path = Path(dist.locate_file("pyrit-1.1.0.dist-info/METADATA"))
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != "20eb8f9df7087c5040d23004c051e23609d6aedbaee451acecc291010a7e0b48":
+        raise ValueError("Unreviewed PyRIT text profile")
+    return digest
 
 
 def verify_sqlite():
@@ -84,7 +108,7 @@ def verify_sqlite():
                 raise
         else:
             raise ValueError("FTS5 must be absent")
-    print(json.dumps({"version": sqlite3.sqlite_version, "options": sorted(options),
+    print(json.dumps({"pyrit_metadata_sha256": verify_text_profile(), "version": sqlite3.sqlite_version, "options": sorted(options),
                       "sha256": hashlib.sha256(library.read_bytes()).hexdigest()}))
 
 

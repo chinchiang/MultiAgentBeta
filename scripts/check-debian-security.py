@@ -1,6 +1,7 @@
 """Report Debian stable fix candidates separately from actual image findings."""
 import csv
 import json
+import sys
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -30,9 +31,42 @@ def report(data, entries):
     return results
 
 
+# Compare the upstream source version, never infer that a Debian patch is
+# present in the separately compiled SQLite amalgamation.
+SQLITE_VERSION = "3.55.0"
+FTS5 = {f"CVE-2026-{number}" for number in (152923, 154739, 154740, 154741, 154742)}
+SQLITE_WATCH = FTS5 | {"CVE-2021-45346", "CVE-2025-70873"}
+
+
+def sqlite_status(data):
+    rows = []
+    seen = set()
+    for identifier, entry in sorted(data["sqlite3"].items()):
+        sid = entry["releases"]["sid"]
+        if sid["repositories"]["sid"] != SQLITE_VERSION + "-1":
+            raise ValueError("Reassess self-built SQLite against the changed Debian source version")
+        if sid["status"] == "resolved" and identifier not in SQLITE_WATCH:
+            continue
+        seen.add(identifier)
+        feature = identifier in FTS5 and "FTS5" in entry.get("description", "")
+        rows.append({"advisory": identifier, "source": "sqlite3", "version": SQLITE_VERSION,
+                     "status": sid["status"], "scope": "FTS5 excluded" if feature else "upstream watch",
+                     "review": identifier not in SQLITE_WATCH or sid["status"] != "open"
+                     or (identifier in FTS5 and not feature)})
+    if SQLITE_WATCH - seen:
+        raise ValueError("Incomplete SQLite security feed")
+    return rows
+
+
 if __name__ == "__main__":
     with urlopen(TRACKER, timeout=90) as response:
-        rows = report(json.load(response), tracked())
+        data = json.load(response)
+        if sys.argv[1:] == ["--sqlite"]:
+            rows = sqlite_status(data)
+        elif not sys.argv[1:]:
+            rows = report(data, tracked())
+        else:
+            raise SystemExit("Unknown security tracker mode")
     print(json.dumps(rows, indent=2))
     if any(row["review"] for row in rows):
         raise SystemExit("Review Debian status changes and rebuild both architectures before retiring findings")
