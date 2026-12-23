@@ -205,6 +205,7 @@ def test_provisioning_writes_nothing_for_a_worker_without_a_digest_pinned_base(t
         provision.main()
     assert not out.exists() and not out.with_suffix(".images.json").exists()
     labels["worker"] = {provision.BASE_LABEL: DIGEST}
+    labels["semgrep"] = {provision.BASE_LABEL: provision.SEMGREP_IMAGE}
     provision.main()
     import json
     assert json.loads(out.with_suffix(".images.json").read_text())["worker"]["base_image_label"] == DIGEST
@@ -213,21 +214,29 @@ def test_provisioning_writes_nothing_for_a_worker_without_a_digest_pinned_base(t
 def test_upstream_scanner_images_are_pulled_and_looked_up_by_one_digest():
     # tag 可以被重新推送（ZAP 的 2.17.0 在驗收後就換過），所以 CI 與文件拉取、查詢的都必須是 provision-runtime.py 記錄的 digest
     provision = _provision_script()
-    upstream = {provision.REFERENCES["semgrep"], provision.REFERENCES["zap"]}
-    assert upstream == {provision.SEMGREP_IMAGE, provision.ZAP_IMAGE}
+    upstream = {provision.SEMGREP_IMAGE, provision.ZAP_IMAGE}
     assert all(provision.DIGEST_REFERENCE.fullmatch(reference) for reference in upstream)
     for path in (".github/workflows/integration.yml", "docs/LINUX_SETUP.md", "docs/DOCKER_INTEGRATION_TESTING.md"):
         text = (ROOT / path).read_text(encoding="utf-8")
         named = [ref for ref in re.findall(r"(?:docker pull|\{\{\.Id\}\}') ([^\s)]+)", text)
                  if ref.startswith(("semgrep/", "ghcr.io/zaproxy/"))]
-        assert named and set(named) <= upstream, path
+        assert set(named) <= upstream, path
+        if path.endswith("DOCKER_INTEGRATION_TESTING.md"):
+            assert provision.REFERENCES["zap"] in text
+        else:
+            assert set(named) == upstream
+            for role in ("semgrep", "zap"):
+                assert f"docker build -f deploy/external/Dockerfile.{role} -t {provision.REFERENCES[role]} deploy" in text
     workflow = (ROOT / ".github" / "workflows" / "integration.yml").read_text(encoding="utf-8")
     assert all("docker pull " + reference in workflow for reference in upstream)
     # 換 digest 時，佈建紀錄與驗收紀錄也要跟著換，不能只改腳本、CI 與文件
     import json
     recorded = json.loads((ROOT / "docs" / "runtime-images.json").read_text(encoding="utf-8"))
     for tool in ("semgrep", "zap"):
-        reference = provision.REFERENCES[tool]
+        reference = provision.SEMGREP_IMAGE if tool == "semgrep" else provision.ZAP_IMAGE
+        assert provision.REFERENCES[tool].startswith("vibeaudit-" + tool + ":")
+        with pytest.raises(SystemExit):
+            provision.provenance(tool, provision.REFERENCES[tool], {"Id": DIGEST, "Config": {}})
         assert recorded[tool]["reference"] == reference
         assert recorded[tool]["image_id"] == reference.split("@", 1)[1]
     validated = json.loads((ROOT / "docs" / "image-validation.json").read_text(encoding="utf-8"))
@@ -322,8 +331,11 @@ def test_dynamic_provisioning_refuses_shared_python_and_node_image(tmp_path, mon
     provision = _provision_script()
     refs = provision.REFERENCES
     assert refs["promptfoo"] == refs["playwright"] != refs["pyrit"] == refs["schemathesis"]
-    monkeypatch.setattr(provision, "docker_api", lambda *args, **kwargs: (
-        200, {"Id": "sha256:" + "c" * 64, "Config": {"Labels": {provision.BASE_LABEL: DIGEST}}}))
+    def inspect(method, path, **kwargs):
+        upstream = (provision.SEMGREP_IMAGE if "vibeaudit-semgrep" in path else
+                    provision.ZAP_IMAGE if "vibeaudit-zap" in path else DIGEST)
+        return 200, {"Id": "sha256:" + "c" * 64, "Config": {"Labels": {provision.BASE_LABEL: upstream}}}
+    monkeypatch.setattr(provision, "docker_api", inspect)
     out = tmp_path / "profile.json"
     monkeypatch.setattr(sys, "argv", ["provision-runtime.py", "--output", str(out)])
     with pytest.raises(SystemExit, match="separate images"):

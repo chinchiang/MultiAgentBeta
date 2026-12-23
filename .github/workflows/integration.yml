@@ -82,6 +82,8 @@ jobs:
           # Docker Hub answers shared runners slowly or with 429 at times; the one pull that must come from it gets a few tries.
           for attempt in 1 2 3 4 5 6; do docker pull semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402 && break; [ "$attempt" = 6 ] && exit 1; sleep $((attempt * 30)); done
           bash scripts/retry-rate-limited.sh docker pull ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+          bash scripts/retry-rate-limited.sh docker build -f deploy/external/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-va1 deploy
+          bash scripts/retry-rate-limited.sh docker build -f deploy/external/Dockerfile.zap -t vibeaudit-zap:2.17.1-va1 deploy
       - name: Provision the offline OSV data and a runtime profile (docs/DOCKER_INTEGRATION_TESTING.md section 2)
         run: |
           python scripts/provision-offline-db.py "$RUNNER_TEMP/va-osv"
@@ -94,6 +96,6 @@ jobs:
           export VIBEAUDIT_FIXTURE_IMAGE="$VIBEAUDIT_TEST_WORKER_IMAGE"
           export VIBEAUDIT_INTEGRATION_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools-python:integration)"
           export VIBEAUDIT_NODE_TOOLS_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools-node:integration)"
-          export VIBEAUDIT_ZAP_IMAGE="$(docker image inspect --format '{{.Id}}' ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c)"
+          export VIBEAUDIT_ZAP_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-zap:2.17.1-va1)"
           export VIBEAUDIT_TEST_NODE="$(command -v node)"
           python -m pytest tests -q -rfEs

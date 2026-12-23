@@ -39,6 +39,8 @@ PR 的 `dependency-regressions` 用同一次 OSV 查詢檢查相對於基底新�
 
 ## 第三方映像與工具清單
 
+Phase 2.6.8 將上游映像與執行映像分開稽核，兩者都須通過。上游報告在 upstream/，執行映像報告在各工具目錄。部署前依 docs/LINUX_SETUP.md 重建兩個映像，再重產設定。ZAP 只保留無圖形介面的 Java 21、Python 監督入口和指定附加元件，包含啟動必要的 callhome，執行時維持斷網。禁止用此映像啟動瀏覽器或桌面工作。Semgrep 核對雙架構建置來源聲明與固定提交，arm64 另以 SHA-256 與原生 Alpine 金鑰驗證四個套件。建置聲明與本機標籤都不能證明發行者身分。
+
 從專案根目錄執行 `python scripts/external-audit.py semgrep amd64 ../semgrep-bills --cache ../trivy-cache`。ZAP 使用 `zap` 和另一個輸出目錄。arm64 主機指定 `arm64`。每次使用全新輸出目錄。線上取得索引、平台清單、映像及掃描資料庫後，Trivy 在斷網容器讀取封存檔，不執行受檢映像。核對 `deploy/external-images.lock.json`、來源倉庫、索引、平台與組態摘要。這些檢查不能證明發行者身分。未驗證的簽章保留為 unverified。更新前須另查上游可用的簽署證據。
 
 外部映像沒有已核准的 HIGH 或 CRITICAL 基準。任一命中、缺少證據或任何平台失敗均阻擋 image-regressions 和發行。查看各架構的 summary.json、inventory.cdx.json、vulnerabilities.json 及 openvex.json。工具的 origins.json 分列重複安裝位置和額外元件。比對 `deploy/tool-extras.lock.json` 的套件、版本、路徑及掃描器辨識的授權。setuptools 內附模組、fast-uri 基準測試描述檔與本地工具根目錄分開列管。更新時對照上游原始套件及授權條款，禁止直接以新掃描覆寫審查紀錄。
@@ -96,6 +98,8 @@ The reviewed index and platform digests are in `deploy/base-images.lock.json`. R
 Every PR runs `image-regressions` against the base commit's `deploy/debian-packages.lock.json` per architecture. Only reductions are allowed. The initial migration compares against `docs/phase-2-5-advisories.csv`. Only existing HIGH combinations of advisory ID, image role, package and version may pass. New combinations, CRITICAL matches, missing packages or an incomplete architecture fail the check. Remove resolved combinations from the reviewed baseline after remediation to prevent reintroduction. Scheduled, manual and release runs still block on every HIGH or CRITICAL. Inspect `regressions`, `pr_blocked` and `release_blocked` in `advisory-diff.json`.
 
 ## External images and tool inventory
+
+Phase 2.6.8 audits upstream and runtime images separately. Both must pass. Upstream reports are in upstream/ and runtime reports in each tool directory. Rebuild both images per docs/LINUX_SETUP.md and regenerate the runtime configuration. ZAP uses headless Java 21, the Python supervisor and selected add-ons including mandatory callhome under network isolation. Browser and desktop tasks are unsupported. Semgrep checks both build provenance claims against a pinned revision. On arm64 four packages require SHA-256 and native Alpine signature verification. Build claims and local labels cannot authenticate the publisher.
 
 Run `python scripts/external-audit.py semgrep amd64 ../semgrep-bills --cache ../trivy-cache` at the project root. For ZAP use `zap` and a separate directory. Select `arm64` on native arm64 hosts. Use fresh output directories. After fetching the index, manifest, image and databases online, Trivy reads an archive offline without executing the scanned image. Check `deploy/external-images.lock.json`, repository, index, platform and configuration digests. These checks cannot authenticate the publisher. Signatures remain unverified pending separate review of upstream signing evidence.
 

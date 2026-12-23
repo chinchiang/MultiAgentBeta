@@ -72,6 +72,31 @@ def external_report(role, image, bill, scan, db):
     return result
 
 
+def verify_provenance(document):
+    for platform in ("linux/amd64", "linux/arm64"):
+        claim = document[platform]["SLSA"]
+        vcs = claim["metadata"]["https://mobyproject.org/buildkit@v1#metadata"]["vcs"]
+        if (claim["invocation"]["environment"]["platform"] != platform or
+                vcs["source"] != "https://github.com/semgrep/semgrep-proprietary" or
+                vcs["revision"] != "c8296e84e1b3c5f7298fb529da86f2f0b49e12c9" or
+                claim["builder"]["id"] != vcs["source"] + "/actions/runs/50129957508/attempts/1"):
+            raise ValueError("Semgrep build provenance drift")
+
+
+def verify_runtime(role, bill):
+    pins = {(c["name"], c.get("version")) for c in bill["components"] if c.get("purl", "").startswith(
+        "pkg:apk/" if role == "semgrep" else "pkg:deb/")}
+    if role == "semgrep":
+        required = {(name, "1.37.0-r34") for name in ("busybox", "busybox-binsh", "ssl_client")}
+        if not required | {("sqlite-libs", "3.54.1-r1")} <= pins:
+            raise ValueError("Incomplete Alpine update")
+    else:
+        allowed = {"base-files", "ca-certificates", "ca-certificates-java", "libbz2-1.0", "libc6", "libffi8",
+                   "libgcc-s1", "liblzma5", "libssl3t64", "libstdc++6", "libzstd1", "openjdk-21-jre-headless", "zlib1g"}
+        if {n for n, _ in pins} != allowed or ("openjdk-21-jre-headless", "21.0.13.1+2-1~deb13u1") not in pins:
+            raise ValueError("Unexpected ZAP runtime packages")
+
+
 def run(role, arch, directory, cache):
     row = read(ROOT / "deploy/external-images.lock.json")[role]
     ref = row["reference"]
@@ -90,19 +115,53 @@ def run(role, arch, directory, cache):
     subprocess.run(["bash", "scripts/retry-rate-limited.sh", "docker", "pull", child], check=True)
     info, = json.loads(subprocess.check_output(["docker", "image", "inspect", child]))
     image = verify_image(child, manifest, info, arch)
+    upstream = image
+    if role == "semgrep":
+        proof = subprocess.check_output(["docker", "buildx", "imagetools", "inspect", "--format",
+                                         "{{json .Provenance}}", ref], timeout=120)
+        verify_provenance(json.loads(proof))
+        (out / "provenance.json").write_bytes(proof)
+    recipe = ROOT / f"deploy/external/Dockerfile.{role}"
+    if recipe.read_text().splitlines().count(f"FROM {ref} AS upstream") != 1:
+        raise ValueError("External runtime source drift")
+    tag = f"vibeaudit-{role}:audit"
+    subprocess.run(["bash", "scripts/retry-rate-limited.sh", "docker", "build", "-f", str(recipe),
+                    "-t", tag, "deploy"], check=True)
+    runtime, = json.loads(subprocess.check_output(["docker", "image", "inspect", tag]))
+    if runtime["Architecture"] != arch or runtime["Config"]["Labels"]["org.opencontainers.image.base.name"] != ref:
+        raise ValueError("Invalid derived runtime")
+    image = runtime["Id"]
+    flags = ["docker", "run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp:mode=1777",
+             "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--hostname", "localhost"]
+    if role == "zap":
+        for script in ("scripts/verify-glibc.py", "deploy/external/check_zap.py"):
+            subprocess.run([*flags, "--tmpfs", "/out:mode=1777", "-v", f"{ROOT / script}:/test.py:ro",
+                            "--entrypoint", "python3", image, "-I", "/test.py"], timeout=120, check=True)
+    else:
+        version = subprocess.check_output([*flags, "-e", "SEMGREP_SEND_METRICS=off", "-e", "SEMGREP_ENABLE_VERSION_CHECK=0",
+                                           "--entrypoint", "semgrep", image, "--version"], timeout=60, text=True)
+        if version.strip() != "1.190.0":
+            raise ValueError("Semgrep version drift")
     cache.mkdir(parents=True, exist_ok=True)
     audit["refresh_db"](cache)
     if role == "zap":
         audit["refresh_db"](cache, java=True)
+    source = out / "upstream"
+    source.mkdir()
+    audit["scan_archive"](upstream, source, cache)
+    prior = external_report(role, upstream, read(source / "inventory.cdx.json"), read(source / "vulnerabilities.json"),
+                            read(cache / "db/metadata.json"))
+    (source / "summary.json").write_text(json.dumps(prior, indent=2) + "\n", encoding="utf-8")
     audit["scan_archive"](image, out, cache)
+    verify_runtime(role, read(out / "inventory.cdx.json"))
     result = external_report(role, image, read(out / "inventory.cdx.json"), read(out / "vulnerabilities.json"),
                              read(cache / "db/metadata.json"))
-    result.update(architecture=arch, reference=ref, manifest=child, publisher_signature="unverified")
+    result.update(architecture=arch, upstream_image=upstream, reference=ref, manifest=child, publisher_signature="unverified")
     (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     vex = audit["openvex"](directory, [role])
     (out / "openvex.json").write_text(json.dumps(vex, indent=2) + "\n", encoding="utf-8")
     print(arch, role, image, result["severity"])
-    return int(result["blocked"])
+    return int(result["blocked"] or prior["blocked"])
 
 
 if __name__ == "__main__":

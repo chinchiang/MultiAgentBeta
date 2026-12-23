@@ -13,9 +13,9 @@ from vibe_audit.worker_entry import docker_api
 # Pin both upstream indexes by digest. Historical validation receipts retain their original image IDs.
 SEMGREP_IMAGE="semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402"  # 1.190.0
 ZAP_IMAGE="ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c"  # 2.17.1
-REFERENCES={"worker":"vibeaudit-worker:test","semgrep":SEMGREP_IMAGE,
+REFERENCES={"worker":"vibeaudit-worker:test","semgrep":"vibeaudit-semgrep:1.190.0-va1",
     "gitleaks":"vibeaudit-gitleaks:8.30.1-va2","osv":"vibeaudit-osv:2.8.0-va2",
-    "zap":ZAP_IMAGE,**{tool:"vibeaudit-tools-python:integration" for tool in ("schemathesis","pyrit")},
+    "zap":"vibeaudit-zap:2.17.1-va1",**{tool:"vibeaudit-tools-python:integration" for tool in ("schemathesis","pyrit")},
     **{tool:"vibeaudit-tools-node:integration" for tool in ("playwright","promptfoo")}}
 
 DIGEST_REFERENCE=re.compile(r"[^@\s]+@sha256:[0-9a-f]{64}")
@@ -39,6 +39,11 @@ def provenance(tool,reference,image):
            "created":image.get("Created")}
     if tool=="worker":
         entry["base_image_label"]=worker_base(image)
+    if tool in {"zap", "semgrep"}:
+        expected = ZAP_IMAGE if tool == "zap" else SEMGREP_IMAGE
+        if worker_base(image) != expected:
+            raise SystemExit("Unexpected upstream image for " + tool)
+        entry["base_image_label"] = expected
     return entry
 
 def main():

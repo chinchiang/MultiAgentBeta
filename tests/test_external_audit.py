@@ -82,3 +82,20 @@ def test_initial_critical_inventory_tracks_all_ids_without_waivers():
     assert changes["not_detected"] == rest
     assert changes["new_critical"] == ["new"]
     assert len(changes["matches"][second]) == 2
+
+
+def test_derived_images_require_the_locked_origin_and_native_dependencies():
+    lock = AUDIT["read"](ROOT / "deploy/external-images.lock.json")
+    for role, row in lock.items():
+        recipe = (ROOT / f"deploy/external/Dockerfile.{role}").read_text(encoding="utf-8")
+        assert f'FROM {row["reference"]} AS upstream' in recipe.splitlines()
+        assert f'LABEL org.opencontainers.image.base.name="{row["reference"]}"' in recipe
+        with pytest.raises(ValueError):
+            EXTERNAL["verify_runtime"](role, {"components": []})
+    semgrep = (ROOT / "deploy/external/Dockerfile.semgrep").read_text(encoding="utf-8")
+    assert semgrep.count("ADD --checksum=sha256:") == 4
+    assert "apk verify" in semgrep and "--allow-untrusted" not in semgrep
+    zap = (ROOT / "deploy/external/Dockerfile.zap").read_text(encoding="utf-8")
+    assert "FROM scratch" in zap and "webdriver" not in zap
+    assert "snapshot=" + AUDIT["read"](ROOT / "deploy/debian-packages.lock.json")["snapshot"] in zap
+    assert "FROM public.ecr.aws/docker/library/python@" + AUDIT["read"](ROOT / "deploy/base-images.lock.json")["python"]["index"] in zap
