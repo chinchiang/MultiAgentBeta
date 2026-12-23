@@ -36,11 +36,14 @@ jobs:
         run: python3 scripts/verify-publishers.py
         env:
           GH_TOKEN: ${{ github.token }}
+  rebuilds:
+    uses: ./.github/workflows/candidates.yml
   build:
-    needs: [checks, images, protections, integration]
+    needs: [checks, images, protections, integration, rebuilds]
     runs-on: ubuntu-24.04
     outputs:
       manifest: ${{ steps.collect.outputs.manifest }}
+      zap_digest: ${{ needs.rebuilds.outputs.zap_digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,6 +113,11 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: release/*
+      - name: Attest the independently rebuilt ZAP Core candidate
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: zap-2.17.1.jar
+          subject-digest: ${{ needs.build.outputs.zap_digest }}
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}

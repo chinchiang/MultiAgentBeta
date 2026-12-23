@@ -22,6 +22,12 @@ RUN --network=none set -eu; \
     sed '/^Creation date:/d' /after > /new-certs; \
     cmp /old-certs /new-certs
 COPY worker/runtime.py external/zap_runtime.py /builder/
+RUN --network=none python3 /builder/zap_runtime.py
+RUN apt-get -o Acquire::Retries=3 install -y --no-install-recommends openjdk-21-jdk-headless=21.0.13.1+2-1~deb13u1
+ADD --checksum=sha256:061e4954f5b7cbacdc60337f70308582029c44329fa34b38563f899eda72acc5 https://codeload.github.com/zaproxy/zaproxy/tar.gz/4e3ddc14f423d433dccc6ebd81c474beb3f8078c /zap.tar.gz
+ADD --checksum=sha256:ea7f7ba912748c42b6c2ee63ddf5fbd9d0d4276273e36b1c6a6bb2e70d13cd89 https://repo.maven.apache.org/maven2/biz/aQute/bnd/biz.aQute.bnd.annotation/7.3.0/biz.aQute.bnd.annotation-7.3.0.jar /compile/
+ADD --checksum=sha256:8de57cec5c240788a4d5301f67d51921d584fb25bff3899695a53e7e46205a71 https://repo.maven.apache.org/maven2/com/google/code/findbugs/findbugs-annotations/3.0.1/findbugs-annotations-3.0.1.jar /compile/
+COPY rebuild/build_zap.py /
 
 
 ADD --checksum=sha256:2701b3e6b2df74d6c68af6aa3a1bbe0185eb3ba56c304fd48e921c4beefa5070 https://github.com/zaproxy/zaproxy/releases/download/v2.17.1/ZAP_2.17.1_Core.zip /core.zip
@@ -32,10 +38,12 @@ ADD --checksum=sha256:20e54f4e01497439f3bd24f20294c3e54421b78c49a40dee619b140a47
 ADD --checksum=sha256:422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58 https://github.com/zaproxy/zaproxy/releases/download/v2.17.1/ZAP_2.17.1_Linux.tar.gz /linux.tar.gz
 COPY rebuild/verify_zap.py /
 FROM buildpython AS verified
-RUN --network=none python3 /builder/zap_runtime.py
 RUN --network=none python3 -I /verify_zap.py && mv /build/ZAP_2.17.1 /zap && cp /addons/*.zap /zap/plugin/ && chmod 644 /zap/plugin/*.zap
 
+RUN --network=none python3 -I /build_zap.py
+
 FROM scratch
+COPY --from=verified /zap/build.json /zap/
 COPY --from=verified /rootfs/ /
 COPY --from=verified /zap/zap-2.17.1.jar /zap/
 COPY --from=verified /zap/lib/ /zap/lib/

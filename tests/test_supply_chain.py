@@ -442,7 +442,9 @@ def test_a_release_is_built_packaged_and_attested_in_ci_from_its_tag():
     assert jobs["images"]["uses"] == "./.github/workflows/image-audit.yml"
     assert jobs["integration"]["uses"] == "./.github/workflows/integration.yml"
     build, job = jobs["build"], jobs["release"]
-    assert set(build["needs"]) == {"checks", "images", "protections", "integration"} and "permissions" not in build
+    assert jobs["rebuilds"]["uses"] == "./.github/workflows/candidates.yml"
+    assert set(build["needs"]) == {"checks", "images", "protections", "integration", "rebuilds"}
+    assert "permissions" not in build
     assert job["needs"] == "build" and job["environment"] == "release"
     assert job["permissions"] == {"contents": "write", "id-token": "write", "attestations": "write"}
     chain = build["steps"] + job["steps"]
@@ -1217,12 +1219,13 @@ def test_candidate_pins_are_new_against_pre_candidate_base(tmp_path):
         module.pins(tmp_path)
 
 
-def test_production_semgrep_sbom_still_checks_dependencies_removed_from_native_candidate(monkeypatch):
+def test_production_semgrep_sbom_rejects_cli_dependencies(monkeypatch):
     module = drift()
-    bill = {"components": [{"purl": "pkg:pypi/" + package + "@1"} for package in ("semgrep", "mcp", "wcmatch")]}
-    monkeypatch.setattr(module, "advisories", lambda pins: {p: ["TEST-1"] if p[1] == "mcp" else [] for p in pins})
-    rows = module.semgrep_advisories(bill)
-    assert [row["package"] for row in rows if row["advisories"]] == ["mcp"]
-    bill["components"].pop()
-    with pytest.raises(ValueError, match="Incomplete"):
-        module.semgrep_advisories(bill)
+    core = {"purl": "pkg:pypi/semgrep@1.190.0"}
+    monkeypatch.setattr(module, "advisories", lambda pins: {p: ["TEST-1"] for p in pins})
+    assert module.semgrep_advisories({"components": [core]})[0]["advisories"] == [{"id": "TEST-1"}]
+    for extra in ("mcp", "wcmatch", "other"):
+        with pytest.raises(ValueError, match="Unexpected"):
+            module.semgrep_advisories({"components": [core, {"purl": f"pkg:pypi/{extra}@1"}]})
+    with pytest.raises(ValueError, match="Unexpected"):
+        module.semgrep_advisories({"components": []})

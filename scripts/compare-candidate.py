@@ -1,6 +1,8 @@
 """Compare independent native runners, including both offline assemblies on each."""
 import argparse
 import json
+import os
+import re
 from pathlib import Path
 import runpy
 
@@ -33,6 +35,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     args = parser.parse_args()
+    jars = set()
     for role in BUILD["ROLES"]:
         for runner in ("ubuntu-24.04", "ubuntu-24.04-arm"):
-            print(json.dumps(compare(args.directory, role, runner)))
+            row = compare(args.directory, role, runner)
+            print(json.dumps(row))
+            if role == "zap":
+                jars.add(row["jar_sha256"])
+    if len(jars) != 1 or not re.fullmatch("[0-9a-f]{64}", next(iter(jars))):
+        raise ValueError("Inconsistent ZAP Core digest")
+    if os.getenv("GITHUB_OUTPUT"):
+        with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
+            print("zap_digest=sha256:" + jars.pop(), file=output)

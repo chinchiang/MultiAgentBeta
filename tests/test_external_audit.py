@@ -279,3 +279,28 @@ def test_deferred_sqlite_patch_checks_input_and_stays_in_schemathesis():
     schema = recipe.split("FROM schema-input AS schema-build")[1].split("FROM python-deps AS pyrit-input")[0]
     assert "RUN --network=none python3 -I /defer_sqlite.py" in schema
     assert "defer_sqlite" not in recipe.split("FROM python-deps AS pyrit-input")[1]
+
+
+def test_semgrep_comparison_detects_rule_prefix_and_empty_results(monkeypatch):
+    module = runpy.run_path(str(ROOT / "scripts/semgrep-equivalence.py"))
+    report = dict(version="1.190.0", paths={"scanned": ["x"]}, errors=[], results=[
+        dict(check_id="inputs.rule", path="x", start=dict(line=1, col=1), end=dict(line=1, col=3),
+             extra=dict(severity="WARNING", message="fixture"))])
+    before = module["contract"](report, 0)
+    report["results"][0]["check_id"] = "other.rule"
+    assert before != module["contract"](report, 0)
+    compare = module["compare"]
+    monkeypatch.setitem(compare.__globals__, "scan", lambda *_: dict(
+        version="1.190.0", code=0, scanned=["a", "b"], findings=[]))
+    with pytest.raises(ValueError, match="mixed"):
+        compare("legacy", "core")
+
+
+def test_offline_zap_compiles_source_after_input_verification():
+    recipe = (ROOT / "deploy/rebuild/Dockerfile.zap").read_text()
+    source = runpy.run_path(str(ROOT / "deploy/rebuild/build_zap.py"))
+    assert "sha256:" + source["SOURCE"] + " https://codeload.github.com/zaproxy/zaproxy/tar.gz/" + source["REVISION"] in recipe
+    assert recipe.index("/builder/zap_runtime.py") < recipe.index("openjdk-21-jdk")
+    offline = runpy.run_path(str(ROOT / "scripts/rebuild-candidate.py"))["offline_recipe"]("zap", recipe)
+    assert offline.index("/verify_zap.py") < offline.index("/build_zap.py") < offline.index("FROM scratch")
+    assert "/zap/build.json" in offline

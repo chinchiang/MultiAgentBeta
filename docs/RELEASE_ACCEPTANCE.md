@@ -2,6 +2,16 @@
 
 **2026-12-22 判定：阻擋發行。** 合併程式碼不會發布產品。歷史整合收據對應當時的映像。新版本仍需完成下列驗收。
 
+## Phase 2.6.13 正式掃描與發行條件
+
+新佈建採用 Semgrep Core 1.190.0。舊映像只供離線對照，既有設定須重跑佈建與整合測試。先驗證 wheel 發行者，再依雜湊建置。五組案例核對完整規則 ID、位置、訊息、嚴重度、錯誤類別、掃描檔案、版本及結束碼。範圍限工作台的三條規則。正式映像的 PyPI 清單只接受 semgrep，保留 OSV 及映像檢查。七項公告的處置是移除相依。歷史映像仍受影響。
+
+ZAP 候選從已驗證提交的固定封存檔離線編譯。核對頂層類別與資源，記錄編譯器、來源、類別路徑與 JAR 摘要。仍使用上游函式庫與附加元件。發行流程僅在人工核准後為重建 JAR 簽署本專案的建置證明。正式 ZAP 的發行者驗證仍須通過。
+
+[SQLite 3.55.0](https://sqlite.org/changes.html) 僅供 PyRIT 隔離測試。保留原映像的 SQLite、[Pillow 公告](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) 與 glibc 檢查。文字 PDF 路徑禁止載入 ImageMath。發行前四個角色在各架構的兩個主機各離線組裝兩次，映像與正規化 SBOM 必須一致。
+
+#208～#221 保留供追溯。以一支對 main 的整合 PR 重新查核所有變更，待必要檢查與獨立審查通過並人工合併後，才結束被取代的 PR。以下為歷史紀錄。
+
 ## Phase 2.6.12 原生工具與跨主機驗收
 
 Semgrep 候選只使用通過 PyPI 來源驗證的雙架構 wheel 內原生 Core 與隨附函式庫，保留套件中繼資料。啟動器使用原生實驗性 scan。斷網測試驗證沒有安裝 Python CLI、MCP 或 wcmatch。這項變更僅涵蓋候選映像。正式 Semgrep 仍須處理五項 MCP 與兩項 wcmatch 公告，platform 應於 2026-12-29 UTC 前依 #220 的公告收據複查。
@@ -125,6 +135,16 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 # Phase 2.5 security remediation and release acceptance
 
 **Release blocked on 2026-12-22.** Merging does not publish a release. Historical integration receipts cover earlier images. The new build still needs the checks below.
+
+## Phase 2.6.13 Production scanner and release conditions
+
+New profiles use Semgrep Core 1.190.0. Keep the old image for offline comparison only. Reprovision and retest existing profiles. Verify the wheel publisher before the hash-locked build. Five cases compare full rule IDs, spans, messages, severity, error categories, scanned paths, versions and exit codes for the three bundled rules. Permit only semgrep in the runtime PyPI inventory and retain OSV and image checks. Dependency removal addresses seven advisories. Historical images remain affected.
+
+Compile the ZAP candidate offline from a pinned archive of the verified commit. Check top-level classes and resources and record the compiler, source, classpath and JAR digest. Libraries and plugins still come from upstream. Only after human approval can the release job attest the rebuilt JAR under this project's identity. Production ZAP still requires publisher verification.
+
+Use [SQLite 3.55.0](https://sqlite.org/changes.html) only in isolated PyRIT trials. Retain the original image's SQLite, [Pillow advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) and glibc checks. Reject ImageMath imports in the text PDF probe. Before release require matching image and normalized SBOM identities across two offline assemblies on each of two hosts per architecture for all four roles.
+
+Retain #208–#221 for traceability. Review the combined changes in one PR against main. Retire superseded PRs only after required checks, independent review and manual merge. The following entries are historical.
 
 ## Phase 2.6.12 Native tools and cross-host validation
 

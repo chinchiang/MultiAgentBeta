@@ -84,6 +84,9 @@ jobs:
           for attempt in 1 2 3 4 5 6; do docker pull semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402 && break; [ "$attempt" = 6 ] && exit 1; sleep $((attempt * 30)); done
           bash scripts/retry-rate-limited.sh docker pull ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
           bash scripts/retry-rate-limited.sh docker build -f deploy/external/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-va1 deploy
+          bash scripts/retry-rate-limited.sh bash scripts/verify-semgrep-wheel.sh
+          bash scripts/retry-rate-limited.sh docker build -f deploy/rebuild/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-core1 deploy
+          python scripts/semgrep-equivalence.py vibeaudit-semgrep:1.190.0-va1 vibeaudit-semgrep:1.190.0-core1
           bash scripts/retry-rate-limited.sh docker build -f deploy/external/Dockerfile.zap -t vibeaudit-zap:2.17.1-va1 deploy
       - name: Provision the offline OSV data and a runtime profile (docs/DOCKER_INTEGRATION_TESTING.md section 2)
         run: |

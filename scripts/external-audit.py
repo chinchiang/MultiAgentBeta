@@ -84,12 +84,12 @@ def verify_provenance(document):
 
 
 def verify_runtime(role, bill):
-    pins = {(c["name"], c.get("version")) for c in bill["components"] if c.get("purl", "").startswith(
-        "pkg:apk/" if role == "semgrep" else "pkg:deb/")}
+    pins = {(c["name"], c.get("version")) for c in bill["components"] if c.get("purl", "").startswith("pkg:deb/")}
     if role == "semgrep":
-        required = {(name, "1.37.0-r34") for name in ("busybox", "busybox-binsh", "ssl_client")}
-        if not required | {("sqlite-libs", "3.54.1-r1")} <= pins:
-            raise ValueError("Incomplete Alpine update")
+        allowed = {"base-files", "ca-certificates", "coreutils", "libbz2-1.0", "libc6", "libffi8",
+                   "libgcc-s1", "liblzma5", "libssl3t64", "libstdc++6", "libzstd1", "zlib1g"}
+        if {n for n, _ in pins} != allowed or ("libc6", "2.41-12+deb13u6") not in pins:
+            raise ValueError("Unexpected native runtime packages")
     else:
         allowed = {"base-files", "ca-certificates", "ca-certificates-java", "libbz2-1.0", "libc6", "libffi8",
                    "libgcc-s1", "liblzma5", "libssl3t64", "libstdc++6", "libzstd1", "openjdk-21-jre-headless", "zlib1g"}
@@ -192,6 +192,17 @@ def run(role, arch, directory, cache):
                                            "--entrypoint", "semgrep", image, "--version"], timeout=60, text=True)
         if version.strip() != "1.190.0":
             raise ValueError("Semgrep version drift")
+        tag = "vibeaudit-semgrep:native-audit"
+        subprocess.run(["bash", "scripts/retry-rate-limited.sh", "docker", "build", "-f",
+                        "deploy/rebuild/Dockerfile.semgrep", "-t", tag, "deploy"], check=True)
+        native, = json.loads(subprocess.check_output(["docker", "image", "inspect", tag]))
+        if native["Architecture"] != arch or native["Config"]["Labels"]["org.vibeaudit.semgrep"] != "core-1.190.0":
+            raise ValueError("Wrong native Semgrep runtime")
+        with (out / "equivalence.jsonl").open("wb") as log:
+            subprocess.run(["python", "scripts/semgrep-equivalence.py", image, native["Id"]], stdout=log, check=True)
+        image = native["Id"]
+        subprocess.run([*flags, "-v", f"{ROOT}/scripts/verify-glibc.py:/test.py:ro",
+                        "--entrypoint", "python3", image, "-I", "/test.py"], check=True, timeout=60)
     cache.mkdir(parents=True, exist_ok=True)
     audit["refresh_db"](cache)
     if role == "zap":
@@ -209,6 +220,9 @@ def run(role, arch, directory, cache):
                              read(cache / "db/metadata.json"))
     (out / "exposure.json").write_text(json.dumps(compare_findings(prior, result), indent=2) + "\n", encoding="utf-8")
     result.update(architecture=arch, upstream_image=upstream, reference=ref, manifest=child, publisher_signature="unverified")
+    if role == "semgrep":
+        result.update(comparison_reference=result.pop("reference"), comparison_manifest=result.pop("manifest"),
+                      reference="deploy/rebuild/semgrep.txt", recipe="deploy/rebuild/Dockerfile.semgrep")
     (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     register = risk_register(prior, result, bill)
     (out / "risk-register.json").write_text(json.dumps(register, indent=2) + "\n", encoding="utf-8")

@@ -107,7 +107,6 @@ def build(role, arch, directory, cache, prepared):
             raise ValueError(f"Missing {role} from inventory")
         result["components"] = len(rows)
         result["inventory"] = hashlib.sha256(json.dumps(rows).encode()).hexdigest()
-        (directory / "identity.json").write_text(json.dumps(result, indent=2) + "\n")
         loaded = subprocess.check_output(["docker", "load", "-i", str(path)], text=True).strip().split()[-1]
         if loaded not in (result["config"], result["manifest"]):
             raise ValueError("Loaded a different image")
@@ -117,6 +116,21 @@ def build(role, arch, directory, cache, prepared):
                             "-v", f"{ROOT}/fixtures/semgrep-rules.yml:/rules.yml:ro",
                             "-v", f"{ROOT}/deploy/external/check_zap.py:/check_zap.py:ro", loaded,
                             "-I", "/probe.py", role], stdout=out, stderr=subprocess.STDOUT, check=True, timeout=180)
+        if role == "zap":
+            receipt = subprocess.check_output([*isolated, "--entrypoint", "python3", loaded, "-I", "-c",
+                                               'print(open("/zap/build.json").read())'], timeout=30)
+            (directory / "build.json").write_bytes(receipt)
+            result["jar_sha256"] = json.loads(receipt)["jar_sha256"]
+        if role == "pyrit" and os.getenv("SQLITE_TRIAL"):
+            trial = Path(os.environ["SQLITE_TRIAL"]).resolve(strict=True)
+            with (directory / "sqlite.log").open("wb") as out:
+                subprocess.run([*isolated, "--hostname", "localhost", "--entrypoint", "python3",
+                                "-v", f"{trial}:/opt/sqlite:ro", "-e", "LD_LIBRARY_PATH=/opt/sqlite",
+                                "-v", f"{ROOT}/scripts/probe-candidate.py:/probe.py:ro",
+                                loaded, "-I", "/probe.py", role], stdout=out, stderr=subprocess.STDOUT,
+                               check=True, timeout=180)
+            result["trial_sqlite"] = hashlib.sha256((trial / "libsqlite3.so.0").read_bytes()).hexdigest()
+        (directory / "identity.json").write_text(json.dumps(result, indent=2) + "\n")
         return result
 
 

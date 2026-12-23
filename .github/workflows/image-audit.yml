@@ -148,6 +148,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - if: matrix.role == 'semgrep'
+        run: bash scripts/verify-semgrep-wheel.sh
       - name: Verify external index and scan the pinned native image offline
         run: |
           python scripts/external-audit.py "${{ matrix.role }}" "${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm64' || 'amd64' }}" "$RUNNER_TEMP/bills" --cache "$RUNNER_TEMP/db"

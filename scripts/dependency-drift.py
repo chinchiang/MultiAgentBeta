@@ -348,7 +348,7 @@ def notify_ci(source, rows):
 
 
 def semgrep_advisories(bill):
-    """Check the deployed Python closure even when native candidates no longer install it."""
+    """Reject any return of the Python CLI dependency tree."""
     pins = set()
     for item in bill["components"]:
         purl = item.get("purl", "")
@@ -358,8 +358,8 @@ def semgrep_advisories(bill):
         if not name or not version:
             raise ValueError("Invalid Semgrep package")
         pins.add(("PyPI", name, version))
-    if not {"semgrep", "mcp", "wcmatch"} <= {name for _, name, _ in pins}:
-        raise ValueError("Incomplete production Semgrep SBOM")
+    if pins != {("PyPI", "semgrep", "1.190.0")}:
+        raise ValueError("Unexpected production Semgrep SBOM")
     matches = advisories(sorted(pins))
     return [{"package": name, "version": version, "advisories": [{"id": i} for i in matches[eco, name, version]]}
             for eco, name, version in sorted(pins)]

@@ -36,6 +36,9 @@ def semgrep():
 
 
 def zap():
+    receipt = json.loads(Path("/zap/build.json").read_bytes())
+    if receipt["jar_sha256"] != hashlib.sha256(Path("/zap/zap-2.17.1.jar").read_bytes()).hexdigest():
+        raise ValueError("Wrong ZAP build receipt")
     plugins = sorted(Path("/zap/plugin").glob("*.zap"))
     assert len(plugins) == 9
     for artifact in [Path("/zap/zap-2.17.1.jar"), *plugins]:
@@ -63,6 +66,15 @@ def pyrit():
     pdf.drawString(10, 10, "fixture")
     pdf.save()
     assert output.getvalue().startswith(b"%PDF")
+    if "PIL.ImageMath" in sys.modules:
+        raise ValueError("Unexpected Pillow ImageMath import")
+    if Path("/opt/sqlite/libsqlite3.so.0").exists():
+        if sqlite3.sqlite_version != "3.55.0":
+            raise ValueError("Wrong SQLite trial version")
+        with sqlite3.connect(":memory:") as db:
+            db.execute("CREATE VIRTUAL TABLE messages USING fts5(body)")
+            db.execute("INSERT INTO messages VALUES (?)", ("fixture",))
+            assert db.execute("SELECT body FROM messages WHERE messages MATCH 'fixture'").fetchone() == ("fixture",)
     print("SQLite", sqlite3.sqlite_version, len(queries), "connections", "Pillow", metadata.version("pillow"),
           "ImageMath loaded", "PIL.ImageMath" in sys.modules)
 
