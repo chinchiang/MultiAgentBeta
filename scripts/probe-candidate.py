@@ -68,7 +68,9 @@ def pyrit():
     assert output.getvalue().startswith(b"%PDF")
     if "PIL.ImageMath" in sys.modules:
         raise ValueError("Unexpected Pillow ImageMath import")
-    if Path("/opt/sqlite/libsqlite3.so.0").exists():
+    if sys.argv[2:] == ["sqlite"]:
+        if "/opt/sqlite/libsqlite3.so.0" not in Path("/proc/self/maps").read_text():
+            raise ValueError("SQLite trial library was not loaded")
         if sqlite3.sqlite_version != "3.55.0":
             raise ValueError("Wrong SQLite trial version")
         with sqlite3.connect(":memory:") as db:
