@@ -52,7 +52,8 @@ def validate_projection(receipt, arch, expected, observed):
             or receipt["source"] != PACKAGE["ARCHIVE"] + f"libc6_{VERSION}_{arch}.deb"
             or files != observed or not files
             or any(expected.get(Path(path).name) != value for path, value in files.items())):
-        raise ValueError("glibc projection mismatch")
+        changed = sorted(k for k in files.keys() | observed.keys() if files.get(k) != observed.get(k))
+        raise ValueError(f"glibc projection mismatch, differing paths: {changed}")
     loader = {"amd64": "ld-linux-x86-64.so.2", "arm64": "ld-linux-aarch64.so.1"}[arch]
     mapped = set(receipt["mapped"])
     if not mapped <= files.keys() or not {"libc.so.6", loader} <= {Path(p).name for p in mapped}:

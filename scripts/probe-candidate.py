@@ -19,6 +19,8 @@ def missing(*names):
 
 def semgrep():
     missing("mcp", "wcmatch", "semgrep")
+    for name in ("libm.so.6", "libresolv.so.2"):
+        assert not (Path("/opt/core/libs") / name).exists()
     source = Path("/tmp/sample")
     source.mkdir()
     (source / "app.py").write_text("def unsafe(value):\n    return eval(value)\n")
