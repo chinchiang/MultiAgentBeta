@@ -37,16 +37,28 @@ export VIBEAUDIT_SOURCE_ROOTS='/srv/authorized-test-sources'
 
 ## 3. 預建 worker 與工具
 
+Worker 與掃描器的 `-va2` 映像以空白檔案系統（scratch）起始，保留隔離執行入口需要的 Python 及其函式庫。只從固定摘要的建置階段複製檔案，連同對應的 Debian 套件紀錄及授權一併保留。沒有 shell、pip 或 SQLite。升級後請重新產生執行設定，確認兩個原生架構的套件清單與整合測試。
+
 ```sh
 docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 -t vibeaudit-worker:test deploy/worker
-docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1-va1 deploy/scanners
-docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0-va1 deploy/scanners
-docker build -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:integration deploy/worker
-docker pull semgrep/semgrep@sha256:6fe804189b0cc51d2f174882a228666ddb8835685bced62ab3aa8b231b7e6af1  # 1.153.0
-docker pull ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef  # 2.17.0
+docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1-va2 deploy
+docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0-va2 deploy
+docker build --target tools-python -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-python:integration deploy/worker
+docker build --target schemathesis -f deploy/rebuild/Dockerfile.tools -t vibeaudit-schemathesis:integration deploy
+docker build --target tools-node -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-node:integration deploy/worker
+docker pull semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402  # 1.190.0
+docker pull ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c  # 2.17.1
+docker build -f deploy/external/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-va1 deploy
+bash scripts/verify-semgrep-wheel.sh
+docker build -f deploy/rebuild/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-core1 deploy
+python scripts/semgrep-equivalence.py vibeaudit-semgrep:1.190.0-va1 vibeaudit-semgrep:1.190.0-core1
+python scripts/verify-publishers.py --zap
+docker build -f deploy/rebuild/Dockerfile.zap -t vibeaudit-zap:2.17.1-src1 deploy
 ```
 
-基底映像以 `public.ecr.aws/docker/library/` 這個 Docker 官方映像的 ECR Public 鏡像指定（digest 與 Docker Hub 相同，但沒有匿名 pull 速率限制）；只有 semgrep 只在 Docker Hub 發佈。worker 的 `BASE_IMAGE` 必須是單行的 `<name>@sha256:<64 hex>`，否則建置失敗；provision-runtime.py 也不記錄沒有 digest 基礎映像標籤（`org.opencontainers.image.base.name`）的 worker。這個標籤是映像自己的宣告，只用來擋下誤用 tag，不是來源證明。映像標籤只用於 provisioning。下個步驟將本地實際 image ID 寫進設定；runner 只接受 immutable SHA256。semgrep 與 ZAP 以 digest 拉取，不用 tag：tag 可以被重新推送，ghcr.io/zaproxy/zaproxy:2.17.0 在驗收後就被換過；這兩個 digest 與 scripts/provision-runtime.py 查詢的相同。工具映像的確切 Python/npm 鎖定檔在 deploy/worker/locks；Dockerfile.tools 保留原始 provisioning 配方，Dockerfile.tools.locked 使用捕獲的完整相依套件鎖定檔。Python 套件以 `--require-hashes` 安裝，只接受 wheel；唯一只發佈 sdist 的 ecoji 關閉建置隔離，以先依雜湊裝好的 setuptools（python-build-requirements.txt）建置。工具映像不含編譯器，只驗證過 linux/amd64；在 arm64 等其他架構，只要有一個釘選版本沒有該架構的 wheel，建置就會失敗，必須另外驗收。固定 image ID 與驗收版本另存於 docs/runtime-images.json。跨架構或重建後必須重新跑工具契約，不能假設 image ID 相同。
+分別建置三個工具映像。PyRIT 使用 `tools-python`，Schemathesis 使用獨立的 `schemathesis`。Promptfoo、Playwright 使用 `tools-node`，僅保留隔離入口需要的 Python 環境。Promptfoo 啟動檔的第一行改為直接使用固定的 Node 路徑。此變更保留套件來源雜湊，實際映像以 ID 驗證。重新執行下節的設定產生器，舊的共用映像 ID 不適用。
+
+基底映像以 `public.ecr.aws/docker/library/` 這個 Docker 官方映像的 ECR Public 鏡像指定（digest 與 Docker Hub 相同，但沒有匿名 pull 速率限制）；只有 semgrep 只在 Docker Hub 發佈。worker 的 `BASE_IMAGE` 必須是單行的 `<name>@sha256:<64 hex>`，否則建置失敗；provision-runtime.py 也不記錄沒有 digest 基礎映像標籤（`org.opencontainers.image.base.name`）的 worker。這個標籤是映像自己的宣告，只用來擋下誤用 tag，不是來源證明。映像標籤只用於 provisioning。下個步驟將本地實際 image ID 寫進設定；runner 只接受 immutable SHA256。舊版 semgrep 與 ZAP 映像僅供比對。正式使用驗證過的 Semgrep wheel 與自行編譯的 ZAP Core。請先登入 GitHub CLI，以查驗 ZAP 來源與清單提交。工具映像的確切 Python/npm 鎖定檔在 deploy/worker/locks；Dockerfile.tools 保留原始 provisioning 配方，Dockerfile.tools.locked 使用捕獲的完整相依套件鎖定檔。Python 套件以 `--require-hashes` 安裝，只接受 wheel；唯一只發佈 sdist 的 ecoji 關閉建置隔離，以先依雜湊裝好的 setuptools（python-build-requirements.txt）建置。工具映像不含編譯器，只驗證過 linux/amd64；在 arm64 等其他架構，只要有一個釘選版本沒有該架構的 wheel，建置就會失敗，必須另外驗收。固定 image ID 與驗收版本另存於 docs/runtime-images.json。跨架構或重建後必須重新跑工具契約，不能假設 image ID 相同。
 
 ## 4. 離線漏洞資料與 runtime profile
 
@@ -137,16 +149,28 @@ The USER/PASSWORD above are placeholders. Validation uses a local peer role in W
 
 ## 3. Pre-build the worker and tools
 
+The worker and `-va2` scanners start from scratch and include Python and libraries needed by the isolated worker entry point. Files come from digest-pinned stages with Debian package records and licenses. The images omit the shell, pip and SQLite. Regenerate the runtime profile after upgrading and check both native inventories and integration tests.
+
 ```sh
 docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 -t vibeaudit-worker:test deploy/worker
-docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1-va1 deploy/scanners
-docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0-va1 deploy/scanners
-docker build -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:integration deploy/worker
-docker pull semgrep/semgrep@sha256:6fe804189b0cc51d2f174882a228666ddb8835685bced62ab3aa8b231b7e6af1  # 1.153.0
-docker pull ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef  # 2.17.0
+docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1-va2 deploy
+docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0-va2 deploy
+docker build --target tools-python -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-python:integration deploy/worker
+docker build --target schemathesis -f deploy/rebuild/Dockerfile.tools -t vibeaudit-schemathesis:integration deploy
+docker build --target tools-node -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-node:integration deploy/worker
+docker pull semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402  # 1.190.0
+docker pull ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c  # 2.17.1
+docker build -f deploy/external/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-va1 deploy
+bash scripts/verify-semgrep-wheel.sh
+docker build -f deploy/rebuild/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-core1 deploy
+python scripts/semgrep-equivalence.py vibeaudit-semgrep:1.190.0-va1 vibeaudit-semgrep:1.190.0-core1
+python scripts/verify-publishers.py --zap
+docker build -f deploy/rebuild/Dockerfile.zap -t vibeaudit-zap:2.17.1-src1 deploy
 ```
 
-Base images are named through `public.ecr.aws/docker/library/`, the ECR Public mirror of the Docker official images (the same digests as Docker Hub, without its anonymous pull rate limit); only semgrep is published on Docker Hub alone. The worker's `BASE_IMAGE` must be a single-line `<name>@sha256:<64 hex>` or the build fails; provision-runtime.py also refuses a worker without a digest base-image label (`org.opencontainers.image.base.name`). The label is the image's own claim; it catches an accidental tag and is not proof of provenance. Image tags are used for provisioning only. The next step writes the actual local image IDs into the configuration; the runner accepts only immutable SHA256 values. semgrep and ZAP are pulled by digest, not by tag: a tag can be re-pushed, and ghcr.io/zaproxy/zaproxy:2.17.0 was after it had been validated; these two digests are the ones scripts/provision-runtime.py looks up. The exact Python/npm lockfiles for the tool images are in deploy/worker/locks; Dockerfile.tools keeps the original provisioning recipe, while Dockerfile.tools.locked uses the captured full dependency lockfiles. Python packages are installed with `--require-hashes` and only wheels are accepted; ecoji, the one package published only as an sdist, is built without build isolation by the setuptools installed from its hashes first (python-build-requirements.txt). The tool image has no compiler and has been validated on linux/amd64 only; on arm64 or another architecture the build fails as soon as one pin has no wheel for it, so such a build needs its own acceptance. The pinned image IDs and validated versions are also stored in docs/runtime-images.json. After a cross-architecture build or any rebuild you must re-run the tool contracts; never assume the image IDs are unchanged.
+Build all three targets. PyRIT uses `tools-python`. Schemathesis uses the isolated `schemathesis` image. Promptfoo and Playwright use `tools-node` with a minimal Python worker entry point. The Promptfoo launcher uses the pinned Node path directly. Package hashes identify source artifacts. Verify deployed images by ID. Regenerate the runtime profile below to replace shared IDs.
+
+Base images are named through `public.ecr.aws/docker/library/`, the ECR Public mirror of the Docker official images (the same digests as Docker Hub, without its anonymous pull rate limit); only semgrep is published on Docker Hub alone. The worker's `BASE_IMAGE` must be a single-line `<name>@sha256:<64 hex>` or the build fails; provision-runtime.py also refuses a worker without a digest base-image label (`org.opencontainers.image.base.name`). The label is the image's own claim; it catches an accidental tag and is not proof of provenance. Image tags are used for provisioning only. The next step writes the actual local image IDs into the configuration; the runner accepts only immutable SHA256 values. Use the old semgrep and ZAP images only for comparison. Production uses a verified Semgrep wheel and source-built ZAP Core. Authenticate the GitHub CLI to verify ZAP source and catalog commits. The exact Python/npm lockfiles for the tool images are in deploy/worker/locks; Dockerfile.tools keeps the original provisioning recipe, while Dockerfile.tools.locked uses the captured full dependency lockfiles. Python packages are installed with `--require-hashes` and only wheels are accepted; ecoji, the one package published only as an sdist, is built without build isolation by the setuptools installed from its hashes first (python-build-requirements.txt). The tool image has no compiler and has been validated on linux/amd64 only; on arm64 or another architecture the build fails as soon as one pin has no wheel for it, so such a build needs its own acceptance. The pinned image IDs and validated versions are also stored in docs/runtime-images.json. After a cross-architecture build or any rebuild you must re-run the tool contracts; never assume the image IDs are unchanged.
 
 ## 4. Offline vulnerability data and the runtime profile
 

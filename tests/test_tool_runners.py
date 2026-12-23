@@ -24,9 +24,9 @@ async def test_selected_ai_tool_is_used_inside_reset_effect_cleanup_lifecycle(tm
     c = bound_case("synthetic-ai-v1")
     c["adapter"] = tool
     c["hash"] = canonical_hash({k:v for k,v in c.items() if k != "hash"})
-    pin = os.environ["VIBEAUDIT_INTEGRATION_IMAGE"]
+    pin = os.environ["VIBEAUDIT_NODE_TOOLS_IMAGE" if tool in {"promptfoo", "playwright"} else "VIBEAUDIT_INTEGRATION_IMAGE"]
     runtime = WorkerRuntime(tmp_path, database_url=os.environ["VIBEAUDIT_TEST_POSTGRES"],
-                            image_pins={"worker":pin, tool:pin}, ttl_seconds=20)
+                            image_pins={"worker":os.environ.get("VIBEAUDIT_TEST_WORKER_IMAGE", pin), tool:pin}, ttl_seconds=20)
     async def hook(**ctx): pass
     try:
         with RunningFixture([sys.executable, str(FIXTURES/"ai-agent/server.py"), "--mode", mode, "--port", "0"]) as target:
@@ -175,9 +175,12 @@ async def test_real_tools_network_none_through_broker(tmp_path, tool, vulnerable
     scope = {"run_id":uuid.uuid4().hex,"mode":"live","target_url":f"http://127.0.0.1:{target.server_port}",
              "allowed_target_ips":["127.0.0.1"],"allowed_requests":[{"method":"GET","path":p} for p in ["/fixture","/private"]],
              "budget":{"max_requests":30,"max_seconds":600},"auth_profiles":[]}
-    pin = os.environ["VIBEAUDIT_INTEGRATION_IMAGE"]
+    pin = os.environ["VIBEAUDIT_NODE_TOOLS_IMAGE" if tool in {"promptfoo", "playwright"} else "VIBEAUDIT_INTEGRATION_IMAGE"]
+    if tool == "schemathesis":
+        pin = os.environ["VIBEAUDIT_SCHEMATHESIS_IMAGE"]
+        assert pin != os.environ["VIBEAUDIT_INTEGRATION_IMAGE"]
     runtime = WorkerRuntime(tmp_path, database_url=os.environ["VIBEAUDIT_TEST_POSTGRES"],
-        image_pins={"worker":pin,"zap":os.environ.get("VIBEAUDIT_ZAP_IMAGE",pin)}, ttl_seconds=20)
+        image_pins={"worker":os.environ.get("VIBEAUDIT_TEST_WORKER_IMAGE", pin), tool:pin, "zap":os.environ.get("VIBEAUDIT_ZAP_IMAGE",pin)}, ttl_seconds=20)
     hooks=[]
     async def hook(**ctx): hooks.append(ctx)
     try:

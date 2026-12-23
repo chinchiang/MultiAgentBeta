@@ -1,0 +1,25 @@
+FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS buildpython
+# Independent APT verification of the exact archive used for the scratch runtime.
+RUN printf '%s\n' 'Types: deb' 'URIs: https://snapshot.debian.org/archive/debian/20261222T000000Z' \
+    'Suites: sid' 'Components: main' 'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
+    > /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 update \
+ && install -d -o _apt -m 0755 /downloads
+WORKDIR /downloads
+USER _apt
+RUN apt-get -o Acquire::Retries=3 download libc6=2.44-6
+RUN --network=none set -eu; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+      amd64) digest=772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058 ;; \
+      arm64) digest=9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735 ;; \
+      *) exit 2 ;; \
+    esac; \
+    file="libc6_2.44-6_${arch}.deb"; \
+    printf '%s  %s\n' "$digest" "$file" | sha256sum --strict -c -; \
+    dpkg-deb -x "$file" trial \
+ && mkdir loader && cp trial/usr/lib/*-linux-gnu/*.so* loader/ \
+ && sha256sum "$file" > loader/receipt.sha256
+FROM scratch
+COPY --from=buildpython /downloads/libc6_*.deb /
+COPY --from=buildpython /downloads/loader/ /

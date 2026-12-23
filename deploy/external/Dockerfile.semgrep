@@ -1,0 +1,19 @@
+ARG TARGETARCH
+FROM semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402 AS upstream
+FROM scratch AS packages
+ADD --checksum=sha256:1bb067732f47015db667dea7150e42e2162d8310151331e45d2f869ed56b8752 https://dl-cdn.alpinelinux.org/alpine/v3.23/main/aarch64/busybox-1.37.0-r34.apk /apks/busybox-1.37.0-r34.apk
+ADD --checksum=sha256:ecc2e1a7b5f84718d6dd61f15d67f10cf01ab744d97372500dc74931e88f07b8 https://dl-cdn.alpinelinux.org/alpine/v3.23/main/aarch64/busybox-binsh-1.37.0-r34.apk /apks/busybox-binsh-1.37.0-r34.apk
+ADD --checksum=sha256:217638b6da77881b75870a2358d49d0ec1f328989e8577416861a8309b84c06f https://dl-cdn.alpinelinux.org/alpine/v3.23/main/aarch64/sqlite-libs-3.54.1-r1.apk /apks/sqlite-libs-3.54.1-r1.apk
+ADD --checksum=sha256:882c7a4eb35c98871f40844d44968e25d9a39118f87c5d061aad99d9e472af04 https://dl-cdn.alpinelinux.org/alpine/v3.23/main/aarch64/ssl_client-1.37.0-r34.apk /apks/ssl_client-1.37.0-r34.apk
+
+FROM upstream AS runtime-amd64
+FROM upstream AS runtime-arm64
+RUN --network=none --mount=type=bind,from=packages,source=/apks,target=/apks,ro apk verify /apks/*.apk && apk --no-network --no-cache add /apks/*.apk
+
+FROM runtime-${TARGETARCH}
+LABEL org.opencontainers.image.base.name="semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402"
+RUN --network=none apk info -e busybox=1.37.0-r34 busybox-binsh=1.37.0-r34 ssl_client=1.37.0-r34 sqlite-libs=3.54.1-r1
+# The pinned Semgrep CLI only uses offline scan. Retain MCP metadata for auditors.
+RUN --network=none python3 -I -c 'import importlib.metadata as m, pathlib, shutil; p = pathlib.Path("/usr/lib/python3.12/site-packages/mcp/client/auth"); assert m.version("mcp") == "1.29.0" and (p / "oauth2.py").is_file(); shutil.rmtree(p)'
+ENV HOME=/tmp
+USER 65532:65532

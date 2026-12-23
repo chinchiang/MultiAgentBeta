@@ -70,17 +70,33 @@ jobs:
       # exceeded" at times (PR #92 on the postgres pull, PR #199 on the worker build). So the builds and the ZAP pull
       # run again only when a registry rate-limited them (scripts/retry-rate-limited.sh), and any other failure stops
       # at once. semgrep is published on Docker Hub only, so that one pull stays there.
-      # semgrep 1.153.0 and ZAP 2.17.0 are pulled by the digests scripts/provision-runtime.py looks up: a tag can be
+      # semgrep 1.190.0 and ZAP 2.17.1 are pulled by the digests scripts/provision-runtime.py looks up: a tag can be
       # re-pushed (ZAP's 2.17.0 was, after it was validated).
       - name: Build and pull the worker, scanner and tool images (docs/LINUX_SETUP.md section 3)
         run: |
           bash scripts/retry-rate-limited.sh docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 -t vibeaudit-worker:test deploy/worker
-          bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1-va1 deploy/scanners
-          bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0-va1 deploy/scanners
-          bash scripts/retry-rate-limited.sh docker build -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:integration deploy/worker
+          bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1-va2 deploy
+          bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0-va2 deploy
+          bash scripts/retry-rate-limited.sh docker build --target tools-python -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-python:integration deploy/worker
+          bash scripts/retry-rate-limited.sh docker build --target schemathesis -f deploy/rebuild/Dockerfile.tools -t vibeaudit-schemathesis:integration deploy
+          bash scripts/retry-rate-limited.sh docker build --target tools-node -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-node:integration deploy/worker
+          bash scripts/retry-rate-limited.sh bash scripts/verify-semgrep-wheel.sh
+          bash scripts/retry-rate-limited.sh docker build -f deploy/rebuild/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-core1 deploy
+      - name: Compare historical CLI outside release tags
+        if: github.ref_type != 'tag'
+        run: |
           # Docker Hub answers shared runners slowly or with 429 at times; the one pull that must come from it gets a few tries.
-          for attempt in 1 2 3 4 5 6; do docker pull semgrep/semgrep@sha256:6fe804189b0cc51d2f174882a228666ddb8835685bced62ab3aa8b231b7e6af1 && break; [ "$attempt" = 6 ] && exit 1; sleep $((attempt * 30)); done
-          bash scripts/retry-rate-limited.sh docker pull ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef
+          for attempt in 1 2 3 4 5 6; do docker pull semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402 && break; [ "$attempt" = 6 ] && exit 1; sleep $((attempt * 30)); done
+          bash scripts/retry-rate-limited.sh docker pull ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+          bash scripts/retry-rate-limited.sh docker build -f deploy/external/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-va1 deploy
+          python scripts/semgrep-equivalence.py vibeaudit-semgrep:1.190.0-va1 vibeaudit-semgrep:1.190.0-core1
+      - name: Verify signed ZAP inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/verify-publishers.py --zap
+      - name: Build ZAP from reviewed source
+        run: |
+          bash scripts/retry-rate-limited.sh docker build -f deploy/rebuild/Dockerfile.zap -t vibeaudit-zap:2.17.1-src1 deploy
       - name: Provision the offline OSV data and a runtime profile (docs/DOCKER_INTEGRATION_TESTING.md section 2)
         run: |
           python scripts/provision-offline-db.py "$RUNNER_TEMP/va-osv"
@@ -91,7 +107,9 @@ jobs:
           export VIBEAUDIT_TEST_RUNTIME_CONFIG="$RUNNER_TEMP/va-runtime.json"
           export VIBEAUDIT_TEST_WORKER_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-worker:test)"
           export VIBEAUDIT_FIXTURE_IMAGE="$VIBEAUDIT_TEST_WORKER_IMAGE"
-          export VIBEAUDIT_INTEGRATION_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools:integration)"
-          export VIBEAUDIT_ZAP_IMAGE="$(docker image inspect --format '{{.Id}}' ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef)"
+          export VIBEAUDIT_INTEGRATION_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools-python:integration)"
+          export VIBEAUDIT_SCHEMATHESIS_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-schemathesis:integration)"
+          export VIBEAUDIT_NODE_TOOLS_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools-node:integration)"
+          export VIBEAUDIT_ZAP_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-zap:2.17.1-src1)"
           export VIBEAUDIT_TEST_NODE="$(command -v node)"
           python -m pytest tests -q -rfEs

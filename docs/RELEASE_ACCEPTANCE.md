@@ -2,6 +2,104 @@
 
 **2026-12-22 判定：阻擋發行。** 合併程式碼不會發布產品。歷史整合收據對應當時的映像。新版本仍需完成下列驗收。
 
+## Phase 2.6.16 正式映像的 glibc 驗收
+
+八種映像各在 amd64、arm64 從固定的 Debian sid 二進位套件 libc6 2.44-6 離線替換所需檔案。其餘基底沿用 trixie，混用發行版須重新驗證相容性。這項建置未自行編譯 glibc。
+
+Trivy 依 Debian 13 比對的 HIGH 原始結果保留。只有 [Debian 公告](https://security-tracker.debian.org/tracker/CVE-2026-146838) 的 sid 修補狀態、簽署索引、套件雜湊、匯出的函式庫、實際載入器及映像身分均吻合，才將該映像唯一符合的紀錄標為已修補。缺證、重複命中或其他未解決的 HIGH、CRITICAL 均阻擋發行。更新 sid 版本時重新審查兩種架構。
+
+## Phase 2.6.15 純文字建置與發行資格
+
+PyRIT 1.1.0 的上游 wheel 與原始中繼資料均依雜湊驗證。文字建置僅修改 METADATA 與 RECORD，將 Pillow、ReportLab 的相依條件改為本地選用項目 vibeaudit-media。建置不啟用該項目，不提供媒體功能。建置與執行均拒絕這兩個套件，斷網執行 pip check。上游版本繼續接受 OSV 稽核。
+
+每次 PR 與每週執行 python scripts/check-debian-security.py --sqlite，核對 [SQLite 來源公告](https://security-tracker.debian.org/tracker/source-package/sqlite3)。同版 Debian sid 是變動訊號，無法證明自主建置已套用 Debian 修補。追蹤五項 FTS5 公告與兩項舊公告。來源版本、未解決清單或狀態改變時重新審查。保留實際載入與停用 FTS5 的檢查。
+
+[glibc 公告](https://security-tracker.debian.org/tracker/CVE-2026-146838) 在 trixie 仍未解決。僅於隔離試驗從已簽署的 Debian 快照解開 libc6 2.44-6。用獨立載入器驗收 PyRIT、SQLite、OpenSSL 與 ODBC。這不涵蓋原始碼重建、JRE 或全部執行環境，不可將 sid 套件直接混入正式映像。
+
+ZAP 收據連結 30 個函式庫、9 個附加元件與 27 個內嵌 JAR。七個附加元件使用已簽署提交中的清單，另兩個核對 GitHub 歷史發行資產摘要。摘要比對無法替代個別廠商的簽章。稽核比對雙架構八種映像的 SBOM、弱點報告及映像 ID。發行流程核對來源提交和清單後，將 runtime.json 納入雜湊與簽署範圍，逐檔驗證簽署工作流程、提交及標籤。PR 收據未簽署。
+
+## Phase 2.6.14 原生相依與來源驗證
+
+Python Tools 與重建用 PyRIT 使用同一份 SQLite 3.55.0 編譯配方。前三項公告 CVE-2026-119373、119374、119379 的受影響版本早於 3.54.0，119586 涉及舊版命令列。映像不含 SQLite 命令列、session 或 FTS5。[154739](https://security-tracker.debian.org/tracker/CVE-2026-154739) 和 [154740](https://security-tracker.debian.org/tracker/CVE-2026-154740) 仍影響啟用 FTS5 的 3.55.0。檢查載入位置、摘要、編譯選項、讀寫與 FTS5 拒絕，保留 sqlite.json 與 measured.cdx.json。另追蹤上游公告，Trivy 無法單靠 Debian 清單辨識自建函式庫。
+
+PyRIT 僅支援工作台純文字流程。建置仍依上游鎖定 Pillow 與 ReportLab，最終映像排除兩者及 Pillow 原生函式庫。保留建置期 OSV 檢查與 pypdf 文字擷取驗收。更新既有設定前重新佈建及驗收。
+
+[glibc 修補](https://github.com/bminor/glibc/commit/622b721b2376ca512bcc4e671c26f1de9555d9a8) 調整兩份字元對照表。映像排除對照表、轉換模組、yi_US 與語系封存檔，因此直接回移不會改變這些映像的內容。Debian sid 的 2.43-10 跨發行版，musl 需重新驗證原生 wheel 與 JRE。保留 trixie 公告與發行阻擋。
+
+正式 ZAP 驗證來源與清單提交、比對發行內容並固定重建 JAR 摘要。附加元件和第三方 JAR 仍由上游供應。Semgrep 驗證 PyPI wheel。舊 OCI 的漏洞與簽章只供歷史對照，另以 python scripts/verify-publishers.py --historical-oci 查核。標籤發行不執行舊 CLI。發行簽署仍需跨主機驗證與人工核准。
+
+## Phase 2.6.13 正式掃描與發行條件
+
+新佈建採用 Semgrep Core 1.190.0。舊映像只供離線對照，既有設定須重跑佈建與整合測試。先驗證 wheel 發行者，再依雜湊建置。五組案例核對完整規則 ID、位置、訊息、嚴重度、錯誤類別、掃描檔案、版本及結束碼。範圍限工作台的三條規則。正式映像的 PyPI 清單只接受 semgrep，保留 OSV 及映像檢查。七項公告的處置是移除相依。歷史映像仍受影響。
+
+ZAP 候選從已驗證提交的固定封存檔離線編譯。核對頂層類別與資源，記錄編譯器、來源、類別路徑與 JAR 摘要。仍使用上游函式庫與附加元件。發行流程僅在人工核准後為重建 JAR 簽署本專案的建置證明。正式 ZAP 的發行者驗證仍須通過。
+
+[SQLite 3.55.0](https://sqlite.org/changes.html) 僅供 PyRIT 隔離測試。保留原映像的 SQLite、[Pillow 公告](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) 與 glibc 檢查。文字 PDF 路徑禁止載入 ImageMath。發行前四個角色在各架構的兩個主機各離線組裝兩次，映像與正規化 SBOM 必須一致。
+
+#208～#221 保留供追溯。以一支對 main 的整合 PR 重新查核所有變更，待必要檢查與獨立審查通過並人工合併後，才結束被取代的 PR。以下為歷史紀錄。
+
+## Phase 2.6.12 原生工具與跨主機驗收
+
+Semgrep 候選只使用通過 PyPI 來源驗證的雙架構 wheel 內原生 Core 與隨附函式庫，保留套件中繼資料。啟動器使用原生實驗性 scan。斷網測試驗證沒有安裝 Python CLI、MCP 或 wcmatch。這項變更僅涵蓋候選映像。正式 Semgrep 仍須處理五項 MCP 與兩項 wcmatch 公告，platform 應於 2026-12-29 UTC 前依 #220 的公告收據複查。
+
+ZAP 候選以 GitHub 驗證的 zap-admin 提交固定更新清單，核對 Linux 發行檔和三個附加元件，並逐位元比對 Core 選用的 101 個檔案。另驗證原始碼提交。發行標籤未簽署，尚無建置證明將二進位檔連回該提交。保留正式發行者驗證。
+
+Schemathesis 獨立映像加入正式配置、原生雙架構稽核與整合測試。重新建置後須重新產生部署設定。pyrate-limiter 4.5.0 匯入時會載入 SQLite。僅在 Schemathesis 映像內核對上游檔案雜湊，將匯入延後到選用 SQLite 後端時，更新 RECORD 並將變更雜湊記入 /usr/share/doc/pyrate-limiter/local-changes.json。此映像僅支援記憶體限流。以斷網 HTTP 範例、實際請求與 JUnit 報告驗收。PyRIT 仍需 Pillow 與 SQLite。所有正式映像保留既有 glibc 及公告檢查。候選工作流程每架構使用兩個不同開機識別碼的執行器，各自連網準備固定輸入，從本機 OCI 輸入停用網路及快取組裝兩次，比對四份映像與清冊。驗收範圍不含在斷網環境從原始碼編譯全部上游套件。
+
+## Phase 2.6.11 候選建置
+
+在原生 amd64 及 arm64 執行 `python scripts/rebuild-candidate.py ROLE scratch/rebuild/ROLE`，將兩處 ROLE 換成 semgrep、zap、schemathesis 或 pyrit。每次使用新的輸出目錄。候選流程只讀取原始碼，建置時下載固定輸入，兩次停用快取，以固定時間輸出，比對映像 manifest、設定、各層與 CycloneDX 元件身分、路徑及雜湊。檢視兩份漏洞報告與 probe.log。掃描及功能測試斷網。通過比對僅表示該次同機重建一致，仍須獨立離線重建及安全審查。
+
+Semgrep 改用雙架構 manylinux wheel，採用現有 Debian Python 基底。安裝前以 PyPI 證明驗證發行儲存庫，固定 SHA-256 並移除 MCP 用戶端 OAuth 模組。ZAP Core 及三個額外附加元件以 SHA-256 固定，只複製九個指定附加元件。Core 的 GitHub 建置證明查詢回傳 404。兩者均未取代正式映像。Schemathesis 不含 PyRIT、Pillow 或 ReportLab。PyRIT 仍直接需要後兩者，初始化會開啟 SQLite。文字 PDF 測試與 MiniZip 符號搜尋無法排除其他路徑。候選檢查不授予發行許可。
+
+候選鎖定檔須納入 OSV。Semgrep 1.190.0 要求 mcp==1.29.0 及 wcmatch~=8.3。前者命中五項公告，後者 8.5.2 命中兩項，修補版超出宣告範圍。移除 OAuth 模組未涵蓋所有公告。platform 於 2026-12-29 UTC 前依 PR 的 dependency-regressions 收據複查，上游修補、鎖定檔或執行路徑變更即重驗。維持阻擋。
+
+## Phase 2.6.10 來源驗證與風險處置
+
+2026-12-23 仍阻擋發行。發行前以同一組固定索引摘要、來源儲存庫、簽署儲存庫及 SLSA v1 條件，先查 GitHub，再用 [gh 的 OCI 選項](https://cli.github.com/manual/gh_attestation_verify)取回證明。兩個索引皆為 GitHub 404、OCI 無證明。兩處共用簽章信任根。缺件、逾時或驗證失敗且無另一份有效證明時停止打包。
+
+[#218 雙架構稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51261391495)上游 1,579 筆 HIGH 或 CRITICAL 共 536 個公告。1,559 筆在執行映像 SBOM 找不到同名套件，18 筆版本不同，2 筆 MCP 同版。ZAP 上游各架構 13 筆重大命中共 9 個公告。其中 zlib1g 換版，仍須檢查[內嵌 MiniZip](https://security-tracker.debian.org/tracker/CVE-2023-45853)。執行映像各架構僅 Semgrep MCP 與 ZAP libc6 各一筆 HIGH。libc6 換版仍命中同一公告。
+
+後續每份 external 產物的 risk-register.json 逐筆指向兩層 summary.json，保留目標及執行版本。runtime_match 跨版本比對公告與套件。platform 負責比對兩層清冊與實際呼叫，確認移除 MCP OAuth 模組、斷網及 iconv 限制。清冊缺項無法排除靜態連結或內嵌程式碼。所有紀錄維持待查，不授予例外。[內部風險表](phase-2-6-3-risks.csv)沿用各列負責角色。2026-12-29 UTC 前複查，期限屆滿、上游修補、映像、掃描器、資料庫、入口或控制措施變動即撤銷先前判斷並重驗。Debian 16 筆仍開放，含 glibc 與 SQLite 六筆。Pillow 13.0.0 仍無修補版。沿用下表解除條件。
+
+替代建置候選為 [Semgrep 1.190.0](https://pypi.org/project/semgrep/1.190.0/) 的雙架構 musllinux wheel 與 [ZAP 2.17.1 Core.zip](https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1)。前者仍固定 mcp 1.29.0，後者須另鎖 JRE、附加元件與規則。採用前須驗證發行來源、鎖定所有雜湊、每架構獨立離線建置兩次並比對映像摘要與清冊，再通過工具整合測試。尚未證明可重現。
+
+## Phase 2.6.9 發行阻擋項目與複驗
+
+2026-12-23 依 [#217 稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51232281325) 及上游查詢，維持阻擋。平台維護者逐架構檢閱 exposure.json。上游獨有、共同與執行映像獨有的 HIGH 或 CRITICAL 以公告、套件、版本、嚴重度區分，原始命中及路徑留在兩份漏洞報告。缺少命中不證明不可達。所有既有阻擋繼續生效。
+
+| 項目 | 暴露範圍與證據 | 解除條件 |
+|---|---|---|
+| MCP CVE-2026-115563 | Semgrep 1.190.0 固定 mcp 1.29.0。執行層移除用戶端 OAuth 模組，保留相依紀錄及警示。僅支援固定斷網掃描。上游層仍含程式碼。 | 改用相容且已修補的 Semgrep，撤除暫時措施，驗證雙架構掃描。 |
+| glibc、SQLite | CP1255、CP1258 限制持續驗證。Python 工具仍需 SQLite。主機與映像須分開審查。 | Debian 穩定修補、更新鎖定並重掃。 |
+| Pillow | PyRIT 與 ReportLab 仍需要 Pillow。文字測試不能排除間接使用 ImageMath。 | 上游修補、重產雜湊、OSV 與工具測試通過。 |
+| ZAP | 上游的 9 個重大公告在精簡執行映像未再偵測，上游仍受管制。 | 檢閱兩層 SBOM 與所有命中，更新來源並重新驗證。 |
+| 發行者 | 兩個索引的 GitHub 查詢均回傳 404，無法認證簽署者。 | 打包前執行 `python scripts/verify-publishers.py`，逐一驗證固定 OCI 索引的 GitHub 簽署 SLSA v1 建置證明。其他信任來源須先審查並實作對應驗證。 |
+
+發行維護者須確認來源證明、必要檢查與獨立核准。查無資料、無權存取或服務錯誤都無法通過簽章查驗。簽署查驗依賴目前的來源倉庫與 GitHub 權限。
+
+## Phase 2.6.7 第三方映像重大公告
+
+[初始清單](phase-2-6-7-critical.csv)記錄 [#215 稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51188320670) 的 29 個重大公告。兩個架構各有 Semgrep 21 次、ZAP 48 次套件命中。三個公告同時影響兩個映像。平台維護者須審查每個架構的 summary.json 內 critical_changes，核對相同公告是否仍為重大、改列其他等級或未再偵測，並另查新增重大公告。未再偵測不證明弱點不可達。保留所有 HIGH 和 CRITICAL 阻擋。
+
+Semgrep 1.190.0 與 ZAP 2.17.1 以多架構摘要固定。部署前須重新拉取並產生執行設定。舊收據只適用原映像。更新後須驗證掃描器輸出、ZAP 自動化工作與隔離清理。
+
+## Phase 2.6.5 Python 工具映像
+
+從鎖定的建置環境複製 Python、工具及必要共用函式庫，保留 14 個 Debian 套件的版本與著作權記錄。對照 #213 的 89 個套件，排除套件管理器、Shell 與 util-linux。僅保留原先已審查的六筆 SQLite 命中作為回歸比較，所有 HIGH 仍阻擋發行。原生 CP1255、CP1258 轉碼必須停用。必須在兩架構重建、比對軟體物料清單（SBOM）並完成工具整合測試。
+
+PyRIT 的文字中繼使用 SQLite，且 PyRIT 與 ReportLab 仍要求 Pillow。Schemathesis 透過 st 執行。兩者暫時共用 Python 映像，分開執行時仍會帶入對方相依。若要再拆分，先各自鎖定完整相依並驗證 Schemathesis 可排除 Pillow。歷史公告表保留原始範圍。
+
+## Phase 2.6.4 glibc 暫時緩解
+
+[CVE-2026-146838](https://security-tracker.debian.org/tracker/CVE-2026-146838) 仍影響 Debian 13 鎖定的 glibc。執行映像不提供原生 CP1255 轉碼模組。CI 在唯讀、斷網環境檢查雙向轉碼不可用及 UTF-8 正常，保留 Python 自身的字元編碼支援。此項措施只縮減暴露面，不涵蓋主機、外部映像或自訂模組。保留套件紀錄、風險追蹤及合併阻擋。待 Debian 發布穩定修補後，更新基底索引、完整套件鎖與版本斷言，雙架構重掃並審查是否移除暫時措施。
+
+## Phase 2.6.3 候選映像與待修項目
+
+[逐筆追蹤](phase-2-6-3-risks.csv)涵蓋 16 筆 Debian 公告及 1 筆 Pillow 公告。下文保留歷史結果。比較 #207 與 [#208 稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51010652308)，相同套件版本增加了 CVE-2026-146838（glibc），涉及 libc6 和 libc-bin。新公告未納入允許集合。追蹤清單的 P1、P2 表示處理優先順序，所有列均待查。映像欄位描述候選佈局，各架構收據才是實際安裝與命中的依據。
+
+Worker 和兩個掃描器共用精簡環境。Tools 仍需 Python 資料庫及影像套件。控制器的 SQLite 另受主機版本影響，請在部署主機檢查 `python -c "import sqlite3; print(sqlite3.sqlite_version)"`。PyRIT 使用記憶體資料庫及文字中繼。CI 驗證實際套件、SQLite 查詢、Pillow 與 ReportLab 基本功能，列出對 ImageMath 的直接引用。無直接引用無法排除間接呼叫。暫不調整 Pillow 鎖定版本。修補後須重建並通過兩架構稽核，審查歷史基準的縮減，重新驗證工具整合。未完成前禁止發行。
+
 ## 公告與責任
 
 [逐筆清單](phase-2-5-advisories.csv)以 Trivy 公告 ID 去重。箭頭後為掃描器列出的修補候選。P0 是重大，P1 是已有修補版本的高風險，P2 是未列修補版本的高風險。全部阻擋發行。責任依維護角色分派，發行維護者複核。
@@ -54,7 +152,7 @@ flowchart LR
 
 PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 系列涉及 GHSA-36hh-v3qg-5jq4 等公告。兩種架構均從已核對 SHA-256 的來源建置 `0.1.3+vibeaudit.1`，調整 Python 繫結至 PyO3 0.29.0。編解碼器維持原樣。工具 SBOM 記錄本機版本與來源雜湊，建置用 Rust、Cargo.lock 和 maturin 請見 `deploy/worker/Dockerfile.tools.locked` 與 `deploy/worker/base2048/`。
 
-[PR #204 最後一次映像稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50945638587)已完成兩個架構的正式建置。逐一核對八份 Trivy 產物，各架構的 worker、tools、Gitleaks、OSV 分別有 51、51、92、56 次 HIGH，CRITICAL 均為 0。兩個架構各自去重的 57 個 ID 均與表中 amd64 的 P1、P2 集合相同。CSV 的 arm64 欄僅保留當時兩個掃描器的紀錄。新稽核另附 advisory-diff.json，比較四個映像與這份固定基準。任一 HIGH 或 CRITICAL 仍阻擋發行。
+[PR #204 最後一次映像稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50945638587)已完成兩個架構的正式建置。逐一核對八份 Trivy 產物，各架構的 worker、tools、Gitleaks、OSV 分別有 51、51、92、56 次 HIGH，CRITICAL 均為 0。兩個架構各自去重的 57 個 ID 均與表中 amd64 的 P1、P2 集合相同。CSV 的 arm64 欄僅保留當時兩個掃描器的紀錄。新稽核另附 advisory-diff.json，將五個映像與這份固定基準比對。任一 HIGH 或 CRITICAL 仍阻擋發行。
 
 [主線整合](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50947725830)在 4d7dcd8 通過 2,266 項，略過一項 Windows 專屬測試。此提交的 OSV 本機重查涵蓋 1,164 筆，僅命中 Pillow。2026-12-22 已建立僅限 v* 標籤的 release 環境，禁止管理員略過。已設定兩名審查者，由發起者以外的一人核准。新版標籤必須重新通過完整公告檢查、兩架構稽核、環境檢查與同一提交的整合工作。
 
@@ -63,6 +161,104 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 # Phase 2.5 security remediation and release acceptance
 
 **Release blocked on 2026-12-22.** Merging does not publish a release. Historical integration receipts cover earlier images. The new build still needs the checks below.
+
+## Phase 2.6.16 Runtime glibc acceptance
+
+All eight images project required files offline from pinned Debian sid libc6 2.44-6 binaries on amd64 and arm64. The remaining base stays on trixie. Mixing suites requires compatibility tests. This build does not compile glibc from source.
+
+Keep raw Debian 13 Trivy HIGH results. Mark only a unique matching finding per image fixed after checking the [Debian advisory](https://security-tracker.debian.org/tracker/CVE-2026-146838) for sid, signed indexes, package hash, exported libraries, mapped interpreter and image identity. Missing evidence, duplicate matches and other unresolved HIGH or CRITICAL findings block release. Review both architectures on sid version changes.
+
+## Phase 2.6.15 Text build and release eligibility
+
+Verify the upstream PyRIT 1.1.0 wheel and original metadata by hash. Change only METADATA and RECORD to make Pillow and ReportLab conditional on a local vibeaudit-media extra. Never request this extra or provide media features. Reject both packages at build and runtime, run pip check offline and retain OSV coverage of the upstream version.
+
+On PRs and weekly, run python scripts/check-debian-security.py --sqlite against [SQLite source advisories](https://security-tracker.debian.org/tracker/source-package/sqlite3). The matching Debian sid version signals changes. It cannot prove application of Debian patches to a local build. Track five FTS5 findings and two older reports. Review source version, open set or status changes. Retain mapped library and negative FTS5 checks.
+
+The [glibc issue](https://security-tracker.debian.org/tracker/CVE-2026-146838) remains open on trixie. Extract libc6 2.44-6 from a signed Debian snapshot only for an isolated loader trial covering PyRIT, SQLite, OpenSSL and ODBC. This excludes a source rebuild, the JRE and other runtimes. Keep sid packages out of production.
+
+The ZAP receipt binds 30 libraries, nine plugins and 27 nested JARs. Seven plugins match a catalog in a signed commit. Check the other two against historical GitHub asset digests. Digest matching cannot establish individual vendor signatures. Bind the SBOM, vulnerability report and image ID for eight roles on both architectures. At release verify the source commit and manifest, include runtime.json in checksums and signing, then verify the signing workflow, commit and tag for every published file. PR evidence is unsigned.
+
+## Phase 2.6.14 Native dependencies and provenance
+
+Python Tools and rebuilt PyRIT share the SQLite 3.55.0 recipe. CVE-2026-119373, 119374 and 119379 affect versions before 3.54.0. 119586 concerns the older shell. Omit the shell, session and FTS5. [154739](https://security-tracker.debian.org/tracker/CVE-2026-154739) and [154740](https://security-tracker.debian.org/tracker/CVE-2026-154740) still affect FTS5 builds of 3.55.0. Verify the mapped library, digest, options, read/write and rejection of FTS5. Keep sqlite.json and measured.cdx.json. Track upstream independently of Debian package detection.
+
+Support only the harness text path for PyRIT. Keep Pillow and ReportLab in the upstream build lock and OSV checks. Exclude both and the bundled Pillow libraries from runtime. Preserve pypdf text extraction tests. Reprovision and validate existing deployments.
+
+The [glibc fix](https://github.com/bminor/glibc/commit/622b721b2376ca512bcc4e671c26f1de9555d9a8) changes two charmaps. The images exclude both maps, converter modules, yi_US and locale archives, so a direct backport would leave them unchanged. Debian sid 2.43-10 crosses distributions. Moving to musl requires native wheel and JRE revalidation. Keep the trixie finding and release block.
+
+Production ZAP verifies source and catalog commits, compares distribution files and pins the rebuilt JAR digest. Plugins and third-party JARs still come from upstream. Verify the Semgrep PyPI wheel. Retired OCI findings and signatures are historical comparisons. Run python scripts/verify-publishers.py --historical-oci to check them. Tag builds do not run the old CLI. Signing requires cross-host verification and human approval.
+
+## Phase 2.6.13 Production scanner and release conditions
+
+New profiles use Semgrep Core 1.190.0. Keep the old image for offline comparison only. Reprovision and retest existing profiles. Verify the wheel publisher before the hash-locked build. Five cases compare full rule IDs, spans, messages, severity, error categories, scanned paths, versions and exit codes for the three bundled rules. Permit only semgrep in the runtime PyPI inventory and retain OSV and image checks. Dependency removal addresses seven advisories. Historical images remain affected.
+
+Compile the ZAP candidate offline from a pinned archive of the verified commit. Check top-level classes and resources and record the compiler, source, classpath and JAR digest. Libraries and plugins still come from upstream. Only after human approval can the release job attest the rebuilt JAR under this project's identity. Production ZAP still requires publisher verification.
+
+Use [SQLite 3.55.0](https://sqlite.org/changes.html) only in isolated PyRIT trials. Retain the original image's SQLite, [Pillow advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) and glibc checks. Reject ImageMath imports in the text PDF probe. Before release require matching image and normalized SBOM identities across two offline assemblies on each of two hosts per architecture for all four roles.
+
+Retain #208–#221 for traceability. Review the combined changes in one PR against main. Retire superseded PRs only after required checks, independent review and manual merge. The following entries are historical.
+
+## Phase 2.6.12 Native tools and cross-host validation
+
+The Semgrep candidate keeps the native Core executable, bundled libraries and metadata from publisher-verified PyPI wheels on both architectures. Its launcher invokes experimental native scan. Offline probes check for absence of the Python CLI, MCP and wcmatch. The production Semgrep image still requires review of five MCP and two wcmatch advisories by platform owners using #220 evidence by 2026-12-29 UTC.
+
+The ZAP candidate pins the catalog from a GitHub-verified zap-admin commit, checks the Linux release and three extensions and compares all 101 selected Core files byte for byte. The source commit is checked separately. The unsigned release tag and missing binary-to-source provenance leave the production publisher gate in force.
+
+The dedicated Schemathesis image joins provisioning, native dual-architecture audits and integration tests. Regenerate deployment configuration after rebuilding. Only the Schemathesis image patches two hash-verified pyrate-limiter 4.5.0 files to defer SQLite imports until the optional backend is selected. RECORD and /usr/share/doc/pyrate-limiter/local-changes.json track the modification. This image supports in-memory rate limiting only. Require an offline HTTP fixture, observed request and JUnit report. PyRIT still needs Pillow and SQLite. Keep production glibc and advisory checks. Two runners with distinct boot identifiers per architecture independently acquire pinned inputs online. Each assembles twice offline without cache from local OCI inputs. Compare all four image identities and inventories. Offline compilation of every upstream package from source remains outside this test.
+
+## Phase 2.6.11 Candidate builds
+
+Run `python scripts/rebuild-candidate.py ROLE scratch/rebuild/ROLE` natively on amd64 and arm64. Replace both ROLE values with semgrep, zap, schemathesis or pyrit and use a fresh output directory. The read-only workflow fetches pinned inputs, builds twice without cache using a fixed epoch and compares manifests, configurations, layers and CycloneDX component identities, paths and hashes. Inspect both vulnerability reports and probe.log. Scans and fixtures run offline. A match covers the same runner only. Independent offline builds and security review remain required.
+
+Semgrep uses dual-architecture manylinux wheels on the existing Debian Python base. Verify the PyPI publisher repository, pin SHA-256 and remove the MCP client OAuth module. Pin ZAP Core and three additional extensions by SHA-256 and copy only nine specified add-ons. GitHub returned 404 for Core provenance. Both production images remain unchanged. Schemathesis excludes PyRIT, Pillow and ReportLab. PyRIT directly requires both libraries and opens SQLite during initialization. The text PDF fixture and MiniZip symbol search cannot exclude other paths. Candidate checks grant no release approval.
+
+Include candidate locks in OSV. Semgrep 1.190.0 requires mcp==1.29.0 and wcmatch~=8.3. MCP has five advisories and wcmatch 8.5.2 has two. Patched versions fall outside the declared ranges. OAuth removal does not cover all findings. Platform owners must review PR dependency-regressions evidence by 2026-12-29 UTC or on upstream fixes, lock or execution path changes. Keep blocked.
+
+## Phase 2.6.10 Source verification and risk handling
+
+Release remains blocked on 2026-12-23. Verify the pinned index, source repository, signer repository and SLSA v1 predicate through GitHub first, then [gh OCI retrieval](https://cli.github.com/manual/gh_attestation_verify). Both indices returned GitHub 404 and no OCI bundles. Both routes share a signing trust root. Missing, timed out or invalid evidence blocks packaging unless the other route verifies.
+
+The [dual-architecture #218 audit](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51261391495) recorded 1,579 upstream HIGH or CRITICAL matches across 536 advisories. The runtime SBOM lacked a matching name for 1,559, showed a different version for 18 and retained two same-version MCP matches. ZAP had 13 upstream critical matches per architecture across nine advisories. Check for [bundled MiniZip](https://security-tracker.debian.org/tracker/CVE-2023-45853) despite the zlib1g change. Each architecture retained one runtime HIGH each for Semgrep MCP and ZAP libc6. The same libc6 advisory persisted across versions.
+
+Each subsequent external artifact includes risk-register.json linking every target to its summary.json entry and runtime versions. runtime_match compares advisory and package across versions. Platform owners must trace calls against both inventories and verify MCP OAuth removal, offline operation and iconv restrictions. Missing names cannot exclude static or bundled code. All records remain under investigation without exceptions. Keep [internal register](phase-2-6-3-risks.csv) owners. Review by 2026-12-29 UTC. Invalidate and reassess on expiry, upstream fixes or changes to images, scanners, databases, entrypoints or controls. Sixteen Debian findings remain open including glibc and six SQLite issues. Pillow 13.0.0 has no listed fix. Apply the exit criteria below.
+
+Candidates include dual-architecture musllinux wheels for [Semgrep 1.190.0](https://pypi.org/project/semgrep/1.190.0/) and [ZAP 2.17.1 Core.zip](https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1). Semgrep still requires mcp 1.29.0. ZAP needs separate JRE, add-on and rule pins. Before adoption verify publishers, pin all hashes, compare image digests and inventories from two independent offline builds per architecture and pass tool integration tests. Reproducibility remains unproven.
+
+## Phase 2.6.9 Release blockers and revalidation
+
+Release remains blocked on 2026-12-23 based on the [#217 audit](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51232281325) and upstream checks. Platform maintainers review exposure.json per architecture. Upstream-only, shared and runtime-only HIGH or CRITICAL matches are keyed by advisory, package, version and severity. Both vulnerability reports retain individual matches and paths. Absence does not establish unreachability. All existing gates remain active.
+
+| Item | Exposure and evidence | Exit criteria |
+|---|---|---|
+| MCP CVE-2026-115563 | Semgrep 1.190.0 pins mcp 1.29.0. The runtime removes the client OAuth module and retains metadata and alerts. Only fixed offline scans are supported. Upstream layers still contain the code. | Adopt a compatible patched Semgrep, remove containment and verify both architectures. |
+| glibc and SQLite | Check CP1255 and CP1258 restrictions. Python tools still require SQLite. Review hosts separately. | Update pins after stable Debian fixes and rescan. |
+| Pillow | PyRIT and ReportLab require Pillow. Text tests cannot exclude indirect ImageMath use. | Apply a fixed version, regenerate hashes and pass OSV and tool tests. |
+| ZAP | Nine upstream critical IDs were absent from the minimal runtime. The upstream gate remains active. | Review both SBOMs and all findings, update sources and revalidate. |
+| Publishers | GitHub returned 404 for both indexes. Publisher identity remains unverified. | Before packaging, run `python scripts/verify-publishers.py` to verify GitHub-signed SLSA v1 build provenance per pinned OCI index. Other trust sources require review and corresponding verification first. |
+
+Release maintainers must confirm provenance, required checks and independent approval. Missing data, denied access and service failures block verification. Verification depends on current source repositories and GitHub permissions.
+
+## Phase 2.6.7 Critical external image advisories
+
+The [initial register](phase-2-6-7-critical.csv) covers 29 critical IDs from the [#215 audit](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51188320670). Each architecture recorded 21 Semgrep and 48 ZAP package matches. Three IDs affected both images. Platform maintainers review critical_changes in each architecture's summary.json for persistent critical findings, severity changes, IDs no longer detected and new critical IDs. Absence from a scan cannot establish unreachability. All HIGH and CRITICAL findings still block release.
+
+Semgrep 1.190.0 and ZAP 2.17.1 are pinned by multi-platform digest. Pull both and regenerate the runtime profile before deployment. Old receipts cover only the original images. Verify scanner output, ZAP automation and isolated cleanup after updates.
+
+## Phase 2.6.5 Python tool image
+
+Copy Python, tools and required shared libraries from the pinned builder. Retain versions and copyrights for 14 Debian packages, down from 89 in #213. Exclude package managers, shells and util-linux. Retain only the six reviewed SQLite matches for regression comparison. All HIGH matches still block releases. Native CP1255 and CP1258 conversions must be unavailable. Rebuild both architectures, compare SBOMs and run the tool integration suite.
+
+The PyRIT text relay uses SQLite. PyRIT and ReportLab still require Pillow. Schemathesis runs via st. Both tools still share an image and carry each other's dependencies. A further split requires separate locked closures and verification that Schemathesis can omit Pillow. Historical registers retain their original scope.
+
+## Phase 2.6.4 temporary glibc mitigation
+
+[CVE-2026-146838](https://security-tracker.debian.org/tracker/CVE-2026-146838) remains open for the pinned Debian 13 glibc. Runtime images omit the native CP1255 conversion module. CI verifies both directions are unavailable and UTF-8 works offline on a read-only filesystem. Python codecs remain available. This reduces exposure within these images only. Hosts, external images and custom modules require separate review. Preserve package records, risk tracking and merge blocking. After a stable fix, update the base index, inventory and version checks, rescan both architectures and review retiring the mitigation.
+
+## Phase 2.6.3 candidates and outstanding fixes
+
+The [risk register](phase-2-6-3-risks.csv) tracks 16 Debian advisories and one Pillow advisory. The sections below preserve historical results. Compared with #207, the [#208 audit](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51010652308) added CVE-2026-146838 (glibc) for libc6 and libc-bin at unchanged versions. This finding remains outside the permitted set. P1 and P2 in the register indicate work priority. All entries remain under investigation. The image column describes the candidate layout. Per-architecture receipts establish actual package presence and findings.
+
+The worker and both scanners share a minimal runtime. Tools still requires Python database and imaging packages. The controller depends separately on the host SQLite version. Check it on the deployment host with `python -c "import sqlite3; print(sqlite3.sqlite_version)"`. PyRIT uses an in-memory database and a text relay. CI checks the installed packages, SQLite queries, basic Pillow and ReportLab operations and direct references to ImageMath. A clean text search cannot rule out indirect calls. Retain the Pillow pin until a fix is available. Rebuild and audit both architectures, review any baseline reductions and repeat tool integration before releasing.
 
 ## Advisories and owners
 
@@ -116,6 +312,6 @@ Local Trivy 0.77.0 used the database updated at 19:15 UTC on 2026-12-21. The amd
 
 PyPI provides no Linux arm64 wheel for base2048 0.1.3. Its source requests PyO3 0.17, affected by GHSA-36hh-v3qg-5jq4 among other advisories. Both architectures build `0.1.3+vibeaudit.1` from the SHA-256 verified source, updating the Python binding to PyO3 0.29.0 and leaving the codec intact. The tool SBOM records the local version and source hash. See `deploy/worker/Dockerfile.tools.locked` and `deploy/worker/base2048/` for the Rust toolchain, Cargo.lock and maturin.
 
-[The final PR #204 image audit](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50945638587) completed both official builds. Across eight Trivy reports each architecture recorded 51, 51, 92 and 56 HIGH matches for worker, tools, Gitleaks and OSV respectively, with zero CRITICAL. Both sets of 57 distinct IDs exactly matched the amd64 P1 and P2 register. The historical arm64 column covers scanners only. New audits include advisory-diff.json comparing all four images with this fixed baseline. Every HIGH or CRITICAL still blocks release.
+[The final PR #204 image audit](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50945638587) completed both official builds. Across eight Trivy reports each architecture recorded 51, 51, 92 and 56 HIGH matches for worker, tools, Gitleaks and OSV respectively, with zero CRITICAL. Both sets of 57 distinct IDs exactly matched the amd64 P1 and P2 register. The historical arm64 column covers scanners only. New audits include advisory-diff.json comparing all five images with this fixed baseline. Every HIGH or CRITICAL still blocks release.
 
 [Main integration](https://github.com/chinchiang/MultiAgentBeta/actions/runs/50947725830) at 4d7dcd8 passed 2,266 tests with one Windows-only skip. A local OSV recheck of 1,164 pins flagged only Pillow. The release environment created on 2026-12-22 permits only v* tags and disables admin bypass. One of two eligible reviewers must approve independently of the initiator. New tags must pass full advisory checks, both image audits, environment checks and integration at the same commit.

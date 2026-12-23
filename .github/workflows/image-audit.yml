@@ -26,44 +26,101 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: scratch/image-base
-          sparse-checkout: docs/phase-2-5-advisories.csv
+          sparse-checkout: |
+            docs/phase-2-5-advisories.csv
+            deploy/debian-packages.lock.json
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - name: Verify base image references and snapshot
+        run: python scripts/check-base-images.py
       - name: Build the worker
         run: |
           bash scripts/retry-rate-limited.sh docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 -t vibeaudit-worker:audit deploy/worker
       - name: Build Gitleaks
         run: |
-          bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:audit deploy/scanners
+          bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:audit deploy
       - name: Build OSV-Scanner
         run: |
-          bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:audit deploy/scanners
+          bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:audit deploy
       - name: Verify rebuilt scanner versions offline
         run: |
           flags=(--rm --network none --cap-drop ALL --read-only --security-opt no-new-privileges)
           docker run "${flags[@]}" vibeaudit-gitleaks:audit gitleaks version | grep -Fx '8.30.1+vibeaudit.1'
           docker run "${flags[@]}" vibeaudit-osv:audit osv-scanner --version | grep -Fx 'osv-scanner version: 2.8.0+vibeaudit.1'
+          for scanner in worker gitleaks osv; do
+            docker run "${flags[@]}" -v "$PWD/backend/vibe_audit:/runtime:ro" --entrypoint python3 "vibeaudit-$scanner:audit" -I -c '
+          import importlib.util, os, runpy, shutil, sys
+          assert os.getuid() in (65532, 65533) and sys.version_info[:3] == (3, 12, 16)
+          assert not os.path.exists("/src")
+          assert not any(shutil.which(name) for name in ("sh", "dpkg", "apt", "perl"))
+          assert not any(importlib.util.find_spec(name) for name in ("pip", "_sqlite3", "_curses"))
+          runpy.run_path("/runtime/worker_entry.py")'
+          done
       - name: Build tools
         run: |
-          bash scripts/retry-rate-limited.sh docker build -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:audit deploy/worker
+          bash scripts/retry-rate-limited.sh docker build --target tools-python -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools:audit deploy/worker
+          bash scripts/retry-rate-limited.sh docker build --target tools-node -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-node:audit deploy/worker
+          bash scripts/retry-rate-limited.sh docker build --target schemathesis -f deploy/rebuild/Dockerfile.tools -t vibeaudit-schemathesis:audit deploy
+      - name: Check glibc exposure without changing vulnerability classification
+        run: |
+          for role in worker gitleaks osv tools tools-node schemathesis; do
+            docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+              -v "$PWD/scripts/verify-glibc.py:/verify.py:ro" --entrypoint python3 "vibeaudit-$role:audit" -I /verify.py
+          done
+      - name: Enforce separation of the two tool runtimes
+        run: |
+          flags=(--rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges)
+          docker run "${flags[@]}" vibeaudit-tools-node:audit -I -c '
+          import importlib.util, shutil
+          assert all(shutil.which(name) for name in ("node", "promptfoo"))
+          assert not any(importlib.util.find_spec(name) for name in ("PIL", "pyrit", "reportlab", "schemathesis", "pip"))'
+          docker run "${flags[@]}" --entrypoint node vibeaudit-tools-node:audit -e 'require("playwright")'
+          docker run "${flags[@]}" vibeaudit-tools:audit -I -c '
+          import shutil
+          assert shutil.which("st") and not any(shutil.which(name) for name in ("node", "npm", "promptfoo", "sh", "dpkg", "apt", "perl"))'
+          docker run "${flags[@]}" --tmpfs /tmp --entrypoint st vibeaudit-tools:audit --version
       - name: Verify the native Python binding in isolation
         run: |
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges vibeaudit-tools:audit -c '
-          import base2048, importlib.metadata
+          import base2048, importlib.metadata, importlib.util, pyodbc
+          assert importlib.util.find_spec("pip") is None
+          from io import BytesIO
+          from pypdf import PdfReader, PdfWriter
+          from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+          assert importlib.metadata.version("pypdf") == "7.2.0"
+          pdf = BytesIO()
+          writer = PdfWriter()
+          page = writer.add_blank_page(200, 200)
+          font = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"), NameObject("/BaseFont"): NameObject("/Helvetica")})
+          page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})})
+          stream = DecodedStreamObject()
+          stream.set_data(b"BT /F1 12 Tf 10 10 Td (fixture) Tj ET")
+          page[NameObject("/Contents")] = stream
+          writer.write(pdf)
+          assert "fixture" in PdfReader(pdf).pages[0].extract_text()
           assert importlib.metadata.version("base2048") == "0.1.3+vibeaudit.1"
           data = bytes(range(256))
           assert base2048.decode(base2048.encode(data)) == data'
+      - name: Authenticate the runtime package independently through signed Debian APT indexes
+        run: |
+          bash scripts/retry-rate-limited.sh docker buildx build -f deploy/rebuild/Dockerfile.glibc --output "type=local,dest=$RUNNER_TEMP/loader" deploy
+          python scripts/check-debian-security.py --glibc > "$RUNNER_TEMP/loader/tracker.json"
+          echo "GLIBC_REFERENCE=$RUNNER_TEMP/loader" >> "$GITHUB_ENV"
       - name: Check final inventories, declared tool packages and operating system advisories
         run: |
           args=()
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            args+=(--pr-baseline scratch/image-base/docs/phase-2-5-advisories.csv)
+            baseline=scratch/image-base/deploy/debian-packages.lock.json
+            if [[ ! -f "$baseline" ]]; then
+              baseline=scratch/image-base/docs/phase-2-5-advisories.csv
+            fi
+            args+=(--pr-baseline "$baseline")
           fi
           python scripts/image-audit.py "${args[@]}" --arch "${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm64' || 'amd64' }}" --refresh --cache "$RUNNER_TEMP/db" "$RUNNER_TEMP/bills" \
-            worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit
+            worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit tools-node=vibeaudit-tools-node:audit schemathesis=vibeaudit-schemathesis:audit
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -71,12 +128,74 @@ jobs:
           path: ${{ runner.temp }}/bills/
           if-no-files-found: error
 
+  external:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        role: [semgrep, zap]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - if: matrix.role == 'semgrep'
+        run: bash scripts/verify-semgrep-wheel.sh
+      - if: matrix.role == 'zap'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/verify-publishers.py --zap
+      - name: Authenticate the runtime package independently through signed Debian APT indexes
+        run: |
+          bash scripts/retry-rate-limited.sh docker buildx build -f deploy/rebuild/Dockerfile.glibc --output "type=local,dest=$RUNNER_TEMP/loader" deploy
+          python scripts/check-debian-security.py --glibc > "$RUNNER_TEMP/loader/tracker.json"
+          echo "GLIBC_REFERENCE=$RUNNER_TEMP/loader" >> "$GITHUB_ENV"
+      - name: Verify external index and scan the pinned native image offline
+        run: |
+          python scripts/external-audit.py "${{ matrix.role }}" "${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm64' || 'amd64' }}" "$RUNNER_TEMP/bills" --cache "$RUNNER_TEMP/db"
+      - name: Check the production Semgrep SBOM against OSV
+        if: always() && matrix.role == 'semgrep'
+        run: |
+          python -m pip install --require-hashes -r requirements.lock.txt
+          python scripts/dependency-drift.py --semgrep-sbom "$RUNNER_TEMP/bills/semgrep/inventory.cdx.json" > "$RUNNER_TEMP/bills/semgrep/osv.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: external-${{ matrix.role }}-${{ github.sha }}-${{ matrix.runner }}
+          path: ${{ runner.temp }}/bills/
+          if-no-files-found: error
+
+  evidence:
+    if: always()
+    needs: [inventory, external]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '*-${{ github.sha }}-ubuntu-24.04*'
+          path: ${{ runner.temp }}/native
+      - run: python3 scripts/runtime-provenance.py "$RUNNER_TEMP/native" "$GITHUB_SHA" > runtime-evidence.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-evidence-${{ github.sha }}
+          path: runtime-evidence.json
+          if-no-files-found: error
+
   image-regressions:
     if: always() && github.event_name == 'pull_request'
-    needs: inventory
+    needs: [inventory, external, evidence]
     runs-on: ubuntu-24.04
     steps:
       - name: Require both native inventories
         env:
           RESULT: ${{ needs.inventory.result }}
-        run: test "$RESULT" = success
+          EXTERNAL: ${{ needs.external.result }}
+          EVIDENCE: ${{ needs.evidence.result }}
+        run: test "$RESULT" = success && test "$EXTERNAL" = success && test "$EVIDENCE" = success

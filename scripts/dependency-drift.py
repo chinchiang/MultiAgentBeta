@@ -12,7 +12,7 @@ and the worker tool image's deploy/worker/locks (python-requirements.txt, python
 package-lock.json); asks PyPI and the npm registry for the latest release of each pin and OSV (api.osv.dev) for advisories
 against the pinned version. Nothing is upgraded: the pins change only through scripts/hash-lock.py and npm, after a
 review. The OSV checks also include the base2048 builder Cargo.lock and maturin.txt. Registry drift and inventory
-cover the eight Python/npm locks only. Exit 1 indicates unaccepted advisories. Exit 2 indicates an incomplete check or invalid exception.
+cover the Python/npm locks only. Exit 1 indicates unaccepted advisories. Exit 2 indicates an incomplete check or invalid exception.
 --advisories is the check ci.yml runs on every pull request: batched OSV queries, so an advisory published since the
 last weekly report fails the next pull request rather than waiting for the week to end.
 """
@@ -35,7 +35,8 @@ from packaging.version import InvalidVersion, Version
 ROOT = Path(__file__).resolve().parents[1]
 PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([A-Za-z0-9._+!-]+)")
 LOCKS = ["requirements.lock.txt", "requirements.dev.lock.txt", "requirements.mutation.lock.txt", "requirements.audit.lock.txt",
-         "deploy/worker/locks/python-requirements.txt", "deploy/worker/locks/python-build-requirements.txt"]
+         "deploy/worker/locks/python-requirements.txt", "deploy/worker/locks/python-build-requirements.txt",
+         "deploy/rebuild/semgrep.txt", "deploy/rebuild/verify.txt"]
 PACKAGE_LOCKS = [ROOT / "frontend" / "package-lock.json", ROOT / "deploy" / "worker" / "locks" / "package-lock.json"]
 TIMEOUT = 30
 # A pull request's check should not fail on one dropped connection or a registry's passing 5xx.
@@ -79,7 +80,11 @@ def fetch(url, data=None):
 def pins(root=ROOT):
     """[(ecosystem, name, version, where)] for every Python and npm pin; a package pinned twice is listed twice."""
     found = []
-    for lock in LOCKS:
+    locks = LOCKS
+    if root != ROOT and not (root / "deploy/rebuild").exists():
+        # Only pre-candidate base revisions can lack the complete directory.
+        locks = [lock for lock in LOCKS if not lock.startswith("deploy/rebuild/")]
+    for lock in locks:
         for line in (root / lock).read_text(encoding="ascii").splitlines():
             if match := PIN.match(line):
                 found.append(("PyPI", match[1].lower(), match[2], lock))
@@ -92,7 +97,7 @@ def pins(root=ROOT):
                 name = path.split("node_modules/")[-1]
                 found.append(("npm", name, info["version"], where + (" (direct)" if name in direct else "")))
     if any(not any(path.split(" ")[0] == lock for _, _, _, path in found)
-           for lock in [*LOCKS, *(p.relative_to(ROOT).as_posix() for p in PACKAGE_LOCKS)]):
+           for lock in [*locks, *(p.relative_to(ROOT).as_posix() for p in PACKAGE_LOCKS)]):
         raise ValueError("A lock has no readable pins")
     return found
 
@@ -330,7 +335,9 @@ def pillow_status():
         rows.append(dict(lock=lock, pinned=version, latest=fetch(url + "json")["info"]["version"],
                          required_by=pillow_parents(entries, lock, version), advisories=active))
     if not rows:
-        raise ValueError("Pillow lock missing. Review the tracker before retiring it")
+        packages = {name for eco, name, _, _ in entries if eco == "PyPI"}
+        if "pyrit" not in packages or "reportlab" in packages:
+            raise ValueError("Incomplete text profile")
     return rows
 
 
@@ -340,6 +347,24 @@ def notify_ci(source, rows):
         ids = sorted({a["id"] for row in rows for a in row["advisories"] if re.fullmatch(r"[a-zA-Z0-9._-]+", a["id"])})
         print(f"::notice::{source} checked {len(rows)} pins, {len(ids)} distinct advisory IDs: {', '.join(ids[:50])}",
               file=sys.stderr)
+
+
+def semgrep_advisories(bill):
+    """Reject any return of the Python CLI dependency tree."""
+    pins = set()
+    for item in bill["components"]:
+        purl = item.get("purl", "")
+        if not purl.startswith("pkg:pypi/"):
+            continue
+        name, version = purl.removeprefix("pkg:pypi/").partition("?")[0].rsplit("@", 1)
+        if not name or not version:
+            raise ValueError("Invalid Semgrep package")
+        pins.add(("PyPI", name, version))
+    if pins != {("PyPI", "semgrep", "1.190.0")}:
+        raise ValueError("Unexpected production Semgrep SBOM")
+    matches = advisories(sorted(pins))
+    return [{"package": name, "version": version, "advisories": [{"id": i} for i in matches[eco, name, version]]}
+            for eco, name, version in sorted(pins)]
 
 
 def added_advisories(base):
@@ -353,6 +378,11 @@ def added_advisories(base):
 
 def main(argv):
     try:
+        if len(argv) == 2 and argv[0] == "--semgrep-sbom":
+            rows = semgrep_advisories(json.loads(Path(argv[1]).read_bytes()))
+            notify_ci("Production Semgrep", rows)
+            print(json.dumps(rows, indent=2))
+            return int(any(row["advisories"] for row in rows))
         if len(argv) == 2 and argv[0] == "--added-against":
             added = added_advisories(Path(argv[1]))
             print(json.dumps(added, indent=2))
@@ -361,7 +391,7 @@ def main(argv):
             status = pillow_status()
             notify_ci("Pillow", status)
             print(json.dumps(status, indent=2))
-            return int(any(row["advisories"] for row in status))
+            return int(bool(status))
         if "--inventory" in argv:
             if "--advisories" in argv:
                 raise ValueError("Inventory cannot replace OSV checks")

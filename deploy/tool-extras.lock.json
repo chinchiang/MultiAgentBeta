@@ -1,0 +1,80 @@
+{
+  "pkg:npm/benchmark@1.0.0": {
+    "license": "ISC",
+    "path": "opt/vibe-tools/node_modules/fast-uri/benchmark/package.json",
+    "role": "tools-node",
+    "source": "fast-uri"
+  },
+  "pkg:npm/vibe-tools@1.0.0": {
+    "license": "ISC",
+    "path": "opt/vibe-tools/package.json",
+    "role": "tools-node",
+    "source": "deploy/worker/locks/package.json"
+  },
+  "pkg:pypi/autocommand@2.2.2": {
+    "license": "LGPL-3.0-only",
+    "path": "usr/local/lib/python3.12/site-packages/setuptools/_vendor/autocommand-2.2.2.dist-info/METADATA",
+    "role": "tools",
+    "source": "setuptools"
+  },
+  "pkg:pypi/backports-tarfile@1.2.0": {
+    "license": "MIT",
+    "path": "usr/local/lib/python3.12/site-packages/setuptools/_vendor/backports.tarfile-1.2.0.dist-info/METADATA",
+    "role": "tools",
+    "source": "setuptools"
+  },
+  "pkg:pypi/importlib-metadata@8.7.1": {
+    "license": "Apache-2.0",
+    "path": "usr/local/lib/python3.12/site-packages/setuptools/_vendor/importlib_metadata-8.7.1.dist-info/METADATA",
+    "role": "tools",
+    "source": "setuptools"
+  },
+  "pkg:pypi/jaraco-context@6.1.0": {
+    "license": "MIT",
+    "path": "usr/local/lib/python3.12/site-packages/setuptools/_vendor/jaraco_context-6.1.0.dist-info/METADATA",
+    "role": "tools",
+    "source": "setuptools"
+  },
+  "pkg:pypi/jaraco-functools@4.4.0": {
+    "license": "MIT",
+    "path": "usr/local/lib/python3.12/site-packages/setuptools/_vendor/jaraco_functools-4.4.0.dist-info/METADATA",
+    "role": "tools",
+    "source": "setuptools"
+  },
+  "pkg:pypi/jaraco-text@4.0.0": {
+    "license": "MIT",
+    "path": "usr/local/lib/python3.12/site-packages/setuptools/_vendor/jaraco.text-4.0.0.dist-info/METADATA",
+    "role": "tools",
+    "source": "setuptools"
+  },
+  "pkg:pypi/more-itertools@10.8.0": {
+    "license": "MIT",
+    "path": "usr/local/lib/python3.12/site-packages/setuptools/_vendor/more_itertools-10.8.0.dist-info/METADATA",
+    "role": "tools",
+    "source": "setuptools"
+  },
+  "pkg:pypi/platformdirs@4.4.0": {
+    "license": "MIT",
+    "path": "usr/local/lib/python3.12/site-packages/setuptools/_vendor/platformdirs-4.4.0.dist-info/METADATA",
+    "role": "tools",
+    "source": "setuptools"
+  },
+  "pkg:pypi/tomli@2.4.0": {
+    "license": "MIT",
+    "path": "usr/local/lib/python3.12/site-packages/setuptools/_vendor/tomli-2.4.0.dist-info/METADATA",
+    "role": "tools",
+    "source": "setuptools"
+  },
+  "pkg:pypi/wheel@0.46.3": {
+    "license": "MIT",
+    "path": "usr/local/lib/python3.12/site-packages/setuptools/_vendor/wheel-0.46.3.dist-info/METADATA",
+    "role": "tools",
+    "source": "setuptools"
+  },
+  "pkg:pypi/zipp@3.23.0": {
+    "license": "MIT",
+    "path": "usr/local/lib/python3.12/site-packages/setuptools/_vendor/zipp-3.23.0.dist-info/METADATA",
+    "role": "tools",
+    "source": "setuptools"
+  }
+}

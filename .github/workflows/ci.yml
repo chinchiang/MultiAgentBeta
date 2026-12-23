@@ -122,7 +122,7 @@ jobs:
   # Python locks, the mutation and pip-audit locks, the console's npm lock and the worker tool image's Python and npm
   # locks (scripts/dependency-drift.py LOCKS and PACKAGE_LOCKS). pip-audit above covers only the Python locks the
   # backend installs. OSV checks batches of pins across all eight locks. The independent
-  # PyPI check tracks fixes for the Pillow pin even when OSV is unavailable.
+  # checks cover standalone SQLite and prevent reintroducing media packages.
   advisories:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -138,7 +138,10 @@ jobs:
       - run: |
           set -o pipefail
           python scripts/dependency-drift.py --advisories | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Track Pillow fixes independently of OSV
+      - name: Track standalone SQLite advisories and changes to the source version
+        if: always()
+        run: python scripts/check-debian-security.py --sqlite
+      - name: Reject media packages in the text build
         if: always()
         run: python scripts/dependency-drift.py --pillow
 

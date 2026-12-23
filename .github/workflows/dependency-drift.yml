@@ -29,7 +29,16 @@ jobs:
       - run: |
           set -o pipefail
           python scripts/dependency-drift.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Track Pillow fixes independently of OSV
+      - name: Verify pinned indexes and compare upstream platform manifests
+        if: always()
+        run: bash scripts/retry-rate-limited.sh python scripts/check-base-images.py --upstream
+      - name: Check Debian trixie remediation status
+        if: always()
+        run: python scripts/check-debian-security.py
+      - name: Track standalone SQLite advisories and changes to the source version
+        if: always()
+        run: python scripts/check-debian-security.py --sqlite
+      - name: Reject media packages in the text build
         if: always()
         run: python scripts/dependency-drift.py --pillow
       - name: Inventory active and deprecated dependencies even if OSV failed

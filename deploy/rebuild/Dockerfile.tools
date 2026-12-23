@@ -1,0 +1,72 @@
+FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS buildpython
+FROM public.ecr.aws/docker/library/rust@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS base2048
+COPY worker/base2048/ /build/
+RUN --mount=type=bind,from=buildpython,source=/usr/local,target=/opt/python,ro sh /build/build.sh
+ADD --checksum=sha256:1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8 https://sqlite.org/2026/sqlite-autoconf-3550000.tar.gz /sqlite.tar.gz
+RUN --network=none mkdir /src /sqlite-out && tar -xzf /sqlite.tar.gz --strip-components=1 -C /src \
+ && gcc -O2 -fPIC -shared -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_COLUMN_METADATA \
+    -DSQLITE_DQS=0 -DSQLITE_THREADSAFE=1 -Wl,-soname,libsqlite3.so.0 -o /sqlite-out/libsqlite3.so.0 /src/sqlite3.c -lm -ldl -lpthread
+
+FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS python-deps
+# apt reads the Debian archive as it stood on the base image's build day, so a rebuild installs the same packages, each
+# also named at its exact version. The archive keyring still verifies every Release file; Check-Valid-Until is off only
+# because a snapshot's Release files are past their Valid-Until date by design. To move the snapshot, change the
+# timestamp and the versions together (apt-cache policy in the new snapshot names them).
+RUN snapshot=20261220T000000Z \
+ && printf '%s\n' \
+    'Types: deb' "URIs: https://snapshot.debian.org/archive/debian/$snapshot" 'Suites: trixie trixie-updates' \
+    'Components: main' 'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' '' \
+    'Types: deb' "URIs: https://snapshot.debian.org/archive/debian-security/$snapshot" 'Suites: trixie-security' \
+    'Components: main' 'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
+    > /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 update \
+ && apt-get install -y --no-install-recommends libodbc2=2.3.12-2+deb13u1 libltdl7=2.5.4-4 \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY worker/locks/python*.txt /locks/
+COPY rebuild/select_lock.py rebuild/*.list /
+COPY worker/glibc.py /glibc.py
+USER _apt
+RUN python3 -I /glibc.py download
+USER root
+COPY worker/runtime.py /runtime.py
+ENV PIP_NO_COMPILE=1 PYTHONDONTWRITEBYTECODE=1
+
+FROM python-deps AS schema-input
+RUN --network=none python3 -I /select_lock.py /schemathesis.list
+RUN pip download --no-cache-dir --require-hashes --only-binary=:all: -d /wheelhouse -r /selected.txt
+FROM schema-input AS schema-build
+COPY rebuild/defer_sqlite.py /defer_sqlite.py
+RUN --network=none pip install --no-index --find-links=/wheelhouse --no-compile --require-hashes --only-binary=:all: -r /selected.txt && pip check
+RUN --network=none python3 -I /defer_sqlite.py
+RUN --network=none python3 -I -c 'import sys; sys.path.insert(0, "/"); import runtime; runtime.assemble(python_tools=True, profile="schemathesis")'
+RUN --network=none python3 -I /glibc.py project
+
+FROM python-deps AS pyrit-input
+COPY --from=base2048 /sqlite-out/libsqlite3.so.0 /native/libsqlite3.so.0
+COPY rebuild/repack.py /repack.py
+RUN --network=none python3 -I /select_lock.py /pyrit.list
+RUN --network=none --mount=type=bind,from=base2048,source=/wheels,target=/wheels,ro python3 -I /repack.py \
+ && python3 -m pip install --no-index --no-deps --require-hashes -r /normalized/requirements.txt
+RUN pip install --no-cache-dir --no-compile --require-hashes --only-binary=:all: -r /locks/python-build-requirements.txt \
+ && pip download --no-cache-dir --no-deps --require-hashes --only-binary=:all: --no-binary ecoji --no-build-isolation -d /wheelhouse -r /selected.txt
+COPY worker/text_pyrit.py /text_pyrit.py
+FROM pyrit-input AS pyrit-build
+RUN --network=none pip install --no-index --find-links=/wheelhouse --no-compile --require-hashes --only-binary=:all: --no-binary ecoji --no-build-isolation --no-deps -r /selected.txt && python3 -I /text_pyrit.py && pip check
+RUN --network=none python3 -I -c 'import sys; sys.path.insert(0, "/"); import runtime; runtime.assemble(python_tools=True, profile="pyrit")'
+RUN --network=none python3 -I /glibc.py project
+
+FROM scratch AS schemathesis
+COPY --from=schema-build /limiter-changes.json /usr/share/doc/pyrate-limiter/local-changes.json
+COPY --from=schema-build /rootfs/ /
+ENV PATH=/usr/local/bin LANG=C.UTF-8 HOME=/tmp DO_NOT_TRACK=1
+USER 65533:65533
+WORKDIR /tmp
+ENTRYPOINT ["st"]
+
+FROM scratch AS pyrit
+COPY --from=pyrit-build /rootfs/ /
+ENV PATH=/usr/local/bin LANG=C.UTF-8 HOME=/tmp DO_NOT_TRACK=1
+USER 65533:65533
+WORKDIR /tmp
+ENTRYPOINT ["python3"]

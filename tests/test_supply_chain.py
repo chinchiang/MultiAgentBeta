@@ -105,7 +105,7 @@ def drift():
 
 
 def tracked_locks():
-    python = {path.relative_to(ROOT).as_posix() for path in [*ROOT.glob("requirements*.lock.txt"), *(ROOT / "deploy" / "worker" / "locks").glob("*.txt")]}
+    python = {path.relative_to(ROOT).as_posix() for path in [*ROOT.glob("requirements*.lock.txt"), *(ROOT / "deploy" / "worker" / "locks").glob("*.txt"), *(ROOT / "deploy" / "rebuild").glob("*.txt")]}
     npm = {path.relative_to(ROOT).as_posix() for path in ROOT.glob("**/package-lock.json") if "node_modules" not in path.parts}
     return python, npm
 
@@ -251,7 +251,7 @@ def test_the_release_sbom_lists_what_the_release_runs_with_the_locks_hashes(monk
 NODE_VERSION = "24.24.0"
 NPM_VERSION = "11.21.3"
 # What the tool image's SBOM is read from.
-TOOL_IMAGE_INPUTS = ("deploy/worker/Dockerfile.tools.locked", "deploy/worker/locks/package-lock.json",
+TOOL_IMAGE_INPUTS = ("deploy/debian-packages.lock.json", "deploy/worker/Dockerfile.tools.locked", "deploy/worker/locks/package-lock.json",
                      "deploy/worker/locks/python-requirements.txt", "deploy/worker/locks/python-build-requirements.txt")
 
 
@@ -362,7 +362,7 @@ def test_the_tool_image_sbom_lists_what_its_dockerfile_installs_from_the_locks(m
     assert [c["purl"] for c in kinds["pkg:oci"]] == [
         "pkg:oci/python@sha256%3Ad348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14?repository_url=public.ecr.aws/docker/library/python",
     ]
-    node_stage = "pkg:oci/node@sha256%3Ab8ef318092bacd1c39b6c63bd42e4b517f26858d5103f88c9f91bd05a5c7745a?repository_url=public.ecr.aws/docker/library/node"
+    node_stage = "pkg:oci/node@sha256%3A57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202?repository_url=public.ecr.aws/docker/library/node"
     copied = {c["purl"]: c for c in bill["components"] if c.get("pedigree")}
     assert sorted(copied) == [f"pkg:generic/node@{NODE_VERSION}"]
     assert all([a["purl"] for a in c["pedigree"]["ancestors"]] == [node_stage] for c in copied.values())
@@ -392,6 +392,22 @@ def test_the_release_archive_carries_a_tool_image_sbom_per_architecture_and_one_
     sums = (tmp_path / f"vibe-audit-{module.VERSION}.SHA256SUMS").read_text(encoding="ascii")
     published = [f"vibe-audit-{module.VERSION}.zip", f"vibe-audit-{module.VERSION}.cdx.json", *(path.name for path in tools.values())]
     with zipfile.ZipFile(result["archive"]) as archive:
+        for runtime in ("python", "node"):
+            for arch in TOOL_IMAGE_ARCHITECTURES:
+                key = f"{runtime}-{arch}"
+                path = tmp_path / f"vibe-audit-{module.VERSION}-tools-{key}.cdx.json"
+                published.append(path.name)
+                tools[key] = path
+                assert path.read_bytes() == archive.read(f"vibe-audit/tools-sbom-{key}.cdx.json")
+                assert path.read_bytes() == module.tools_sbom(repo, arch, runtime=runtime)
+                components = json.loads(path.read_bytes())["components"]
+                names = {c["name"].lower() for c in components}
+                assert {"libc6", "base-files"} <= names
+                assert ({"sqlite", "pyrit", "schemathesis"} <= names) == (runtime == "python")
+                assert not names & {"pillow", "reportlab", "libsqlite3-0"}
+                assert ({"promptfoo", "playwright"} <= names) == (runtime == "node")
+                forbidden = "pkg:pypi/" if runtime == "node" else "pkg:npm/"
+                assert not any(c.get("purl", "").startswith(forbidden) for c in components)
         for role in ("gitleaks", "osv"):
             for arch in TOOL_IMAGE_ARCHITECTURES:
                 name = f"{role}-{arch}"
@@ -427,7 +443,9 @@ def test_a_release_is_built_packaged_and_attested_in_ci_from_its_tag():
     assert jobs["images"]["uses"] == "./.github/workflows/image-audit.yml"
     assert jobs["integration"]["uses"] == "./.github/workflows/integration.yml"
     build, job = jobs["build"], jobs["release"]
-    assert set(build["needs"]) == {"checks", "images", "protections", "integration"} and "permissions" not in build
+    assert jobs["rebuilds"]["uses"] == "./.github/workflows/candidates.yml"
+    assert set(build["needs"]) == {"checks", "images", "protections", "integration", "rebuilds"}
+    assert "permissions" not in build
     assert job["needs"] == "build" and job["environment"] == "release"
     assert job["permissions"] == {"contents": "write", "id-token": "write", "attestations": "write"}
     chain = build["steps"] + job["steps"]
@@ -444,10 +462,15 @@ def test_a_release_is_built_packaged_and_attested_in_ci_from_its_tag():
     attested = first(r"^actions/attest-build-provenance@", uses)
     published = first(r"gh release create", runs)
     upload = first(r"^actions/upload-artifact@", uses)
-    download = first(r"^actions/download-artifact@", uses)
-    verify = first("sha256sum --strict", runs)
+    download = len(build["steps"]) + first(r"^actions/download-artifact@", uses[len(build["steps"]):])
+    verify = len(build["steps"]) + first("sha256sum --strict", runs[len(build["steps"]):])
+    assert packaged < first('cmp ".*first.sha256"', runs) < upload
     assert max(checks) < packaged < upload < len(build["steps"]) <= download < verify < attested < published
     assert chain[attested]["with"] == {"subject-path": "release/*"}
+    verified = first(r"gh attestation verify", runs)
+    assert attested < verified < published
+    assert all(flag in runs[verified] for flag in ("--bundle", "--signer-workflow", "--source-digest", "--source-ref"))
+    assert "$base-runtime.json" in runs[verify]
     # What is attested and published: the archive, every SBOM and the one checksum list that covers them.
     collected = next(run for run in runs if "mkdir release" in run)
     assert re.findall(r"\.\./(\S+)", collected) == ["vibe-audit-*.zip", "vibe-audit-*.cdx.json", "vibe-audit-*.SHA256SUMS"]
@@ -728,18 +751,23 @@ def test_the_tool_image_recipe_builds_from_the_images_its_locked_build_does():
         froms = dockerfile_froms((ROOT / "deploy" / "worker" / name).read_text(encoding="utf-8"))
         assert all(re.fullmatch(r"\S+@sha256:[0-9a-f]{64}", image) for _, image, _ in froms), froms
         return froms
-    locked = pinned_froms("Dockerfile.tools.locked")
+    recipe = (ROOT / "deploy/worker/Dockerfile.tools.locked").read_text(encoding="utf-8")
+    *locked, projection = dockerfile_froms(recipe)
+    assert locked.pop(4)[1:] == ("scratch", "tools-python")
+    assert projection[1:] == ("scratch", "tools-node")
+    assert all(re.fullmatch(r"\S+@sha256:[0-9a-f]{64}", image) for _, image, _ in locked)
     # Two files that both read as no FROM at all would otherwise compare equal.
     assert locked
     # The native build stages do not participate in the amd64 lock refresh.
-    assert [alias for _, _, alias in locked] == ["node", "buildpython", "base2048", ""]
-    assert locked[1][1] == locked[-1][1]
+    assert [alias for _, _, alias in locked] == ["node", "buildpython", "base2048", "python-deps", ""]
+    assert locked[1][1] == locked[-2][1] == locked[-1][1]
     assert pinned_froms("Dockerfile.tools") == [locked[0], locked[-1]]
 
 
 def test_build_checks_both_node_and_build_only_npm_versions():
     dockerfile = (ROOT / "deploy" / "worker" / "Dockerfile.tools.locked").read_text(encoding="utf-8")
-    final = dockerfile[dockerfile.rindex("\nFROM "):]
+    final = dockerfile.split("FROM scratch AS tools-node")[0]
+    final = final[final.rindex("\nFROM "):]
     assert re.findall(r"^ARG (NODE_VERSION|NPM_VERSION)=(\S+)$", final, re.M) == [("NODE_VERSION", NODE_VERSION), ("NPM_VERSION", NPM_VERSION)]
     assert 'test "$(node --version)" = "v$NODE_VERSION"' in final and 'test "$(node /opt/npm/bin/npm-cli.js --version)" = "$NPM_VERSION"' in final
 
@@ -928,7 +956,7 @@ def test_pillow_tracker_requires_complete_metadata_and_reports_fixes(monkeypatch
     assert module.main(["--pillow"]) == 1
     assert json.loads(capsys.readouterr().out)[0]["advisories"] == [issue]
     issue["withdrawn"] = "2026-12-22"
-    assert module.main(["--pillow"]) == 0
+    assert module.main(["--pillow"]) == 1
     del data["vulnerabilities"]
     assert module.main(["--pillow"]) == 2
 
@@ -989,18 +1017,21 @@ def test_image_checks_require_scanner_evidence_and_complete_comparison(tmp_path)
     for wrong in (actual | {"pkg:golang/stdlib@v1.27.3"}, actual - {audit.SCANNERS["osv"][1]}):
         with pytest.raises(ValueError, match="Go inventory"):
             audit.required_packages("osv", wrong, results)
-    expected = audit.required_packages("osv", actual, results)
+    expected = audit.required_packages("osv", actual, results[1:])
+    assert "pkg:pypi/pip@25.0.1" not in expected
+    with pytest.raises(ValueError, match="Unexpected package"):
+        audit.required_packages("osv", actual | {"pkg:pypi/pip@25.0.1"}, results)
     assert audit.SCANNERS["osv"][1] in expected
     assert any(item.startswith("pkg:deb/debian/libc6@") for item in expected)
     with pytest.raises(ValueError, match="Incomplete"):
         audit.advisory_diff(tmp_path, ["worker"])
-    roles = ["worker", "osv", "tools", "gitleaks"]
+    roles = ["schemathesis", "worker", "osv", "tools", "tools-node", "gitleaks"]
     for role in roles:
         (tmp_path / role).mkdir()
         (tmp_path / role / "vulnerabilities.json").write_text(json.dumps({"Results": [{"Vulnerabilities": [
             {"Severity": "CRITICAL", "VulnerabilityID": "TEST-1", "PkgName": "pkg", "InstalledVersion": "1"}, {"Severity": "LOW", "VulnerabilityID": "TEST-2"}
         ]}]}))
-    assert audit.advisory_diff(tmp_path, roles)["added"] == ["TEST-1"]
+    assert audit.advisory_diff(tmp_path, roles, arch="amd64")["added"] == ["TEST-1"]
     baseline = tmp_path / "prior.csv"
     baseline.write_text("advisory,current_amd64_priority,current_amd64_and_fixes\nTEST-1,P1,osv/pkg@1\n")
     for role in roles:
@@ -1022,11 +1053,16 @@ def test_pr_image_gate_uses_base_commit_and_never_skips_the_matrix():
     assert base["with"]["persist-credentials"] is False
     check, = [s["run"] for s in inventory["steps"] if "--pr-baseline" in s.get("run", "")]
     assert 'if [[ "$GITHUB_EVENT_NAME" == pull_request ]]' in check
-    assert 'args+=(--pr-baseline scratch/image-base/docs/phase-2-5-advisories.csv)' in check
+    assert "baseline=scratch/image-base/deploy/debian-packages.lock.json" in check
+    assert 'args+=(--pr-baseline "$baseline")' in check
     gate = workflow["jobs"]["image-regressions"]
-    assert gate["needs"] == "inventory" and "always()" in gate["if"]
+    assert gate["needs"] == ["inventory", "external", "evidence"] and "always()" in gate["if"]
     assert gate["steps"][0]["env"]["RESULT"] == "${{ needs.inventory.result }}"
-    assert gate["steps"][0]["run"] == 'test "$RESULT" = success'
+    assert gate["steps"][0]["env"]["EXTERNAL"] == "${{ needs.external.result }}"
+    assert gate["steps"][0]["run"] == 'test "$RESULT" = success && test "$EXTERNAL" = success && test "$EVIDENCE" = success'
+    external = workflow["jobs"]["external"]["strategy"]
+    assert external["fail-fast"] is False
+    assert external["matrix"] == {"runner": ["ubuntu-24.04", "ubuntu-24.04-arm"], "role": ["semgrep", "zap"]}
 
 
 def test_known_high_still_blocks_release_and_changed_exposures_block_pr(tmp_path):
@@ -1035,7 +1071,7 @@ def test_known_high_still_blocks_release_and_changed_exposures_block_pr(tmp_path
     spec.loader.exec_module(audit)
     base = tmp_path / "base.csv"
     base.write_text("advisory,current_amd64_priority,current_amd64_and_fixes\nCVE-1,P1,osv/stdlib@v1 -> v2\n")
-    roles = ["worker", "tools", "osv", "gitleaks"]
+    roles = ["schemathesis", "worker", "tools", "tools-node", "osv", "gitleaks"]
     image = "sha256:" + "a" * 64
     finding = {"Severity": "HIGH", "VulnerabilityID": "CVE-1", "PkgName": "stdlib", "InstalledVersion": "v1"}
 
@@ -1081,3 +1117,143 @@ def test_pillow_metadata_tracks_required_parents_without_counting_optional_extra
     data["info"]["version"] = "1.0"
     with pytest.raises(ValueError, match="Incomplete"):
         module.pillow_parents(entries, "tools", "13.0.0")
+
+
+def test_platform_lock_cannot_expand_itself(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location("audit", ROOT / "scripts/image-audit.py")
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    lock = audit.read(ROOT / audit.BASELINE)
+    assert set(lock["platforms"]) == {"amd64", "arm64"}
+    for arch in ("amd64", "arm64"):
+        packages = {p.split("/")[-1].split("@")[0] for p in audit.debian_inventory(lock, arch, "tools")}
+        assert {"libodbc2", "libltdl7"} <= packages and "libsqlite3-0" not in packages
+        assert not packages & {"dpkg", "util-linux", "perl-base", "libc-bin", "bash"}
+    for arch in lock["platforms"]:
+        allowed = audit.reviewed_high(ROOT / "docs/phase-2-5-advisories.csv", arch)
+        assert allowed == audit.platform_high(lock, arch)
+        assert not any("stdlib@" in key for _, key in allowed)
+        for role in lock["high_roles"]:
+            pins = audit.debian_inventory(lock, arch, role)
+            assert all("pkg:deb/debian/" + key.split("/", 1)[1] in pins
+                       for _, key in allowed if key.startswith(role + "/"))
+        smaller = audit.read(ROOT / audit.BASELINE)
+        assert not allowed
+        lock["platforms"][arch]["high"]["TEST"] = ["libsqlite3-0@old"]
+        base = tmp_path / "base.json"
+        base.write_text(json.dumps(smaller))
+        with monkeypatch.context() as patch:
+            patch.setattr(audit, "read", lambda path: smaller if path == base else lock)
+            with pytest.raises(ValueError, match="expands"):
+                audit.reviewed_high(base, arch)
+
+
+@pytest.mark.skipif(not shutil.which("dpkg"), reason="Debian version comparison runs on the Linux image runners")
+def test_debian_version_epoch_and_downgrade():
+    spec = importlib.util.spec_from_file_location("audit", ROOT / "scripts/image-audit.py")
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    bill = {"components": [{"purl": "pkg:deb/debian/example@2?arch=amd64&epoch=1"}]}
+    assert audit.packages(bill) == {"pkg:deb/debian/example@1:2"}
+    old = audit.read(ROOT / audit.BASELINE)
+    new = audit.read(ROOT / audit.BASELINE)
+    old["platforms"]["amd64"]["python"].append("example@1:2")
+    new["platforms"]["amd64"]["python"].append("example@3")
+    with pytest.raises(ValueError, match="downgrade"):
+        audit.reject_downgrades(old, new, "amd64")
+
+
+def test_base_image_sources_and_platform_evidence(tmp_path):
+    spec = importlib.util.spec_from_file_location("bases", ROOT / "scripts/check-base-images.py")
+    bases = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bases)
+    lock = bases.check()
+    assert lock["python"]["index"] != lock["golang"]["index"]
+    manifests = [{"platform": {"os": "linux", "architecture": arch}, "digest": value}
+                 for arch, value in lock["python"]["platforms"].items()]
+    assert bases.platforms(json.dumps({"manifests": manifests})) == lock["python"]["platforms"]
+    for bad in (manifests[:1], manifests + manifests):
+        with pytest.raises(ValueError):
+            bases.platforms(json.dumps({"manifests": bad}))
+    shutil.copytree(ROOT / "deploy", tmp_path / "deploy")
+    file = tmp_path / "deploy/scanners/Dockerfile.osv"
+    file.write_text(file.read_text().replace(lock["golang"]["index"], "latest"))
+    with pytest.raises(ValueError, match="Base image drift"):
+        bases.check(tmp_path)
+
+
+def test_debian_status_requires_complete_evidence_and_manual_reassessment():
+    spec = importlib.util.spec_from_file_location("debian", ROOT / "scripts/check-debian-security.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    entries = module.tracked()
+    assert "Pillow" not in entries.values()
+    assert entries["CVE-2026-146838"] == "glibc"
+    assert "CVE-2026-146838" not in (ROOT / "deploy/debian-packages.lock.json").read_text()
+    fixture = {"sqlite3": {"CVE-1": {"releases": {"trixie": {"status": "resolved", "fixed_version": "2"}}}}}
+    assert module.report(fixture, {"CVE-1": "sqlite3"})[0]["review"]
+    with pytest.raises(KeyError):
+        module.report(fixture, {"CVE-2": "sqlite3"})
+    with pytest.raises(ValueError):
+        module.report({"a": {"b": {"releases": {"trixie": {"status": "unknown"}}}}}, {"b": "a"})
+
+
+def test_scanner_runtime_has_its_own_inventory_and_no_carried_high():
+    spec = importlib.util.spec_from_file_location("audit", ROOT / "scripts/image-audit.py")
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    lock = audit.read(ROOT / audit.BASELINE)
+    for arch in ("amd64", "arm64"):
+        assert set(lock["high_roles"]).isdisjoint(audit.SCANNERS)
+        for role in audit.SCANNERS:
+            inventory = audit.debian_inventory(lock, arch, role)
+            assert inventory == audit.debian_inventory(lock, arch, "worker")
+            assert inventory < audit.debian_inventory(lock, arch, "tools")
+            assert {pin.split("@")[0].split("/")[-1] for pin in inventory} == {
+                "base-files", "ca-certificates", "libbz2-1.0", "libc6", "libffi8", "liblzma5",
+                "libssl3t64", "libzstd1", "zlib1g",
+            }
+
+
+def test_candidate_pins_are_new_against_pre_candidate_base(tmp_path):
+    module = drift()
+    for path in set.union(*tracked_locks()):
+        if not path.startswith("deploy/rebuild/"):
+            (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / path, tmp_path / path)
+    added = set(module.pins()) - set(module.pins(tmp_path))
+    assert {pin[3] for pin in added} == {"deploy/rebuild/semgrep.txt", "deploy/rebuild/verify.txt"}
+    (tmp_path / "deploy/rebuild").mkdir()
+    with pytest.raises(FileNotFoundError):
+        module.pins(tmp_path)
+
+
+def test_production_semgrep_sbom_rejects_cli_dependencies(monkeypatch):
+    module = drift()
+    core = {"purl": "pkg:pypi/semgrep@1.190.0"}
+    monkeypatch.setattr(module, "advisories", lambda pins: {p: ["TEST-1"] for p in pins})
+    assert module.semgrep_advisories({"components": [core]})[0]["advisories"] == [{"id": "TEST-1"}]
+    for extra in ("mcp", "wcmatch", "other"):
+        with pytest.raises(ValueError, match="Unexpected"):
+            module.semgrep_advisories({"components": [core, {"purl": f"pkg:pypi/{extra}@1"}]})
+    with pytest.raises(ValueError, match="Unexpected"):
+        module.semgrep_advisories({"components": []})
+
+
+def test_zip_reproduces_after_checkout_time_change_and_uses_git_modes(packaged, monkeypatch):
+    import os
+    import zipfile
+
+    module, repo, _ = packaged
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1765929600")
+    subprocess.run(["git", "update-index", "--chmod=+x", "docs/VALIDATION.md"], cwd=repo, check=True)
+    path = Path(module.package(repo)["archive"])
+    before = path.read_bytes()
+    os.utime(repo / "docs/VALIDATION.md", (1, 1))
+    os.utime(repo / "frontend/dist/index.html", (1700010000, 1700010000))
+    module.package(repo)
+    assert before == path.read_bytes()
+    with zipfile.ZipFile(path) as archive:
+        assert {item.date_time for item in archive.infolist()} == {(2025, 12, 17, 0, 0, 0)}
+        assert archive.getinfo("vibe-audit/docs/VALIDATION.md").external_attr >> 16 == 0o100755
+        assert archive.getinfo("vibe-audit/sbom.cdx.json").external_attr >> 16 == 0o100644

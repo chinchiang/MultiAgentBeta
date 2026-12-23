@@ -1,0 +1,444 @@
+"""Offline checks for external image identity and tool SBOM reconciliation."""
+from datetime import UTC, datetime
+import json
+from pathlib import Path
+import runpy
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+EXTERNAL = runpy.run_path(str(ROOT / "scripts/external-audit.py"))
+AUDIT = EXTERNAL["audit"]
+
+
+def test_external_index_and_manifest_bind_linux_image_to_runtime():
+    lock = AUDIT["read"](ROOT / "deploy/external-images.lock.json")
+    assert set(lock) == {"semgrep", "zap"}
+    for row in lock.values():
+        for file in ("scripts/provision-runtime.py", ".github/workflows/integration.yml"):
+            assert row["reference"] in (ROOT / file).read_text(encoding="utf-8")
+        assert set(row["platforms"]) == {"amd64", "arm64"}
+    image = "sha256:" + "a" * 64
+    manifest = json.dumps({"config": {"digest": image}}).encode()
+    platforms = {"amd64": EXTERNAL["digest"](manifest), "arm64": "sha256:" + "b" * 64}
+    raw = json.dumps({"manifests": [{"digest": v, "platform": {"os": "linux", "architecture": k}}
+                                    for k, v in platforms.items()]}).encode()
+    row = {"reference": "semgrep/semgrep@" + EXTERNAL["digest"](raw), "platforms": platforms}
+    child = EXTERNAL["verify_index"]("semgrep", row, raw, "amd64")
+    info = {"Os": "linux", "Architecture": "amd64", "Id": image}
+    assert EXTERNAL["verify_image"](child, manifest, info, "amd64") == image
+    with pytest.raises(ValueError, match="drift"):
+        EXTERNAL["verify_index"]("semgrep", row, raw + b" ", "amd64")
+    with pytest.raises(ValueError, match="platform"):
+        EXTERNAL["verify_image"](child, manifest, info, "arm64")
+    with pytest.raises(ValueError, match="config"):
+        EXTERNAL["verify_image"](child, manifest, dict(info, Id="other"), "amd64")
+
+
+def test_external_high_is_blocked_and_missing_language_evidence_fails_closed():
+    image = "sha256:" + "a" * 64
+    db = {"UpdatedAt": datetime.now(UTC).isoformat()}
+    bill = {"metadata": {"component": {"properties": [{"name": "aquasecurity:trivy:ImageID", "value": image}]}},
+            "components": [{"purl": "pkg:apk/alpine/example@1"}, {"purl": "pkg:pypi/semgrep@1.190.0"}]}
+    scan = {"Metadata": {"ImageID": image}, "Results": [{"Class": "os-pkgs", "Target": "linux",
+            "Vulnerabilities": [{"VulnerabilityID": "test", "Severity": "HIGH", "PkgName": "example",
+                                 "InstalledVersion": "1"}]}, {"Class": "lang-pkgs", "Type": "python-pkg"}]}
+    result = EXTERNAL["external_report"]("semgrep", image, bill, scan, db)
+    assert result["blocked"] and result["regressions"][0]["id"] == "test"
+    with pytest.raises(ValueError, match="application"):
+        EXTERNAL["external_report"]("zap", image, bill, scan, db)
+
+
+def test_extra_packages_require_exact_paths_and_license():
+    lock = AUDIT["read"](ROOT / "deploy/tool-extras.lock.json")
+    role = "tools-node"
+    pins = [p for p, row in lock.items() if row["role"] == role]
+    bill = {"components": [{"purl": pin, "licenses": [{"license": {"id": lock[pin]["license"]}}],
+                            "properties": [{"name": "aquasecurity:trivy:FilePath", "value": lock[pin]["path"]}]}
+                           for pin in pins]}
+    check = AUDIT["tool_origins"]
+    assert set(check(role, bill, pins, lock)["additional"]) == set(pins)
+    with pytest.raises(ValueError, match="difference"):
+        check(role, bill, pins + ["pkg:npm/unexpected@1"], lock)
+    bill["components"][0]["properties"][0]["value"] = "/different"
+    with pytest.raises(ValueError, match="origin"):
+        check(role, bill, pins, lock)
+
+
+def test_initial_critical_inventory_tracks_all_ids_without_waivers():
+    import csv
+    with (ROOT / "docs/phase-2-6-7-critical.csv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == 69 and len({row["advisory"] for row in rows}) == 29
+    assert all(row["architectures"] == "amd64|arm64" for row in rows)
+    previous = {r["advisory"] for r in rows if r["role"] == "semgrep"}
+    assert len(previous) == 7
+    first, second, *rest = sorted(previous)
+    hits = [{"VulnerabilityID": key, "PkgName": "component", "InstalledVersion": "2", "Severity": severity}
+            for key, severity in [(first, "HIGH"), (second, "CRITICAL"), (second, "LOW"), ("new", "CRITICAL")]]
+    changes = EXTERNAL["critical_changes"]("semgrep", {"Results": [{"Vulnerabilities": hits}]})
+    assert changes["still_critical"] == [second]
+    assert changes["other_severity"] == [first]
+    assert changes["not_detected"] == rest
+    assert changes["new_critical"] == ["new"]
+    assert len(changes["matches"][second]) == 2
+
+
+def test_derived_images_require_the_locked_origin_and_native_dependencies():
+    lock = AUDIT["read"](ROOT / "deploy/external-images.lock.json")
+    for role, row in lock.items():
+        recipe = (ROOT / f"deploy/external/Dockerfile.{role}").read_text(encoding="utf-8")
+        assert f'FROM {row["reference"]} AS upstream' in recipe.splitlines()
+        assert f'LABEL org.opencontainers.image.base.name="{row["reference"]}"' in recipe
+        with pytest.raises(ValueError):
+            EXTERNAL["verify_runtime"](role, {"components": []})
+    semgrep = (ROOT / "deploy/external/Dockerfile.semgrep").read_text(encoding="utf-8")
+    assert semgrep.count("ADD --checksum=sha256:") == 4
+    assert "apk verify" in semgrep and "--allow-untrusted" not in semgrep
+    zap = (ROOT / "deploy/external/Dockerfile.zap").read_text(encoding="utf-8")
+    assert "FROM scratch" in zap and "webdriver" not in zap
+    assert "snapshot=" + AUDIT["read"](ROOT / "deploy/debian-packages.lock.json")["snapshot"] in zap
+    assert "FROM public.ecr.aws/docker/library/python@" + AUDIT["read"](ROOT / "deploy/base-images.lock.json")["python"]["index"] in zap
+
+
+def test_publisher_check_binds_both_indices_and_rejects_missing_proof(monkeypatch):
+    import subprocess
+    import yaml
+
+    policy = runpy.run_path(str(ROOT / "scripts/verify-publishers.py"))
+    lock = AUDIT["read"](ROOT / "deploy/external-images.lock.json")
+    calls = []
+
+    def missing(command, *, check, timeout):
+        assert check and timeout > 0
+        calls.append(command)
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(subprocess, "run", missing)
+    with pytest.raises(ValueError, match="semgrep, zap"):
+        policy["verify"](lock)
+    assert len(calls) == 4
+    assert calls[1::2] == [command + ["--bundle-from-oci"] for command in calls[::2]]
+    for role, command in zip(("semgrep", "zap"), calls[::2], strict=True):
+        assert command[:3] == ["gh", "attestation", "verify"]
+        assert command[3].endswith(lock[role]["reference"])
+        assert command[command.index("--repo") + 1] == command[command.index("--signer-repo") + 1] == policy["SOURCES"][role][1]
+        assert command[-1] == "https://slsa.dev/provenance/v1"
+    attempts = []
+
+    def alternate(command, **kwargs):
+        attempts.append(command)
+        if command == calls[0]:
+            raise subprocess.TimeoutExpired(command, 120)
+
+    monkeypatch.setattr(subprocess, "run", alternate)
+    policy["verify"](lock)
+    assert attempts == calls[:3]
+    with pytest.raises(ValueError, match="Invalid index"):
+        policy["verify"](dict(lock, semgrep={"reference": "semgrep/semgrep:latest"}))
+    workflow = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))
+    assert "protections" in workflow["jobs"]["build"]["needs"]
+    step, = [s for s in workflow["jobs"]["protections"]["steps"] if s.get("run") == "python3 scripts/verify-publishers.py"]
+    assert not step.get("continue-on-error") and not step.get("if")
+
+
+def test_exposure_retains_runtime_only_and_severity_changes():
+    item = {"id": "example", "package": "pkg", "version": "1", "severity": "HIGH"}
+    source = {"regressions": [item, dict(item, id="shared")]}
+    runtime = {"regressions": [dict(item, severity="CRITICAL"), dict(item, id="shared")], "database_updated": "now"}
+    result = EXTERNAL["compare_findings"](source, runtime)
+    assert result["both"] == [("shared", "pkg", "1", "HIGH")]
+    assert result["upstream_only"] == [("example", "pkg", "1", "HIGH")]
+    assert result["runtime_only"] == [("example", "pkg", "1", "CRITICAL")]
+
+
+def test_risk_register_retains_paths_and_flags_cross_version_matches():
+    item = dict(id="example", package="lib", version="1", severity="HIGH", target="a")
+    source = dict(role="zap", database_updated="today", image="before",
+                  regressions=[item, dict(item, target="b"), dict(item, package="removed")])
+    runtime = dict(source, architecture="arm64", image="after", scanner="pinned",
+                   regressions=[dict(item, version="2")])
+    bill = {"components": [{"name": "lib", "version": "2"}]}
+    register = EXTERNAL["risk_register"](source, runtime, bill)
+    assert register["status"] == "under_investigation"
+    assert register["owner"] and register["review_by_utc"] and register["invalidate_on"]
+    first, duplicate, absent, current = register["records"]
+    assert first["review"] == "version_changed" and first["runtime_match"]
+    assert duplicate["target"] == "b" and duplicate["evidence"] == "upstream/summary.json#/regressions/1"
+    assert absent["review"] == "name_absent_from_runtime_bill" and not absent["runtime_match"]
+    assert current["scope"] == "runtime_only" and current["review"] == "trace_runtime_calls"
+    with pytest.raises(ValueError, match="Inconsistent"):
+        EXTERNAL["risk_register"](source, dict(runtime, database_updated="tomorrow"), bill)
+
+
+def test_candidate_inventory_retains_duplicates_paths_and_hashes():
+    inventory = runpy.run_path(str(ROOT / "scripts/rebuild-candidate.py"))["inventory"]
+    item = dict(type="library", name="fixture", version="1", purl="pkg:pypi/fixture@1",
+                properties=[{"name": "aquasecurity:trivy:FilePath", "value": "/a"}])
+    one = inventory({"components": [item]})
+    assert one == inventory({"serialNumber": "other", "components": [item]})
+    assert one != inventory({"components": [item, item]})
+    assert one != inventory({"components": [dict(item, properties=[])]})
+    assert one != inventory({"components": [dict(item, hashes=[dict(alg="SHA-256", content="abc")])]})
+    with pytest.raises(ValueError, match="Empty"):
+        inventory({"components": []})
+
+
+def test_tools_candidates_only_select_known_pins_and_exclude_image_libraries():
+    import re
+    folder = ROOT / "deploy/rebuild"
+    select = runpy.run_path(str(folder / "select_lock.py"))["select"]
+    lock = re.sub(r"\\\n\s*", " ", (ROOT / "deploy/worker/locks/python-requirements.txt").read_text())
+    for name in ("pyrit", "schemathesis"):
+        names = (folder / (name + ".list")).read_text().splitlines()
+        pins = select(lock, names).splitlines()
+        assert name in names and all("--hash=sha256:" in pin for pin in pins)
+        assert set(names) & {"pyrit", "schemathesis", "reportlab", "pillow"} == (
+            {"pyrit"} if name == "pyrit" else {"schemathesis"})
+    for invalid in ([], ["unknown"], ["pyrit", "pyrit"]):
+        with pytest.raises(ValueError):
+            select(lock, invalid)
+
+
+def test_local_wheel_preserves_code_and_embedded_component_evidence(tmp_path):
+    import hashlib
+    import zipfile
+    repack = runpy.run_path(str(ROOT / "deploy/rebuild/repack.py"))["repack"]
+    src = tmp_path / "input"
+    src.mkdir()
+    wheel = src / "base2048-0.1.3+vibeaudit.1-test.whl"
+    sbom = "base2048.dist-info/sboms/base2048.cyclonedx.json"
+    outputs = []
+    for serial in ("a", "b"):
+        target = tmp_path / serial
+        with zipfile.ZipFile(wheel, "w") as archive:
+            archive.writestr("base2048/module.so", b"binary")
+            archive.writestr("base2048.dist-info/RECORD", "")
+            archive.writestr(sbom, json.dumps(dict(bomFormat="CycloneDX", serialNumber=serial,
+                                                  metadata=dict(timestamp=serial, component=dict(name="base2048")),
+                                                  dependencies=[{"ref": "kept"}])))
+        (src / "requirements.txt").write_text(f"{wheel} --hash=sha256:{hashlib.sha256(wheel.read_bytes()).hexdigest()}")
+        repack(src, target)
+        outputs.append((target / wheel.name).read_bytes())
+        with zipfile.ZipFile(target / wheel.name) as archive:
+            assert archive.read("base2048/module.so") == b"binary"
+            assert json.loads(archive.read(sbom))["dependencies"] == [{"ref": "kept"}]
+    assert outputs[0] == outputs[1]
+    wheel.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="changed"):
+        repack(src, tmp_path / "other")
+
+
+def test_native_scanner_and_offline_projections_have_no_network_steps():
+    candidate = runpy.run_path(str(ROOT / "scripts/rebuild-candidate.py"))
+    for role, (recipe, _, _) in candidate["STAGES"].items():
+        source = (ROOT / f"deploy/rebuild/Dockerfile.{recipe}").read_text()
+        offline = candidate["offline_recipe"](role, source)
+        assert [line for line in offline.splitlines() if line.startswith("FROM ")] == [
+            f"FROM localinput AS {candidate['STAGES'][role][2]}", "FROM scratch"]
+        assert "RUN --network=none" in offline
+        with pytest.raises(ValueError, match="Network input"):
+            candidate["offline_recipe"](role, source.replace("RUN --network=none", "RUN"))
+    lock = (ROOT / "deploy/rebuild/semgrep.txt").read_text().splitlines()
+    assert len(lock) == 1 and lock[0].startswith("semgrep==") and lock[0].count("--hash=sha256:") == 2
+
+
+def test_cross_host_requires_distinct_boot_and_identical_images(tmp_path):
+    compare = runpy.run_path(str(ROOT / "scripts/compare-candidate.py"))["compare"]
+    runner = "ubuntu-24.04-arm"
+    identity = dict(manifest="image", config="config", layers=["layer"], components=1, inventory="bill")
+    for replica in ("a", "b"):
+        folder = tmp_path / f"candidate-zap-{runner}-{replica}"
+        folder.mkdir()
+        (folder / "host.json").write_text(json.dumps(dict(role="zap", arch="arm64", boot="one")))
+        for name in ("first", "second"):
+            (folder / name).mkdir()
+            (folder / name / "identity.json").write_text(json.dumps(identity))
+    with pytest.raises(ValueError, match="Same kernel"):
+        compare(tmp_path, "zap", runner)
+    (folder / "host.json").write_text(json.dumps(dict(role="zap", arch="arm64", boot="two")))
+    assert compare(tmp_path, "zap", runner)["inventory"] == "bill"
+    (folder / "second/identity.json").write_text(json.dumps(dict(identity, inventory="changed")))
+    with pytest.raises(ValueError, match="mismatch"):
+        compare(tmp_path, "zap", runner)
+
+
+def test_zap_catalog_rejects_unpinned_metadata(tmp_path):
+    verify = runpy.run_path(str(ROOT / "deploy/rebuild/verify_zap.py"))["verify_catalog"]
+    (tmp_path / "catalog.xml").write_text("<ZAP/>")
+    with pytest.raises(ValueError, match="catalog"):
+        verify(tmp_path)
+
+
+def test_deferred_sqlite_patch_checks_input_and_stays_in_schemathesis():
+    patch = runpy.run_path(str(ROOT / "deploy/rebuild/defer_sqlite.py"))
+    for name in patch["ORIGINAL"]:
+        with pytest.raises(ValueError, match="Review new upstream"):
+            patch["defer"](name, b"import sqlite3\n")
+    recipe = (ROOT / "deploy/rebuild/Dockerfile.tools").read_text()
+    schema = recipe.split("FROM schema-input AS schema-build")[1].split("FROM python-deps AS pyrit-input")[0]
+    assert "RUN --network=none python3 -I /defer_sqlite.py" in schema
+    assert "defer_sqlite" not in recipe.split("FROM python-deps AS pyrit-input")[1]
+
+
+def test_semgrep_comparison_detects_rule_prefix_and_empty_results(monkeypatch):
+    module = runpy.run_path(str(ROOT / "scripts/semgrep-equivalence.py"))
+    report = dict(version="1.190.0", paths={"scanned": ["x"]}, errors=[], results=[
+        dict(check_id="inputs.rule", path="x", start=dict(line=1, col=1), end=dict(line=1, col=3),
+             extra=dict(severity="WARNING", message="fixture"))])
+    before = module["contract"](report, 0)
+    report["results"][0]["check_id"] = "other.rule"
+    assert before != module["contract"](report, 0)
+    compare = module["compare"]
+    monkeypatch.setitem(compare.__globals__, "scan", lambda *_: dict(
+        version="1.190.0", code=0, scanned=["a", "b"], findings=[]))
+    with pytest.raises(ValueError, match="mixed"):
+        compare("legacy", "core")
+
+
+def test_offline_zap_compiles_source_after_input_verification():
+    recipe = (ROOT / "deploy/rebuild/Dockerfile.zap").read_text()
+    source = runpy.run_path(str(ROOT / "deploy/rebuild/build_zap.py"))
+    assert "sha256:" + source["SOURCE"] + " https://codeload.github.com/zaproxy/zaproxy/tar.gz/" + source["REVISION"] in recipe
+    assert recipe.index("/builder/zap_runtime.py") < recipe.index("openjdk-21-jdk")
+    offline = runpy.run_path(str(ROOT / "scripts/rebuild-candidate.py"))["offline_recipe"]("zap", recipe)
+    assert offline.index("/verify_zap.py") < offline.index("/build_zap.py") < offline.index("FROM scratch")
+    assert "/zap/build.json" in offline
+
+
+def test_zap_publisher_rejects_unsigned_and_substituted_commits(monkeypatch):
+    import subprocess
+
+    policy = runpy.run_path(str(ROOT / "scripts/verify-publishers.py"))
+    state = {"verified": True, "reason": "valid"}
+    revision = None
+
+    def lookup(command, timeout):
+        assert command[:2] == ["gh", "api"] and timeout > 0
+        if "/releases/tags/" in command[-1]:
+            tag = command[-1].split("/")[-1]
+            pins = runpy.run_path(str(ROOT / "deploy/rebuild/build_zap.py"))["HISTORICAL"]
+            return json.dumps({"tag_name": tag, "assets": [{"name": name, "digest": "sha256:" + value}
+                                                            for name, (_, value) in pins.items()]})
+        return json.dumps({"sha": revision or command[-1].split("/")[-1], "commit": {"verification": state}})
+
+    monkeypatch.setattr(subprocess, "check_output", lookup)
+    policy["verify_zap"]()
+    state["verified"] = False
+    with pytest.raises(ValueError, match="Unverified"):
+        policy["verify_zap"]()
+    state["verified"] = True
+    revision = "0" * 40
+    with pytest.raises(ValueError, match="Unverified"):
+        policy["verify_zap"]()
+
+
+def test_sqlite_runtime_and_rebuild_share_the_reviewed_recipe():
+    build = (ROOT / "deploy/rebuild/Dockerfile.sqlite").read_text().split("\n", 1)[1].split("FROM scratch")[0]
+    assert "ADD --checksum=sha256:" in build and "RUN --network=none" in build
+    for path in ("deploy/worker/Dockerfile.tools.locked", "deploy/rebuild/Dockerfile.tools"):
+        recipe = (ROOT / path).read_text()
+        assert recipe.count(build) == 1
+        assert "ENABLE_FTS5" not in recipe and "ENABLE_SESSION" not in recipe
+        assert "COPY --from=base2048 /sqlite-out/libsqlite3.so.0 /native/libsqlite3.so.0" in recipe
+    for pin in ("pkg:pypi/pillow@13.0.0", "pkg:pypi/reportlab@5.0.1", "pkg:deb/debian/libsqlite3-0@old"):
+        with pytest.raises(ValueError, match="Unexpected"):
+            AUDIT["required_packages"]("tools", {pin}, [{"Class": "lang-pkgs", "Type": "python-pkg"}])
+
+
+def test_native_receipts_reject_wrong_role_architecture_or_subject():
+    identity = runpy.run_path(str(ROOT / "scripts/runtime-provenance.py"))["identity"]
+    image = "sha256:" + "a" * 64
+    summary = dict(image=image, role="worker", architecture="arm64")
+    prop = dict(name="aquasecurity:trivy:ImageID", value=image)
+    bill = {"metadata": {"component": {"properties": [prop]}}, "components": [{"name": "libc6"}]}
+    scan = {"Metadata": {"ImageID": image}}
+    assert identity(summary, bill, scan, "worker", "arm64") == image
+    for bad in (dict(summary, role="tools"), dict(summary, architecture="amd64"), dict(summary, image="latest")):
+        with pytest.raises(ValueError):
+            identity(bad, bill, scan, "worker", "arm64")
+    prop["value"] = "sha256:" + "b" * 64
+    with pytest.raises(ValueError):
+        identity(summary, bill, scan, "worker", "arm64")
+
+
+def test_sqlite_monitor_rejects_feed_loss_and_flags_new_or_changed_advisories():
+    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
+    check = tracker["sqlite_status"]
+    data = {"sqlite3": {i: {"description": "SQLite FTS5", "releases": {
+        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    assert len(check(data)) == 7 and not any(row["review"] for row in check(data))
+    item = next(iter(data["sqlite3"].values()))
+    data["sqlite3"]["CVE-NEW"] = item
+    assert any(row["review"] for row in check(data))
+    del data["sqlite3"]["CVE-NEW"]
+    item["releases"]["sid"]["status"] = "resolved"
+    assert any(row["review"] for row in check(data))
+    item["releases"]["sid"]["repositories"]["sid"] = "3.56.0-1"
+    with pytest.raises(ValueError, match="changed"):
+        check(data)
+    with pytest.raises(ValueError, match="Incomplete"):
+        check({"sqlite3": {}})
+
+
+def test_text_build_rejects_unreviewed_wheel_and_has_no_media_pins():
+    profile = runpy.run_path(str(ROOT / "deploy/worker/text_pyrit.py"))
+    with pytest.raises(ValueError, match="Unreviewed"):
+        profile["project"](b"changed")
+    for path in (ROOT / "deploy/worker/locks").glob("python*.txt"):
+        assert not {"pillow", "reportlab"} & {line.split("==")[0].lower() for line in path.read_text().splitlines()}
+    for path in ("deploy/worker/Dockerfile.tools.locked", "deploy/rebuild/Dockerfile.tools"):
+        assert "python3 -I /text_pyrit.py && pip check" in (ROOT / path).read_text()
+
+
+def test_glibc_is_a_separate_unprivileged_trial_with_per_architecture_hashes():
+    import re
+
+    recipe = (ROOT / "deploy/rebuild/Dockerfile.glibc").read_text()
+    assert recipe.index("USER _apt") < recipe.index("download libc6=") < recipe.index("RUN --network=none")
+    assert recipe.index("sha256sum --strict -c -") < recipe.index("dpkg-deb -x")
+    pins = dict(re.findall(r"(amd64|arm64)\) digest=([0-9a-f]{64}) ;;", recipe))
+    assert set(pins) == {"amd64", "arm64"} and len(set(pins.values())) == 2
+    for path in ("deploy/worker/Dockerfile.tools.locked", "deploy/rebuild/Dockerfile.tools"):
+        assert "Suites: sid" not in (ROOT / path).read_text()
+
+
+def test_glibc_fixed_match_is_unique_and_bound_to_scan():
+    probe = runpy.run_path(str(ROOT / "scripts/glibc-proof.py"))
+    proof = dict(image="image", architecture="amd64")
+    hit = dict(VulnerabilityID=probe["ADVISORY"], PkgName="libc6", InstalledVersion="2.44-6",
+               DataSource={"ID": "debian"}, Status="affected", Severity="HIGH",
+               PkgIdentifier={"PURL": "pkg:deb/debian/libc6@2.44-6?arch=amd64&distro=debian-13.8"})
+    row = dict(Class="os-pkgs", Type="debian", Vulnerabilities=[hit])
+    scan = dict(Metadata=dict(ImageID="image", OS=dict(Family="debian", Name="13.8")), Results=[row])
+    match = probe["fixed_match"]
+    assert match(scan, proof) == (probe["ADVISORY"], "libc6", "2.44-6", "HIGH")
+    with pytest.raises(ValueError):
+        match(scan, dict(proof, image="other"))
+    assert match(scan, dict(proof, architecture="arm64")) is None
+    for override in (dict(Severity="CRITICAL"), dict(InstalledVersion="2.41"), dict(FixedVersion="2.45"),
+                     dict(Status="unknown"), dict(DataSource={}), dict(PkgIdentifier={})):
+        row["Vulnerabilities"] = [dict(hit, **override)]
+        assert match(scan, proof) is None
+    row["Vulnerabilities"] = [hit, hit]
+    assert match(scan, proof) is None
+
+
+def test_glibc_package_projection_and_tracker_must_match():
+    probe = runpy.run_path(str(ROOT / "scripts/glibc-proof.py"))
+    package = probe["PACKAGE"]
+    files = {"/lib/libc.so.6": "a", "/lib/ld-linux-x86-64.so.2": "b"}
+    receipt = dict(architecture="amd64", version="2.44-6", files=files, mapped=list(files),
+                   package_sha256=package["DIGESTS"]["amd64"], source=package["ARCHIVE"] + "libc6_2.44-6_amd64.deb")
+    expected = {Path(p).name: v for p, v in files.items()}
+    check = probe["validate_projection"]
+    check(receipt, "amd64", expected, files)
+    for override in (dict(mapped=[]), dict(package_sha256="bad"), dict(architecture="arm64")):
+        with pytest.raises(ValueError):
+            check(dict(receipt, **override), "amd64", expected, files)
+    with pytest.raises(ValueError):
+        check(receipt, "amd64", expected, {})
+    sid = dict(status="resolved", fixed_version="2.43-10", repositories=dict(sid="2.44-6"))
+    probe["validate_tracker"]({"releases": {"sid": sid}})
+    with pytest.raises(ValueError):
+        probe["validate_tracker"]({"releases": {"sid": dict(sid, status="open")}})

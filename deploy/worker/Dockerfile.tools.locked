@@ -1,21 +1,20 @@
 # Rebuild from the captured tested dependency closure. Validate the new image ID.
-FROM public.ecr.aws/docker/library/node@sha256:b8ef318092bacd1c39b6c63bd42e4b517f26858d5103f88c9f91bd05a5c7745a AS node
+FROM public.ecr.aws/docker/library/node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS node
 FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS buildpython
-FROM public.ecr.aws/docker/library/rust@sha256:c0a38f5662afdb298898da1d70b909af4bda4e0acff2dc52aea6360a9b9c6956 AS base2048
+FROM public.ecr.aws/docker/library/rust@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS base2048
 COPY base2048/ /build/
 RUN --mount=type=bind,from=buildpython,source=/usr/local,target=/opt/python,ro sh /build/build.sh
+ADD --checksum=sha256:1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8 https://sqlite.org/2026/sqlite-autoconf-3550000.tar.gz /sqlite.tar.gz
+RUN --network=none mkdir /src /sqlite-out && tar -xzf /sqlite.tar.gz --strip-components=1 -C /src \
+ && gcc -O2 -fPIC -shared -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_COLUMN_METADATA \
+    -DSQLITE_DQS=0 -DSQLITE_THREADSAFE=1 -Wl,-soname,libsqlite3.so.0 -o /sqlite-out/libsqlite3.so.0 /src/sqlite3.c -lm -ldl -lpthread
 
-FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
-# Node ships in the image. npm is mounted only while installing the pinned closure.
-ARG NODE_VERSION=24.24.0
-ARG NPM_VERSION=11.21.3
+FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS python-deps
 # apt reads the Debian archive as it stood on the base image's build day, so a rebuild installs the same packages, each
 # also named at its exact version. The archive keyring still verifies every Release file; Check-Valid-Until is off only
 # because a snapshot's Release files are past their Valid-Until date by design. To move the snapshot, change the
 # timestamp and the versions together (apt-cache policy in the new snapshot names them).
-RUN test "$(node --version)" = "v$NODE_VERSION" \
- && snapshot=20261220T000000Z \
+RUN snapshot=20261220T000000Z \
  && printf '%s\n' \
     'Types: deb' "URIs: https://snapshot.debian.org/archive/debian/$snapshot" 'Suites: trixie trixie-updates' \
     'Components: main' 'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' '' \
@@ -31,10 +30,36 @@ RUN --mount=type=bind,from=base2048,source=/wheels,target=/wheels,ro python3 -m 
 # only; it is built without build isolation, so its build backend is the hash-checked setuptools installed first
 # rather than an unpinned one fetched for an isolated build environment.
 COPY locks/python-build-requirements.txt /opt/python-build-versions.lock.txt
+COPY --from=base2048 /sqlite-out/libsqlite3.so.0 /native/libsqlite3.so.0
 COPY locks/python-requirements.txt /opt/python-tool-versions.lock.txt
 RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r /opt/python-build-versions.lock.txt \
- && pip install --no-cache-dir --require-hashes --only-binary :all: --no-binary ecoji --no-build-isolation \
+ && pip install --no-deps --no-cache-dir --require-hashes --only-binary :all: --no-binary ecoji --no-build-isolation \
     -r /opt/python-tool-versions.lock.txt
+COPY text_pyrit.py /text_pyrit.py
+RUN --network=none python3 -I /text_pyrit.py && pip check
+COPY glibc.py /glibc.py
+USER _apt
+RUN python3 -I /glibc.py download
+USER root
+COPY runtime.py /runtime.py
+RUN --network=none python3 -I /runtime.py --python-tools
+RUN --network=none python3 -I /glibc.py project
+
+FROM scratch AS tools-python
+COPY --from=python-deps /rootfs/ /
+ENV PATH=/usr/local/bin
+ENV LANG=C.UTF-8 LC_ALL=C.UTF-8
+ENV HOME=/tmp DO_NOT_TRACK=1 PROMPTFOO_DISABLE_TELEMETRY=1
+WORKDIR /tmp
+USER 65533:65533
+ENTRYPOINT ["python3"]
+
+FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+# Node ships in the image. npm is mounted only while installing the pinned closure.
+ARG NODE_VERSION=24.24.0
+ARG NPM_VERSION=11.21.3
+RUN test "$(node --version)" = "v$NODE_VERSION"
 WORKDIR /opt/vibe-tools
 COPY locks/package.json locks/package-lock.json ./
 RUN --mount=type=bind,from=node,source=/usr/local/lib/node_modules/npm,target=/opt/npm,ro \
@@ -42,7 +67,17 @@ RUN --mount=type=bind,from=node,source=/usr/local/lib/node_modules/npm,target=/o
     test "$(node /opt/npm/bin/npm-cli.js --version)" = "$NPM_VERSION" \
  && node /opt/npm/bin/npm-cli.js ci --ignore-scripts --no-audit --no-fund \
  && ln -s /opt/vibe-tools/node_modules/.bin/promptfoo /usr/local/bin/promptfoo
-RUN mkdir -p /node_modules && ln -s /opt/vibe-tools/node_modules/playwright /node_modules/playwright
+COPY glibc.py /glibc.py
+USER _apt
+RUN python3 -I /glibc.py download
+USER root
+COPY runtime.py /runtime.py
+RUN --network=none python3 -I /runtime.py --node
+RUN --network=none python3 -I /glibc.py project
+
+FROM scratch AS tools-node
+COPY --from=5 /rootfs/ /
+ENV PATH=/usr/local/bin
 ENV HOME=/tmp DO_NOT_TRACK=1 PROMPTFOO_DISABLE_TELEMETRY=1
 WORKDIR /tmp
 USER 65533:65533

@@ -24,18 +24,30 @@
 image-audit.yml 在原生 amd64、arm64 執行。執行相同建置後可在 Linux 專案根目錄重跑以下指令，指定全新的輸出目錄。稽核以映像 ID 核對實際清單和漏洞報告，保存資料庫時間。比對範圍為工具映像的 PyPI、npm 和 Debian 套件名稱與版本。額外套件含基底與內附相依，須人工審查。Node 執行檔版本由 Dockerfile 核對。Trivy 資料庫超過 48 小時、證據不完整、缺少宣告套件或有 HIGH／CRITICAL 命中均阻擋發行。命中數可能含同一公告的多個套件，需另評估可達性。
 
 ```sh
-python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit
+python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit tools-node=vibeaudit-tools-node:audit
 ```
 
 管理員可用 `python scripts/release-environment.py OWNER/REPO --create --reviewers ID1 ID2` 建立 release 環境，僅接受 v* 標籤。以兩個不同的 GitHub 使用者數字 ID 指定審查者。僅傳 OWNER/REPO 可唯讀檢查。發起者以外的一人須核准，管理員不得略過。main 的 PR 也需一人核准，新提交使過期核准失效。v* 標籤禁止修改與刪除。版本標籤觸發唯讀 CI、映像稽核及唯讀打包。發行工作不取出原始碼，核對清單摘要、檔名與所有檔案後才簽署並建立草稿。請先審查稽核產物及同一提交的整合測試，再人工發布。
 
 PR 的 `dependency-regressions` 用同一次 OSV 查詢檢查相對於基底新增的相依項目，版本、鎖定檔或直接相依身分改變也算新增。完整公告檢查仍涵蓋既有項目。映像稽核要求共用基底套件、各語言掃描結果、掃描器執行檔與 Go 模組證據。更新基底或掃描器時一併檢閱 `scripts/image-audit.py` 的必要套件。
 
-每個 PR 都執行 `image-regressions`。PR 使用基底提交的 `docs/phase-2-5-advisories.csv`，其中 amd64 清單已逐項核對兩個架構。只有原有的 HIGH 公告、映像、套件及版本組合可以通過。新增組合、CRITICAL、缺件或任一架構未完成都會失敗。修補後應經審查移除基準中已解除的組合，避免往後重新引入。排程、手動與發行仍以完整清單判定，所有 HIGH 與 CRITICAL 都阻擋發行。請核對 `advisory-diff.json` 的 `regressions`、`pr_blocked` 與 `release_blocked`。
+發行的 `-tools-{arch}.cdx.json` 是相依總表。請以 `-tools-python-{arch}.cdx.json` 或 `-tools-node-{arch}.cdx.json` 對照實際映像，各有 amd64 和 arm64 版本。CI 分別核對兩份清單，並檢查工具隔離。
+
+基底映像的多架構索引與平台摘要以 `deploy/base-images.lock.json` 為準。更新前執行 `python scripts/check-base-images.py --upstream` 與 `python scripts/check-debian-security.py`。每週相依檢查也執行這兩項。若有候選更新，在 PR 同步更新索引、平台摘要、Dockerfile、工作流程、部署文件、快照及對應版本，重新建置兩個架構。上游狀態改變後，仍須核對實際映像才能移除公告。
+
+每個 PR 都執行 `image-regressions`。PR 以基底提交的 `deploy/debian-packages.lock.json` 分架構核對允許的命中組合，變更只能縮減該集合。首次導入時使用歷史清單 `docs/phase-2-5-advisories.csv`。只有原有的 HIGH 公告、映像、套件及版本組合可以通過。新增組合、CRITICAL、缺件或任一架構未完成都會失敗。修補後應經審查移除基準中已解除的組合，避免往後重新引入。排程、手動與發行仍以完整清單判定，所有 HIGH 與 CRITICAL 都阻擋發行。請核對 `advisory-diff.json` 的 `regressions`、`pr_blocked` 與 `release_blocked`。
+
+## 第三方映像與工具清單
+
+Phase 2.6.8 將上游映像與執行映像分開稽核，兩者都須通過。上游報告在 upstream/，執行映像報告在各工具目錄。部署前依 docs/LINUX_SETUP.md 重建兩個映像，再重產設定。ZAP 只保留無圖形介面的 Java 21、Python 監督入口和指定附加元件，包含啟動必要的 callhome，執行時維持斷網。禁止用此映像啟動瀏覽器或桌面工作。Semgrep 核對雙架構建置來源聲明與固定提交，arm64 另以 SHA-256 與原生 Alpine 金鑰驗證四個套件。建置聲明與本機標籤都不能證明發行者身分。
+
+從專案根目錄執行 `python scripts/external-audit.py semgrep amd64 ../semgrep-bills --cache ../trivy-cache`。ZAP 使用 `zap` 和另一個輸出目錄。arm64 主機指定 `arm64`。每次使用全新輸出目錄。線上取得索引、平台清單、映像及掃描資料庫後，Trivy 在斷網容器讀取封存檔，不執行受檢映像。核對 `deploy/external-images.lock.json`、來源倉庫、索引、平台與組態摘要。這些檢查不能證明發行者身分。未驗證的簽章保留為 unverified。更新前須另查上游可用的簽署證據。
+
+外部映像沒有已核准的 HIGH 或 CRITICAL 基準。任一命中、缺少證據或任何平台失敗均阻擋 image-regressions 和發行。查看各架構的 summary.json、inventory.cdx.json、vulnerabilities.json 及 openvex.json。工具的 origins.json 分列重複安裝位置和額外元件。比對 `deploy/tool-extras.lock.json` 的套件、版本、路徑及掃描器辨識的授權。setuptools 內附模組、fast-uri 基準測試描述檔與本地工具根目錄分開列管。更新時對照上游原始套件及授權條款，禁止直接以新掃描覆寫審查紀錄。
 
 ## 驗證發行物
 
-發行物由 `.github/workflows/release.yml` 在推上版本 tag 時於 GitHub Actions 建置，不在維護者的電腦上打包。每個 Release 附上 zip、zip 內同樣附帶的 CycloneDX SBOM、工具映像的 SBOM（amd64 與 arm64 各一份：`-tools-amd64.cdx.json`、`-tools-arm64.cdx.json`）、兩個掃描器各架構的執行檔 SBOM 與 `SHA256SUMS`，每個檔案都有 GitHub 以 Sigstore 簽署的建置來源證明（build provenance）。下載後：
+發行物由 `.github/workflows/release.yml` 在推上版本 tag 時於 GitHub Actions 建置，不在維護者的電腦上打包。每個 Release 附上 zip、zip 內同樣附帶的 CycloneDX SBOM、amd64 與 arm64 各自的工具相依總表和兩份工具映像 SBOM、兩個掃描器各架構的執行檔 SBOM 與 `SHA256SUMS`，每個檔案都有 GitHub 以 Sigstore 簽署的建置來源證明（build provenance）。下載後：
 
 ```sh
 sha256sum -c vibe-audit-<版本>.SHA256SUMS
@@ -72,18 +84,30 @@ Review dependency-drift and image-audit weekly. Check upstream versions, mainten
 image-audit.yml runs on native amd64 and arm64. After the same builds, rerun from the Linux project root with a fresh output directory. The audit binds observed inventories and vulnerability reports to image IDs and records database time. It compares declared PyPI, npm and Debian names and versions for the tools image. Review additional packages, including base and bundled dependencies. The Dockerfile checks Node itself. A Trivy database older than 48 hours, incomplete evidence, missing declared packages or HIGH/CRITICAL matches block releases. Multiple packages can match one advisory. Assess reachability separately.
 
 ```sh
-python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit
+python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills worker=vibeaudit-worker:audit gitleaks=vibeaudit-gitleaks:audit osv=vibeaudit-osv:audit tools=vibeaudit-tools:audit tools-node=vibeaudit-tools-node:audit
 ```
 
 Administrators can create the release environment with `python scripts/release-environment.py OWNER/REPO --create --reviewers ID1 ID2`. Only v* tags are allowed. Supply two distinct numeric GitHub user IDs. Pass only OWNER/REPO for read-only checks. One reviewer other than the initiator must approve. Administrators cannot bypass protection. Pull requests to main also require one approval and dismiss stale approvals. Version tags matching v* cannot be updated or deleted. Version tags trigger read-only CI, image audits and read-only packaging. The release job skips checkout and verifies the checksum manifest digest, file names and contents before attesting and drafting. Review audit artifacts and integration results for the same commit before manual publication.
 
 The PR job `dependency-regressions` checks newly introduced pins against OSV in one pass, including changes of version, lock location or direct dependency status. The full audit still covers existing pins. Image checks require base packages, language results, scanner binaries and Go module evidence. Review required packages in `scripts/image-audit.py` on base and scanner updates.
 
-Every PR runs `image-regressions` against the base commit's `docs/phase-2-5-advisories.csv`. Its amd64 register was matched against both architectures. Only existing HIGH combinations of advisory ID, image role, package and version may pass. New combinations, CRITICAL matches, missing packages or an incomplete architecture fail the check. Remove resolved combinations from the reviewed baseline after remediation to prevent reintroduction. Scheduled, manual and release runs still block on every HIGH or CRITICAL. Inspect `regressions`, `pr_blocked` and `release_blocked` in `advisory-diff.json`.
+The `-tools-{arch}.cdx.json` file is the aggregate input list. Use `-tools-python-{arch}.cdx.json` and `-tools-node-{arch}.cdx.json` for individual images on amd64 and arm64. CI checks each inventory and runtime separation.
+
+The reviewed index and platform digests are in `deploy/base-images.lock.json`. Run `python scripts/check-base-images.py --upstream` and `python scripts/check-debian-security.py` before updates. Weekly dependency checks run both. For a candidate, update the index, platform digests, Dockerfiles, workflows, setup instructions, snapshot and corresponding pins together in a PR. Rebuild both architectures and verify actual images before retiring any findings.
+
+Every PR runs `image-regressions` against the base commit's `deploy/debian-packages.lock.json` per architecture. Only reductions are allowed. The initial migration compares against `docs/phase-2-5-advisories.csv`. Only existing HIGH combinations of advisory ID, image role, package and version may pass. New combinations, CRITICAL matches, missing packages or an incomplete architecture fail the check. Remove resolved combinations from the reviewed baseline after remediation to prevent reintroduction. Scheduled, manual and release runs still block on every HIGH or CRITICAL. Inspect `regressions`, `pr_blocked` and `release_blocked` in `advisory-diff.json`.
+
+## External images and tool inventory
+
+Phase 2.6.8 audits upstream and runtime images separately. Both must pass. Upstream reports are in upstream/ and runtime reports in each tool directory. Rebuild both images per docs/LINUX_SETUP.md and regenerate the runtime configuration. ZAP uses headless Java 21, the Python supervisor and selected add-ons including mandatory callhome under network isolation. Browser and desktop tasks are unsupported. Semgrep checks both build provenance claims against a pinned revision. On arm64 four packages require SHA-256 and native Alpine signature verification. Build claims and local labels cannot authenticate the publisher.
+
+Run `python scripts/external-audit.py semgrep amd64 ../semgrep-bills --cache ../trivy-cache` at the project root. For ZAP use `zap` and a separate directory. Select `arm64` on native arm64 hosts. Use fresh output directories. After fetching the index, manifest, image and databases online, Trivy reads an archive offline without executing the scanned image. Check `deploy/external-images.lock.json`, repository, index, platform and configuration digests. These checks cannot authenticate the publisher. Signatures remain unverified pending separate review of upstream signing evidence.
+
+No HIGH or CRITICAL findings are approved for external images. Any match, missing evidence or failed platform blocks image-regressions and release. Review summary.json, inventory.cdx.json, vulnerabilities.json and openvex.json per architecture. Tool origins.json separates repeated installations from additional components. Check package, version, path and detected license against `deploy/tool-extras.lock.json`. Vendored setuptools modules, fast-uri benchmark metadata and the local tool root are recorded separately. Verify original packages and license terms before updating the register. Never replace reviewed records automatically from a fresh scan.
 
 ## Verifying a Release
 
-Releases are built by `.github/workflows/release.yml` in GitHub Actions when a version tag is pushed, not packaged on a maintainer's machine. Each release carries the zip, the CycloneDX SBOM it also holds, the tool image's SBOMs (one each for amd64 and arm64: `-tools-amd64.cdx.json`, `-tools-arm64.cdx.json`), per-architecture executable SBOMs for both scanners and `SHA256SUMS`, and every file has build provenance signed by GitHub through Sigstore. After downloading:
+Releases are built by `.github/workflows/release.yml` in GitHub Actions when a version tag is pushed, not packaged on a maintainer's machine. Each release carries the zip, the CycloneDX SBOM it also holds, the aggregate and both runtime SBOMs for each of amd64 and arm64, per-architecture executable SBOMs for both scanners and `SHA256SUMS`, and every file has build provenance signed by GitHub through Sigstore. After downloading:
 
 ```sh
 sha256sum -c vibe-audit-<version>.SHA256SUMS

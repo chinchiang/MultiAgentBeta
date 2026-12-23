@@ -1,0 +1,26 @@
+FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS build
+COPY worker/glibc.py /glibc.py
+USER _apt
+RUN python3 -I /glibc.py download
+USER root
+COPY rebuild/semgrep.txt /lock.txt
+RUN pip download --no-deps --no-cache-dir --only-binary=:all: --require-hashes -r /lock.txt -d /wheels
+FROM build AS core-build
+RUN --network=none pip install --target=/opt/wheel --no-index --find-links=/wheels --no-deps --no-compile --require-hashes -r /lock.txt \
+ && cd /opt/wheel \
+ && mv semgrep/bin /opt/core && mv semgrep-1.190.0.dist-info /opt/metadata
+# The wheel bundles glibc components under its own RUNPATH. Use the verified system copies.
+RUN --network=none python3 -I -c 'from pathlib import Path; [Path("/opt/core/libs", n).unlink(missing_ok=True) for n in ("libm.so.6", "libresolv.so.2")]'
+COPY worker/runtime.py /runtime.py
+RUN --network=none python3 -I -c 'import sys; sys.path.insert(0, "/"); import runtime; runtime.assemble(python_tools=True, profile="semgrep")'
+RUN --network=none python3 -I /glibc.py project
+
+FROM scratch
+LABEL org.opencontainers.image.base.name="public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14" org.vibeaudit.semgrep="core-1.190.0"
+COPY --from=core-build /rootfs/ /
+COPY --from=core-build /opt/core/ /opt/core/
+COPY --from=core-build /opt/metadata/METADATA /usr/local/lib/python3.12/site-packages/semgrep-1.190.0.dist-info/METADATA
+COPY --chmod=0555 rebuild/semgrep_launcher.py /usr/local/bin/semgrep
+ENV PATH=/usr/local/bin LANG=C.UTF-8 HOME=/tmp SEMGREP_SEND_METRICS=off
+USER 65532:65532
+ENTRYPOINT ["semgrep"]

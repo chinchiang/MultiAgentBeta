@@ -24,6 +24,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,11 +32,21 @@ jobs:
       - run: python3 scripts/release-environment.py "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Verify signed ZAP inputs and Semgrep wheel provenance
+        run: python3 scripts/verify-publishers.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+  rebuilds:
+    uses: ./.github/workflows/candidates.yml
   build:
-    needs: [checks, images, protections, integration]
+    needs: [checks, images, protections, integration, rebuilds]
     runs-on: ubuntu-24.04
     outputs:
       manifest: ${{ steps.collect.outputs.manifest }}
+      zap_digest: ${{ needs.rebuilds.outputs.zap_digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,13 +72,28 @@ jobs:
       # The commit time stamps every SBOM, so the same tag gives the same SBOM bytes.
       - name: Package the release
         run: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python scripts/package-release.py
+      - name: Reproduce the ZIP and every SBOM before signing
+        run: |
+          cp ../vibe-audit-*.SHA256SUMS "$RUNNER_TEMP/first.sha256"
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python scripts/package-release.py
+          cmp "$RUNNER_TEMP/first.sha256" ../vibe-audit-*.SHA256SUMS
+          (cd .. && sha256sum --strict -c "$RUNNER_TEMP/first.sha256")
       # SHA256SUMS covers the archive, so the archive's own .zip.sha256 stays behind.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: runtime-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/verified
       - name: Collect what is published
         id: collect
         run: |
           mkdir release
           mv ../vibe-audit-*.zip ../vibe-audit-*.cdx.json ../vibe-audit-*.SHA256SUMS release/
-          (cd release && sha256sum -c vibe-audit-*.SHA256SUMS)
+          proof="$RUNNER_TEMP/verified/runtime-evidence.json"
+          jq -e --arg commit "$GITHUB_SHA" --arg manifest "$(sha256sum source-manifest.sha256 | cut -d' ' -f1)" \
+            '.commit == $commit and .manifest_sha256 == $manifest and (.runtimes | length == 16 and all(.blocked == false))' "$proof"
+          base="vibe-audit-${GITHUB_REF_NAME#v}"
+          cp "$proof" "release/$base-runtime.json"
+          (cd release && sha256sum "$base-runtime.json" >> "$base.SHA256SUMS" && sha256sum -c "$base.SHA256SUMS")
           echo "manifest=$(sha256sum release/*.SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -97,14 +123,30 @@ jobs:
           [[ "$MANIFEST" =~ ^[0-9a-f]{64}$ ]]
           base="vibe-audit-${GITHUB_REF_NAME#v}"
           printf '%s  %s\n' "$MANIFEST" "$base.SHA256SUMS" | sha256sum --strict -c -
-          printf '%s\n' "$base.zip" "$base.cdx.json" "$base-tools-amd64.cdx.json" "$base-tools-arm64.cdx.json" "$base"-{gitleaks,osv}-{amd64,arm64}.cdx.json | sort > "$RUNNER_TEMP/files"
+          printf '%s\n' "$base.zip" "$base.cdx.json" "$base-runtime.json" "$base-tools-amd64.cdx.json" "$base-tools-arm64.cdx.json" "$base"-tools-{python,node}-{amd64,arm64}.cdx.json "$base"-{gitleaks,osv}-{amd64,arm64}.cdx.json | sort > "$RUNNER_TEMP/files"
           cut -c67- "$base.SHA256SUMS" | sort | diff - "$RUNNER_TEMP/files"
           echo "$base.SHA256SUMS" >> "$RUNNER_TEMP/files"
           find . -mindepth 1 -printf '%P\n' | sort | diff - <(sort "$RUNNER_TEMP/files")
           sha256sum --strict -c "$base.SHA256SUMS"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        id: signed
         with:
           subject-path: release/*
+      - name: Attest the independently rebuilt ZAP Core runtime
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: zap-2.17.1.jar
+          subject-digest: ${{ needs.build.outputs.zap_digest }}
+      - name: Verify every release subject against this source commit and signing workflow
+        env:
+          BUNDLE: ${{ steps.signed.outputs.bundle-path }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for file in release/*; do
+            gh attestation verify "$file" --bundle "$BUNDLE" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-digest "$GITHUB_SHA" --source-ref "$GITHUB_REF"
+          done
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
