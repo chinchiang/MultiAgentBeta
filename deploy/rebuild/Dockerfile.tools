@@ -28,7 +28,9 @@ FROM python-deps AS schema-input
 RUN --network=none python3 -I /select_lock.py /schemathesis.list
 RUN pip download --no-cache-dir --require-hashes --only-binary=:all: -d /wheelhouse -r /selected.txt
 FROM schema-input AS schema-build
+COPY rebuild/defer_sqlite.py /defer_sqlite.py
 RUN --network=none pip install --no-index --find-links=/wheelhouse --no-compile --require-hashes --only-binary=:all: -r /selected.txt && pip check
+RUN --network=none python3 -I /defer_sqlite.py
 RUN --network=none python3 -I -c 'import sys; sys.path.insert(0, "/"); import runtime; runtime.assemble(python_tools=True, profile="schemathesis")'
 
 FROM python-deps AS pyrit-input
@@ -43,6 +45,7 @@ RUN --network=none pip install --no-index --find-links=/wheelhouse --no-compile 
 RUN --network=none python3 -I -c 'import sys; sys.path.insert(0, "/"); import runtime; runtime.assemble(python_tools=True, profile="pyrit")'
 
 FROM scratch AS schemathesis
+COPY --from=schema-build /limiter-changes.json /usr/share/doc/pyrate-limiter/local-changes.json
 COPY --from=schema-build /rootfs/ /
 ENV PATH=/usr/local/bin LANG=C.UTF-8 HOME=/tmp DO_NOT_TRACK=1
 USER 65533:65533

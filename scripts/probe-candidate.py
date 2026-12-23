@@ -70,10 +70,37 @@ def pyrit():
 def schemathesis():
     missing("pyrit", "PIL", "reportlab", "sqlite3")
     subprocess.run(["st", "--version"], check=True)
-    import schemathesis as st
-    schema = st.openapi.from_dict({"openapi": "3.0.0", "info": {"title": "fixture", "version": "1"},
-                                   "paths": {"/": {"get": {"responses": {"200": {"description": "ok"}}}}}})
-    assert schema["/"]["GET"].method.lower() == "get"
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import threading
+
+    changes = json.loads(Path("/usr/share/doc/pyrate-limiter/local-changes.json").read_bytes())
+    dist = metadata.distribution("pyrate-limiter")
+    for name, hashes in changes.items():
+        assert hashlib.sha256(Path(dist.locate_file(name)).read_bytes()).hexdigest() == hashes["local"]
+    print("pyrate-limiter", changes)
+    seen = []
+
+    class Fixture(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append((self.path, self.headers.get("X-Vibe-Case")))
+            self.send_response(200)
+            self.end_headers()
+
+    op = {"responses": {"200": {"description": "ok"}}, "parameters": [
+        {"in": "header", "name": "X-Vibe-Case", "schema": {"type": "string"}, "example": "offline"}]}
+    schema = {"openapi": "3.0.3", "info": {"title": "fixture", "version": "1"}, "paths": {"/": {"get": op}}}
+    Path("/tmp/openapi.json").write_text(json.dumps(schema))
+    with HTTPServer(("127.0.0.1", 0), Fixture) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            subprocess.run(["st", "run", "/tmp/openapi.json", "--url", f"http://127.0.0.1:{server.server_port}",
+                            "--workers", "1", "--phases", "examples", "--max-examples", "1", "--max-failures", "1",
+                            "--report", "junit", "--report-junit-path", "/out/schemathesis.xml"], check=True, timeout=60)
+        finally:
+            server.shutdown()
+            thread.join()
+    assert seen.count(("/", "offline")) == 1 and Path("/out/schemathesis.xml").stat().st_size
 
 
 if __name__ == "__main__":

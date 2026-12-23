@@ -8,7 +8,7 @@ Semgrep 候選只使用通過 PyPI 來源驗證的雙架構 wheel 內原生 Core
 
 ZAP 候選以 GitHub 驗證的 zap-admin 提交固定更新清單，核對 Linux 發行檔和三個附加元件，並逐位元比對 Core 選用的 101 個檔案。另驗證原始碼提交。發行標籤未簽署，尚無建置證明將二進位檔連回該提交。保留正式發行者驗證。
 
-Schemathesis 獨立映像加入正式配置、原生雙架構稽核與整合測試。重新建置後須重新產生部署設定。PyRIT 仍需 Pillow 與 SQLite。所有正式映像保留既有 glibc 及公告檢查。候選工作流程每架構使用兩個不同開機識別碼的執行器，各自連網準備固定輸入，從本機 OCI 輸入停用網路及快取組裝兩次，比對四份映像與清冊。驗收範圍不含在斷網環境從原始碼編譯全部上游套件。
+Schemathesis 獨立映像加入正式配置、原生雙架構稽核與整合測試。重新建置後須重新產生部署設定。pyrate-limiter 4.5.0 匯入時會載入 SQLite。僅在 Schemathesis 映像內核對上游檔案雜湊，將匯入延後到選用 SQLite 後端時，更新 RECORD 並將變更雜湊記入 /usr/share/doc/pyrate-limiter/local-changes.json。此映像僅支援記憶體限流。以斷網 HTTP 範例、實際請求與 JUnit 報告驗收。PyRIT 仍需 Pillow 與 SQLite。所有正式映像保留既有 glibc 及公告檢查。候選工作流程每架構使用兩個不同開機識別碼的執行器，各自連網準備固定輸入，從本機 OCI 輸入停用網路及快取組裝兩次，比對四份映像與清冊。驗收範圍不含在斷網環境從原始碼編譯全部上游套件。
 
 ## Phase 2.6.11 候選建置
 
@@ -132,7 +132,7 @@ The Semgrep candidate keeps the native Core executable, bundled libraries and me
 
 The ZAP candidate pins the catalog from a GitHub-verified zap-admin commit, checks the Linux release and three extensions and compares all 101 selected Core files byte for byte. The source commit is checked separately. The unsigned release tag and missing binary-to-source provenance leave the production publisher gate in force.
 
-The dedicated Schemathesis image joins provisioning, native dual-architecture audits and integration tests. Regenerate deployment configuration after rebuilding. PyRIT still needs Pillow and SQLite. Keep production glibc and advisory checks. Two runners with distinct boot identifiers per architecture independently acquire pinned inputs online. Each assembles twice offline without cache from local OCI inputs. Compare all four image identities and inventories. Offline compilation of every upstream package from source remains outside this test.
+The dedicated Schemathesis image joins provisioning, native dual-architecture audits and integration tests. Regenerate deployment configuration after rebuilding. Only the Schemathesis image patches two hash-verified pyrate-limiter 4.5.0 files to defer SQLite imports until the optional backend is selected. RECORD and /usr/share/doc/pyrate-limiter/local-changes.json track the modification. This image supports in-memory rate limiting only. Require an offline HTTP fixture, observed request and JUnit report. PyRIT still needs Pillow and SQLite. Keep production glibc and advisory checks. Two runners with distinct boot identifiers per architecture independently acquire pinned inputs online. Each assembles twice offline without cache from local OCI inputs. Compare all four image identities and inventories. Offline compilation of every upstream package from source remains outside this test.
 
 ## Phase 2.6.11 Candidate builds
 

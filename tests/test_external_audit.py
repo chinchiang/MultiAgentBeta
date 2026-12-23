@@ -268,3 +268,14 @@ def test_zap_catalog_rejects_unpinned_metadata(tmp_path):
     (tmp_path / "catalog.xml").write_text("<ZAP/>")
     with pytest.raises(ValueError, match="catalog"):
         verify(tmp_path)
+
+
+def test_deferred_sqlite_patch_checks_input_and_stays_in_schemathesis():
+    patch = runpy.run_path(str(ROOT / "deploy/rebuild/defer_sqlite.py"))
+    for name in patch["ORIGINAL"]:
+        with pytest.raises(ValueError, match="Review new upstream"):
+            patch["defer"](name, b"import sqlite3\n")
+    recipe = (ROOT / "deploy/rebuild/Dockerfile.tools").read_text()
+    schema = recipe.split("FROM schema-input AS schema-build")[1].split("FROM python-deps AS pyrit-input")[0]
+    assert "RUN --network=none python3 -I /defer_sqlite.py" in schema
+    assert "defer_sqlite" not in recipe.split("FROM python-deps AS pyrit-input")[1]
