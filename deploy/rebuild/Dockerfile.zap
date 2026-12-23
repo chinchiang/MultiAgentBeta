@@ -8,6 +8,19 @@ RUN snapshot=20261220T000000Z \
     > /etc/apt/sources.list.d/debian.sources \
  && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 update
 RUN apt-get -o Acquire::Retries=3 install -y --no-install-recommends openjdk-21-jre-headless=21.0.13.1+2-1~deb13u1
+# Debian records the current millisecond for each imported CA. Recreate only this
+# build-stage file at the source epoch and verify the exact certificate collection.
+RUN apt-get -o Acquire::Retries=3 install -y --no-install-recommends libfaketime=0.9.10+2024-06-05+gba9ed5b2-0.6
+RUN --network=none set -eu; \
+    keytool -list -rfc -cacerts -storepass changeit > /before; \
+    mv /etc/ssl/certs/java/cacerts /original; \
+    touch /var/lib/ca-certificates-java/fresh; \
+    LD_PRELOAD="$(find /usr/lib -name libfaketime.so.1)" FAKETIME_DONT_FAKE_MONOTONIC=1 \
+      FAKETIME='2026-12-22 00:00:00' /var/lib/dpkg/info/ca-certificates-java.postinst triggered; \
+    keytool -list -rfc -cacerts -storepass changeit > /after; \
+    sed '/^Creation date:/d' /before > /old-certs; \
+    sed '/^Creation date:/d' /after > /new-certs; \
+    cmp /old-certs /new-certs
 COPY worker/runtime.py external/zap_runtime.py /builder/
 RUN --network=none python3 /builder/zap_runtime.py
 

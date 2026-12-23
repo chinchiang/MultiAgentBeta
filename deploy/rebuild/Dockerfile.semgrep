@@ -1,7 +1,12 @@
-FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS build
 COPY rebuild/semgrep.txt /lock.txt
 RUN pip install --no-cache-dir --no-compile --only-binary=:all: --require-hashes -r /lock.txt && pip check
 RUN --network=none python3 -I -c 'from importlib.metadata import version, distribution; import shutil; assert version("mcp") == "1.29.0"; p = distribution("mcp").locate_file("mcp/client/auth"); assert (p / "oauth2.py").is_file(); shutil.rmtree(p)'
-ENV HOME=/tmp SEMGREP_SEND_METRICS=off
+COPY worker/runtime.py /runtime.py
+RUN --network=none python3 -I -c 'import sys; sys.path.insert(0, "/"); import runtime; runtime.assemble(python_tools=True, profile="semgrep")'
+
+FROM scratch
+COPY --from=build /rootfs/ /
+ENV PATH=/usr/local/bin LANG=C.UTF-8 HOME=/tmp SEMGREP_SEND_METRICS=off
 USER 65532:65532
 ENTRYPOINT ["semgrep"]

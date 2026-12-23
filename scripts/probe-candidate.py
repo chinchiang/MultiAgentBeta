@@ -64,7 +64,7 @@ def pyrit():
 
 
 def schemathesis():
-    missing("pyrit", "PIL", "reportlab")
+    missing("pyrit", "PIL", "reportlab", "sqlite3")
     subprocess.run(["st", "--version"], check=True)
     import schemathesis as st
     schema = st.openapi.from_dict({"openapi": "3.0.0", "info": {"title": "fixture", "version": "1"},

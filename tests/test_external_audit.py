@@ -198,3 +198,32 @@ def test_tools_candidates_only_select_known_pins_and_keep_image_libraries_in_pyr
     for invalid in ([], ["unknown"], ["pyrit", "pyrit"]):
         with pytest.raises(ValueError):
             select(lock, invalid)
+
+
+def test_local_wheel_preserves_code_and_embedded_component_evidence(tmp_path):
+    import hashlib
+    import zipfile
+    repack = runpy.run_path(str(ROOT / "deploy/rebuild/repack.py"))["repack"]
+    src = tmp_path / "input"
+    src.mkdir()
+    wheel = src / "base2048-0.1.3+vibeaudit.1-test.whl"
+    sbom = "base2048.dist-info/sboms/base2048.cyclonedx.json"
+    outputs = []
+    for serial in ("a", "b"):
+        target = tmp_path / serial
+        with zipfile.ZipFile(wheel, "w") as archive:
+            archive.writestr("base2048/module.so", b"binary")
+            archive.writestr("base2048.dist-info/RECORD", "")
+            archive.writestr(sbom, json.dumps(dict(bomFormat="CycloneDX", serialNumber=serial,
+                                                  metadata=dict(timestamp=serial, component=dict(name="base2048")),
+                                                  dependencies=[{"ref": "kept"}])))
+        (src / "requirements.txt").write_text(f"{wheel} --hash=sha256:{hashlib.sha256(wheel.read_bytes()).hexdigest()}")
+        repack(src, target)
+        outputs.append((target / wheel.name).read_bytes())
+        with zipfile.ZipFile(target / wheel.name) as archive:
+            assert archive.read("base2048/module.so") == b"binary"
+            assert json.loads(archive.read(sbom))["dependencies"] == [{"ref": "kept"}]
+    assert outputs[0] == outputs[1]
+    wheel.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="changed"):
+        repack(src, tmp_path / "other")

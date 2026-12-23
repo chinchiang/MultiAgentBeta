@@ -27,15 +27,17 @@ ENV PIP_NO_COMPILE=1 PYTHONDONTWRITEBYTECODE=1
 FROM python-deps AS schema-build
 RUN --network=none python3 -I /select_lock.py /schemathesis.list
 RUN pip install --no-cache-dir --no-compile --require-hashes --only-binary=:all: -r /selected.txt && pip check
-RUN --network=none python3 -I /runtime.py --python-tools
+RUN --network=none python3 -I -c 'import sys; sys.path.insert(0, "/"); import runtime; runtime.assemble(python_tools=True, profile="schemathesis")'
 
 FROM python-deps AS pyrit-build
+COPY rebuild/repack.py /repack.py
 RUN --network=none python3 -I /select_lock.py /pyrit.list
-RUN --mount=type=bind,from=base2048,source=/wheels,target=/wheels,ro python3 -m pip install --no-index --no-deps --require-hashes -r /wheels/requirements.txt
+RUN --network=none --mount=type=bind,from=base2048,source=/wheels,target=/wheels,ro python3 -I /repack.py \
+ && python3 -m pip install --no-index --no-deps --require-hashes -r /normalized/requirements.txt
 RUN pip install --no-cache-dir --no-compile --require-hashes --only-binary=:all: -r /locks/python-build-requirements.txt \
  && pip install --no-cache-dir --no-compile --require-hashes --only-binary=:all: --no-binary ecoji --no-build-isolation -r /selected.txt \
  && pip check
-RUN --network=none python3 -I -c 'import sys; sys.path.insert(0, "/"); import runtime; runtime.assemble(python_tools=True, include_st=False)'
+RUN --network=none python3 -I -c 'import sys; sys.path.insert(0, "/"); import runtime; runtime.assemble(python_tools=True, profile="pyrit")'
 
 FROM scratch AS schemathesis
 COPY --from=schema-build /rootfs/ /
