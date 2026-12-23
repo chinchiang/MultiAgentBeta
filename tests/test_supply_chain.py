@@ -1202,3 +1202,16 @@ def test_scanner_runtime_has_its_own_inventory_and_no_carried_high():
                 "base-files", "ca-certificates", "libbz2-1.0", "libc6", "libffi8", "liblzma5",
                 "libssl3t64", "libzstd1", "zlib1g",
             }
+
+
+def test_candidate_pins_are_new_against_pre_candidate_base(tmp_path):
+    module = drift()
+    for path in set.union(*tracked_locks()):
+        if not path.startswith("deploy/rebuild/"):
+            (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / path, tmp_path / path)
+    added = set(module.pins()) - set(module.pins(tmp_path))
+    assert {pin[3] for pin in added} == {"deploy/rebuild/semgrep.txt", "deploy/rebuild/verify.txt"}
+    (tmp_path / "deploy/rebuild").mkdir()
+    with pytest.raises(FileNotFoundError):
+        module.pins(tmp_path)

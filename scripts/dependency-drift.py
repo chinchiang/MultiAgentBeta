@@ -80,7 +80,11 @@ def fetch(url, data=None):
 def pins(root=ROOT):
     """[(ecosystem, name, version, where)] for every Python and npm pin; a package pinned twice is listed twice."""
     found = []
-    for lock in LOCKS:
+    locks = LOCKS
+    if root != ROOT and not (root / "deploy/rebuild").exists():
+        # Only pre-candidate base revisions can lack the complete directory.
+        locks = [lock for lock in LOCKS if not lock.startswith("deploy/rebuild/")]
+    for lock in locks:
         for line in (root / lock).read_text(encoding="ascii").splitlines():
             if match := PIN.match(line):
                 found.append(("PyPI", match[1].lower(), match[2], lock))
@@ -93,7 +97,7 @@ def pins(root=ROOT):
                 name = path.split("node_modules/")[-1]
                 found.append(("npm", name, info["version"], where + (" (direct)" if name in direct else "")))
     if any(not any(path.split(" ")[0] == lock for _, _, _, path in found)
-           for lock in [*LOCKS, *(p.relative_to(ROOT).as_posix() for p in PACKAGE_LOCKS)]):
+           for lock in [*locks, *(p.relative_to(ROOT).as_posix() for p in PACKAGE_LOCKS)]):
         raise ValueError("A lock has no readable pins")
     return found
 

@@ -8,6 +8,8 @@
 
 Semgrep 改用雙架構 manylinux wheel，採用現有 Debian Python 基底。安裝前以 PyPI 證明驗證發行儲存庫，固定 SHA-256 並移除 MCP 用戶端 OAuth 模組。ZAP Core 及三個額外附加元件以 SHA-256 固定，只複製九個指定附加元件。Core 的 GitHub 建置證明查詢回傳 404。兩者均未取代正式映像。Schemathesis 不含 PyRIT、Pillow 或 ReportLab。PyRIT 仍直接需要後兩者，初始化會開啟 SQLite。文字 PDF 測試與 MiniZip 符號搜尋無法排除其他路徑。候選檢查不授予發行許可。
 
+候選鎖定檔須納入 OSV。Semgrep 1.190.0 要求 mcp==1.29.0 及 wcmatch~=8.3。前者命中五項公告，後者 8.5.2 命中兩項，修補版超出宣告範圍。移除 OAuth 模組未涵蓋所有公告。platform 於 2026-12-29 UTC 前依 PR 的 dependency-regressions 收據複查，上游修補、鎖定檔或執行路徑變更即重驗。維持阻擋。
+
 ## Phase 2.6.10 來源驗證與風險處置
 
 2026-12-23 仍阻擋發行。發行前以同一組固定索引摘要、來源儲存庫、簽署儲存庫及 SLSA v1 條件，先查 GitHub，再用 [gh 的 OCI 選項](https://cli.github.com/manual/gh_attestation_verify)取回證明。兩個索引皆為 GitHub 404、OCI 無證明。兩處共用簽章信任根。缺件、逾時或驗證失敗且無另一份有效證明時停止打包。
@@ -121,6 +123,8 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 Run `python scripts/rebuild-candidate.py ROLE scratch/rebuild/ROLE` natively on amd64 and arm64. Replace both ROLE values with semgrep, zap, schemathesis or pyrit and use a fresh output directory. The read-only workflow fetches pinned inputs, builds twice without cache using a fixed epoch and compares manifests, configurations, layers and CycloneDX component identities, paths and hashes. Inspect both vulnerability reports and probe.log. Scans and fixtures run offline. A match covers the same runner only. Independent offline builds and security review remain required.
 
 Semgrep uses dual-architecture manylinux wheels on the existing Debian Python base. Verify the PyPI publisher repository, pin SHA-256 and remove the MCP client OAuth module. Pin ZAP Core and three additional extensions by SHA-256 and copy only nine specified add-ons. GitHub returned 404 for Core provenance. Both production images remain unchanged. Schemathesis excludes PyRIT, Pillow and ReportLab. PyRIT directly requires both libraries and opens SQLite during initialization. The text PDF fixture and MiniZip symbol search cannot exclude other paths. Candidate checks grant no release approval.
+
+Include candidate locks in OSV. Semgrep 1.190.0 requires mcp==1.29.0 and wcmatch~=8.3. MCP has five advisories and wcmatch 8.5.2 has two. Patched versions fall outside the declared ranges. OAuth removal does not cover all findings. Platform owners must review PR dependency-regressions evidence by 2026-12-29 UTC or on upstream fixes, lock or execution path changes. Keep blocked.
 
 ## Phase 2.6.10 Source verification and risk handling
 
