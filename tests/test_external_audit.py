@@ -389,3 +389,15 @@ def test_text_build_rejects_unreviewed_wheel_and_has_no_media_pins():
         assert not {"pillow", "reportlab"} & {line.split("==")[0].lower() for line in path.read_text().splitlines()}
     for path in ("deploy/worker/Dockerfile.tools.locked", "deploy/rebuild/Dockerfile.tools"):
         assert "python3 -I /text_pyrit.py && pip check" in (ROOT / path).read_text()
+
+
+def test_glibc_is_a_separate_unprivileged_trial_with_per_architecture_hashes():
+    import re
+
+    recipe = (ROOT / "deploy/rebuild/Dockerfile.glibc").read_text()
+    assert recipe.index("USER _apt") < recipe.index("download libc6=") < recipe.index("RUN --network=none")
+    assert recipe.index("sha256sum --strict -c -") < recipe.index("dpkg-deb -x")
+    pins = dict(re.findall(r"(amd64|arm64)\) digest=([0-9a-f]{64}) ;;", recipe))
+    assert set(pins) == {"amd64", "arm64"} and len(set(pins.values())) == 2
+    for path in ("deploy/worker/Dockerfile.tools.locked", "deploy/rebuild/Dockerfile.tools"):
+        assert "Suites: sid" not in (ROOT / path).read_text()
