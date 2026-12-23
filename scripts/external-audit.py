@@ -107,6 +107,42 @@ def compare_findings(source, runtime):
             "runtime_only": sorted(after - before), "database_updated": runtime["database_updated"]}
 
 
+def risk_register(source, runtime, bill):
+    """Keep every finding and its evidence, including repeated targets."""
+    if source["database_updated"] != runtime["database_updated"] or source["role"] != runtime["role"]:
+        raise ValueError("Inconsistent risk evidence")
+    installed = {}
+    for component in bill["components"]:
+        installed.setdefault(component["name"], set()).add(component.get("version") or "unknown")
+    groups = compare_findings(source, runtime)
+    scope = {key: group for group in ("upstream_only", "runtime_only", "both") for key in groups[group]}
+    active = {(v["id"], v["package"]) for v in runtime["regressions"]}
+    records = []
+    for layer, report in (("upstream", source), ("runtime", runtime)):
+        for index, hit in enumerate(report["regressions"]):
+            key = hit["id"], hit["package"], hit["version"], hit["severity"]
+            versions = sorted(installed.get(hit["package"], ()))
+            if scope[key] == "upstream_only":
+                path = "name_absent_from_runtime_bill"
+                if versions:
+                    path = "version_changed" if hit["version"] not in versions else "same_version_recheck"
+            elif key[:3] == ("CVE-2026-115563", "mcp", "1.29.0") and runtime["role"] == "semgrep":
+                path = "verify_oauth_module_removal_and_offline_scan"
+            elif key[:2] == ("CVE-2026-146838", "libc6"):
+                path = "verify_iconv_conversion_paths"
+            else:
+                path = "trace_runtime_calls"
+            records.append(dict(hit, layer=layer, scope=scope[key], runtime_versions=versions,
+                                runtime_match=key[:2] in active,
+                                review=path, evidence=("upstream/" if layer == "upstream" else "") +
+                                f"summary.json#/regressions/{index}"))
+    return dict(role=runtime["role"], architecture=runtime["architecture"], upstream=source["image"],
+                runtime=runtime["image"], scanner=runtime["scanner"], database_updated=runtime["database_updated"],
+                owner="platform", review_by_utc="2026-12-29", status="under_investigation",
+                invalidate_on=["deadline", "upstream_fix", "image_change", "scanner_or_database_change",
+                               "entrypoint_or_control_change"], records=records)
+
+
 def run(role, arch, directory, cache):
     row = read(ROOT / "deploy/external-images.lock.json")[role]
     ref = row["reference"]
@@ -167,12 +203,15 @@ def run(role, arch, directory, cache):
                             read(cache / "db/metadata.json"))
     (source / "summary.json").write_text(json.dumps(prior, indent=2) + "\n", encoding="utf-8")
     audit["scan_archive"](image, out, cache)
-    verify_runtime(role, read(out / "inventory.cdx.json"))
-    result = external_report(role, image, read(out / "inventory.cdx.json"), read(out / "vulnerabilities.json"),
+    bill = read(out / "inventory.cdx.json")
+    verify_runtime(role, bill)
+    result = external_report(role, image, bill, read(out / "vulnerabilities.json"),
                              read(cache / "db/metadata.json"))
     (out / "exposure.json").write_text(json.dumps(compare_findings(prior, result), indent=2) + "\n", encoding="utf-8")
     result.update(architecture=arch, upstream_image=upstream, reference=ref, manifest=child, publisher_signature="unverified")
     (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    register = risk_register(prior, result, bill)
+    (out / "risk-register.json").write_text(json.dumps(register, indent=2) + "\n", encoding="utf-8")
     vex = audit["openvex"](directory, [role])
     (out / "openvex.json").write_text(json.dumps(vex, indent=2) + "\n", encoding="utf-8")
     print(arch, role, image, result["severity"])

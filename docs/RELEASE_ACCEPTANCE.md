@@ -2,6 +2,16 @@
 
 **2026-12-22 判定：阻擋發行。** 合併程式碼不會發布產品。歷史整合收據對應當時的映像。新版本仍需完成下列驗收。
 
+## Phase 2.6.10 來源驗證與風險處置
+
+2026-12-23 仍阻擋發行。發行前以同一組固定索引摘要、來源儲存庫、簽署儲存庫及 SLSA v1 條件，先查 GitHub，再用 [gh 的 OCI 選項](https://cli.github.com/manual/gh_attestation_verify)取回證明。兩個索引皆為 GitHub 404、OCI 無證明。兩處共用簽章信任根。缺件、逾時或驗證失敗且無另一份有效證明時停止打包。
+
+[#218 雙架構稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51261391495)上游 1,579 筆 HIGH 或 CRITICAL 共 536 個公告。1,559 筆在執行映像 SBOM 找不到同名套件，18 筆版本不同，2 筆 MCP 同版。ZAP 上游各架構 13 筆重大命中共 9 個公告。其中 zlib1g 換版，仍須檢查[內嵌 MiniZip](https://security-tracker.debian.org/tracker/CVE-2023-45853)。執行映像各架構僅 Semgrep MCP 與 ZAP libc6 各一筆 HIGH。libc6 換版仍命中同一公告。
+
+後續每份 external 產物的 risk-register.json 逐筆指向兩層 summary.json，保留目標及執行版本。runtime_match 跨版本比對公告與套件。platform 負責比對兩層清冊與實際呼叫，確認移除 MCP OAuth 模組、斷網及 iconv 限制。清冊缺項無法排除靜態連結或內嵌程式碼。所有紀錄維持待查，不授予例外。[內部風險表](phase-2-6-3-risks.csv)沿用各列負責角色。2026-12-29 UTC 前複查，期限屆滿、上游修補、映像、掃描器、資料庫、入口或控制措施變動即撤銷先前判斷並重驗。Debian 16 筆仍開放，含 glibc 與 SQLite 六筆。Pillow 13.0.0 仍無修補版。沿用下表解除條件。
+
+替代建置候選為 [Semgrep 1.190.0](https://pypi.org/project/semgrep/1.190.0/) 的雙架構 musllinux wheel 與 [ZAP 2.17.1 Core.zip](https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1)。前者仍固定 mcp 1.29.0，後者須另鎖 JRE、附加元件與規則。採用前須驗證發行來源、鎖定所有雜湊、每架構獨立離線建置兩次並比對映像摘要與清冊，再通過工具整合測試。尚未證明可重現。
+
 ## Phase 2.6.9 發行阻擋項目與複驗
 
 2026-12-23 依 [#217 稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51232281325) 及上游查詢，維持阻擋。平台維護者逐架構檢閱 exposure.json。上游獨有、共同與執行映像獨有的 HIGH 或 CRITICAL 以公告、套件、版本、嚴重度區分，原始命中及路徑留在兩份漏洞報告。缺少命中不證明不可達。所有既有阻擋繼續生效。
@@ -99,6 +109,16 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 # Phase 2.5 security remediation and release acceptance
 
 **Release blocked on 2026-12-22.** Merging does not publish a release. Historical integration receipts cover earlier images. The new build still needs the checks below.
+
+## Phase 2.6.10 Source verification and risk handling
+
+Release remains blocked on 2026-12-23. Verify the pinned index, source repository, signer repository and SLSA v1 predicate through GitHub first, then [gh OCI retrieval](https://cli.github.com/manual/gh_attestation_verify). Both indices returned GitHub 404 and no OCI bundles. Both routes share a signing trust root. Missing, timed out or invalid evidence blocks packaging unless the other route verifies.
+
+The [dual-architecture #218 audit](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51261391495) recorded 1,579 upstream HIGH or CRITICAL matches across 536 advisories. The runtime SBOM lacked a matching name for 1,559, showed a different version for 18 and retained two same-version MCP matches. ZAP had 13 upstream critical matches per architecture across nine advisories. Check for [bundled MiniZip](https://security-tracker.debian.org/tracker/CVE-2023-45853) despite the zlib1g change. Each architecture retained one runtime HIGH each for Semgrep MCP and ZAP libc6. The same libc6 advisory persisted across versions.
+
+Each subsequent external artifact includes risk-register.json linking every target to its summary.json entry and runtime versions. runtime_match compares advisory and package across versions. Platform owners must trace calls against both inventories and verify MCP OAuth removal, offline operation and iconv restrictions. Missing names cannot exclude static or bundled code. All records remain under investigation without exceptions. Keep [internal register](phase-2-6-3-risks.csv) owners. Review by 2026-12-29 UTC. Invalidate and reassess on expiry, upstream fixes or changes to images, scanners, databases, entrypoints or controls. Sixteen Debian findings remain open including glibc and six SQLite issues. Pillow 13.0.0 has no listed fix. Apply the exit criteria below.
+
+Candidates include dual-architecture musllinux wheels for [Semgrep 1.190.0](https://pypi.org/project/semgrep/1.190.0/) and [ZAP 2.17.1 Core.zip](https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1). Semgrep still requires mcp 1.29.0. ZAP needs separate JRE, add-on and rule pins. Before adoption verify publishers, pin all hashes, compare image digests and inventories from two independent offline builds per architecture and pass tool integration tests. Reproducibility remains unproven.
 
 ## Phase 2.6.9 Release blockers and revalidation
 

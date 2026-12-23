@@ -117,12 +117,23 @@ def test_publisher_check_binds_both_indices_and_rejects_missing_proof(monkeypatc
     monkeypatch.setattr(subprocess, "run", missing)
     with pytest.raises(ValueError, match="semgrep, zap"):
         policy["verify"](lock)
-    assert len(calls) == 2
-    for role, command in zip(("semgrep", "zap"), calls, strict=True):
+    assert len(calls) == 4
+    assert calls[1::2] == [command + ["--bundle-from-oci"] for command in calls[::2]]
+    for role, command in zip(("semgrep", "zap"), calls[::2], strict=True):
         assert command[:3] == ["gh", "attestation", "verify"]
         assert command[3].endswith(lock[role]["reference"])
         assert command[command.index("--repo") + 1] == command[command.index("--signer-repo") + 1] == policy["SOURCES"][role][1]
         assert command[-1] == "https://slsa.dev/provenance/v1"
+    attempts = []
+
+    def alternate(command, **kwargs):
+        attempts.append(command)
+        if command == calls[0]:
+            raise subprocess.TimeoutExpired(command, 120)
+
+    monkeypatch.setattr(subprocess, "run", alternate)
+    policy["verify"](lock)
+    assert attempts == calls[:3]
     with pytest.raises(ValueError, match="Invalid index"):
         policy["verify"](dict(lock, semgrep={"reference": "semgrep/semgrep:latest"}))
     workflow = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))
@@ -139,3 +150,22 @@ def test_exposure_retains_runtime_only_and_severity_changes():
     assert result["both"] == [("shared", "pkg", "1", "HIGH")]
     assert result["upstream_only"] == [("example", "pkg", "1", "HIGH")]
     assert result["runtime_only"] == [("example", "pkg", "1", "CRITICAL")]
+
+
+def test_risk_register_retains_paths_and_flags_cross_version_matches():
+    item = dict(id="example", package="lib", version="1", severity="HIGH", target="a")
+    source = dict(role="zap", database_updated="today", image="before",
+                  regressions=[item, dict(item, target="b"), dict(item, package="removed")])
+    runtime = dict(source, architecture="arm64", image="after", scanner="pinned",
+                   regressions=[dict(item, version="2")])
+    bill = {"components": [{"name": "lib", "version": "2"}]}
+    register = EXTERNAL["risk_register"](source, runtime, bill)
+    assert register["status"] == "under_investigation"
+    assert register["owner"] and register["review_by_utc"] and register["invalidate_on"]
+    first, duplicate, absent, current = register["records"]
+    assert first["review"] == "version_changed" and first["runtime_match"]
+    assert duplicate["target"] == "b" and duplicate["evidence"] == "upstream/summary.json#/regressions/1"
+    assert absent["review"] == "name_absent_from_runtime_bill" and not absent["runtime_match"]
+    assert current["scope"] == "runtime_only" and current["review"] == "trace_runtime_calls"
+    with pytest.raises(ValueError, match="Inconsistent"):
+        EXTERNAL["risk_register"](source, dict(runtime, database_updated="tomorrow"), bill)
