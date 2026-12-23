@@ -72,6 +72,12 @@ jobs:
       # The commit time stamps every SBOM, so the same tag gives the same SBOM bytes.
       - name: Package the release
         run: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python scripts/package-release.py
+      - name: Reproduce the ZIP and every SBOM before signing
+        run: |
+          cp ../vibe-audit-*.SHA256SUMS "$RUNNER_TEMP/first.sha256"
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python scripts/package-release.py
+          cmp "$RUNNER_TEMP/first.sha256" ../vibe-audit-*.SHA256SUMS
+          (cd .. && sha256sum --strict -c "$RUNNER_TEMP/first.sha256")
       # SHA256SUMS covers the archive, so the archive's own .zip.sha256 stays behind.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

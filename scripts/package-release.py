@@ -582,14 +582,26 @@ def package(root=ROOT):
         path.write_bytes(scanners[name])
     for arch, path in tools_files.items():
         path.write_bytes(tools[arch])
-    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as output:
+    # ZIP stores a timezone-free DOS date with two-second resolution. Never
+    # inherit the checkout's mtimes, local timezone, umask or Windows mode bits.
+    epoch = int(os.environ.get("SOURCE_DATE_EPOCH") or 315532800)
+    stamp = datetime.fromtimestamp(max(315532800, epoch), UTC).timetuple()[:6]
+    index = subprocess.check_output(["git", "ls-files", "--stage", "-z"], cwd=root).decode("utf-8")
+    executable = {row.partition("\t")[2] for row in index.split("\0") if row.startswith("100755 ")}
+    with zipfile.ZipFile(archive, "w") as output:
+        def write(name, content):
+            member = zipfile.ZipInfo("vibe-audit/" + name, stamp)
+            member.create_system = 3
+            member.external_attr = (0o100755 if name in executable else 0o100644) << 16
+            output.writestr(member, content, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+
         for name in names:
-            output.write(root/name, "vibe-audit/"+name)
-        output.writestr("vibe-audit/sbom.cdx.json", bill)
+            write(name, (root / name).read_bytes())
+        write("sbom.cdx.json", bill)
         for arch, tool_bill in tools.items():
-            output.writestr(f"vibe-audit/tools-sbom-{arch}.cdx.json", tool_bill)
+            write(f"tools-sbom-{arch}.cdx.json", tool_bill)
         for name, scanner_bill in scanners.items():
-            output.writestr(f"vibe-audit/{name}.cdx.json", scanner_bill)
+            write(f"{name}.cdx.json", scanner_bill)
     with zipfile.ZipFile(archive) as output:
         assert output.testzip() is None
         packed = output.namelist()

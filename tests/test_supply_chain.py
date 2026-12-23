@@ -463,7 +463,8 @@ def test_a_release_is_built_packaged_and_attested_in_ci_from_its_tag():
     published = first(r"gh release create", runs)
     upload = first(r"^actions/upload-artifact@", uses)
     download = len(build["steps"]) + first(r"^actions/download-artifact@", uses[len(build["steps"]):])
-    verify = first("sha256sum --strict", runs)
+    verify = len(build["steps"]) + first("sha256sum --strict", runs[len(build["steps"]):])
+    assert packaged < first('cmp ".*first.sha256"', runs) < upload
     assert max(checks) < packaged < upload < len(build["steps"]) <= download < verify < attested < published
     assert chain[attested]["with"] == {"subject-path": "release/*"}
     verified = first(r"gh attestation verify", runs)
@@ -1237,3 +1238,22 @@ def test_production_semgrep_sbom_rejects_cli_dependencies(monkeypatch):
             module.semgrep_advisories({"components": [core, {"purl": f"pkg:pypi/{extra}@1"}]})
     with pytest.raises(ValueError, match="Unexpected"):
         module.semgrep_advisories({"components": []})
+
+
+def test_zip_reproduces_after_checkout_time_change_and_uses_git_modes(packaged, monkeypatch):
+    import os
+    import zipfile
+
+    module, repo, _ = packaged
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1765929600")
+    subprocess.run(["git", "update-index", "--chmod=+x", "docs/VALIDATION.md"], cwd=repo, check=True)
+    path = Path(module.package(repo)["archive"])
+    before = path.read_bytes()
+    os.utime(repo / "docs/VALIDATION.md", (1, 1))
+    os.utime(repo / "frontend/dist/index.html", (1700010000, 1700010000))
+    module.package(repo)
+    assert before == path.read_bytes()
+    with zipfile.ZipFile(path) as archive:
+        assert {item.date_time for item in archive.infolist()} == {(2025, 12, 17, 0, 0, 0)}
+        assert archive.getinfo("vibe-audit/docs/VALIDATION.md").external_attr >> 16 == 0o100755
+        assert archive.getinfo("vibe-audit/sbom.cdx.json").external_attr >> 16 == 0o100644
