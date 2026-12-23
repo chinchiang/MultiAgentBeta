@@ -1215,3 +1215,14 @@ def test_candidate_pins_are_new_against_pre_candidate_base(tmp_path):
     (tmp_path / "deploy/rebuild").mkdir()
     with pytest.raises(FileNotFoundError):
         module.pins(tmp_path)
+
+
+def test_production_semgrep_sbom_still_checks_dependencies_removed_from_native_candidate(monkeypatch):
+    module = drift()
+    bill = {"components": [{"purl": "pkg:pypi/" + package + "@1"} for package in ("semgrep", "mcp", "wcmatch")]}
+    monkeypatch.setattr(module, "advisories", lambda pins: {p: ["TEST-1"] if p[1] == "mcp" else [] for p in pins})
+    rows = module.semgrep_advisories(bill)
+    assert [row["package"] for row in rows if row["advisories"]] == ["mcp"]
+    bill["components"].pop()
+    with pytest.raises(ValueError, match="Incomplete"):
+        module.semgrep_advisories(bill)

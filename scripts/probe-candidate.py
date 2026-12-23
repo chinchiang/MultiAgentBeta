@@ -20,13 +20,18 @@ def missing(*names):
 
 def semgrep():
     missing("mcp", "wcmatch", "semgrep")
-    Path("/tmp/test.py").write_text("print(42)\n")
-    rule = dict(id="fixture", languages=["python"], message="fixture", severity="INFO", pattern="print(42)")
-    Path("/tmp/rules.yml").write_text(json.dumps({"rules": [rule]}))
-    result = subprocess.check_output(["semgrep", "scan", "--metrics", "off", "--disable-version-check",
-                                      "--disable-nosem", "--no-git-ignore", "--no-autofix", "--jobs", "1", "--timeout", "5", "--config", "/tmp/rules.yml", "--json", "test.py"], cwd="/tmp")
+    source = Path("/tmp/sample")
+    source.mkdir()
+    (source / "app.py").write_text("def unsafe(value):\n    return eval(value)\n")
+    (source / "plain.py").write_text("print(42)\n")
+    result = subprocess.check_output(["semgrep", "scan", "--config", "/rules.yml", "--metrics", "off",
+                                      "--disable-version-check", "--disable-nosem", "--no-git-ignore", "--no-autofix",
+                                      "--json", "--jobs", "1", "--timeout", "5", str(source)], cwd="/tmp")
     report = json.loads(result)
-    assert len(report["results"]) == 1 and not report["errors"]
+    finding, = report["results"]
+    assert not report["errors"] and finding["check_id"].endswith("vibe-python-dynamic-eval")
+    assert Path(finding["path"]).name == "app.py" and finding["start"]["line"] == 2
+    print("Core SHA-256", hashlib.sha256(Path("/opt/core/semgrep-core").read_bytes()).hexdigest())
     print("offline scan", report["version"], "native core without mcp or wcmatch")
 
 
@@ -73,7 +78,7 @@ def schemathesis():
 
 if __name__ == "__main__":
     {"pyrit": pyrit, "schemathesis": schemathesis, "semgrep": semgrep, "zap": zap}[sys.argv[1]]()
-    for folder in ("/usr/lib", "/usr/local/lib", "/jre"):
+    for folder in ("/usr/lib", "/usr/local/lib", "/jre", "/opt/core"):
         for lib in sorted(Path(folder).rglob("*.so*")):
             if lib.is_file() and not lib.is_symlink():
                 content = lib.read_bytes()

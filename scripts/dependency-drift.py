@@ -12,7 +12,7 @@ and the worker tool image's deploy/worker/locks (python-requirements.txt, python
 package-lock.json); asks PyPI and the npm registry for the latest release of each pin and OSV (api.osv.dev) for advisories
 against the pinned version. Nothing is upgraded: the pins change only through scripts/hash-lock.py and npm, after a
 review. The OSV checks also include the base2048 builder Cargo.lock and maturin.txt. Registry drift and inventory
-cover the eight Python/npm locks only. Exit 1 indicates unaccepted advisories. Exit 2 indicates an incomplete check or invalid exception.
+cover the Python/npm locks only. Exit 1 indicates unaccepted advisories. Exit 2 indicates an incomplete check or invalid exception.
 --advisories is the check ci.yml runs on every pull request: batched OSV queries, so an advisory published since the
 last weekly report fails the next pull request rather than waiting for the week to end.
 """
@@ -347,6 +347,24 @@ def notify_ci(source, rows):
               file=sys.stderr)
 
 
+def semgrep_advisories(bill):
+    """Check the deployed Python closure even when native candidates no longer install it."""
+    pins = set()
+    for item in bill["components"]:
+        purl = item.get("purl", "")
+        if not purl.startswith("pkg:pypi/"):
+            continue
+        name, version = purl.removeprefix("pkg:pypi/").partition("?")[0].rsplit("@", 1)
+        if not name or not version:
+            raise ValueError("Invalid Semgrep package")
+        pins.add(("PyPI", name, version))
+    if not {"semgrep", "mcp", "wcmatch"} <= {name for _, name, _ in pins}:
+        raise ValueError("Incomplete production Semgrep SBOM")
+    matches = advisories(sorted(pins))
+    return [{"package": name, "version": version, "advisories": [{"id": i} for i in matches[eco, name, version]]}
+            for eco, name, version in sorted(pins)]
+
+
 def added_advisories(base):
     """Compare both trees against one OSV response. Moving a pin into another lock counts as new."""
     previous = set(pins(base) + native_pins(base))
@@ -358,6 +376,11 @@ def added_advisories(base):
 
 def main(argv):
     try:
+        if len(argv) == 2 and argv[0] == "--semgrep-sbom":
+            rows = semgrep_advisories(json.loads(Path(argv[1]).read_bytes()))
+            notify_ci("Production Semgrep", rows)
+            print(json.dumps(rows, indent=2))
+            return int(any(row["advisories"] for row in rows))
         if len(argv) == 2 and argv[0] == "--added-against":
             added = added_advisories(Path(argv[1]))
             print(json.dumps(added, indent=2))

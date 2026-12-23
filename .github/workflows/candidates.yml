@@ -6,6 +6,7 @@ on:
       - 'deploy/worker/**'
       - 'deploy/external/**'
       - 'scripts/*-candidate.py'
+      - 'fixtures/semgrep-rules.yml'
       - 'scripts/image-audit.py'
       - '.github/workflows/candidates.yml'
   workflow_dispatch:

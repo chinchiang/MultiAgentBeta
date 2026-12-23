@@ -151,6 +151,11 @@ jobs:
       - name: Verify external index and scan the pinned native image offline
         run: |
           python scripts/external-audit.py "${{ matrix.role }}" "${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm64' || 'amd64' }}" "$RUNNER_TEMP/bills" --cache "$RUNNER_TEMP/db"
+      - name: Check the production Semgrep SBOM against OSV
+        if: always() && matrix.role == 'semgrep'
+        run: |
+          python -m pip install --require-hashes -r requirements.lock.txt
+          python scripts/dependency-drift.py --semgrep-sbom "$RUNNER_TEMP/bills/semgrep/inventory.cdx.json" > "$RUNNER_TEMP/bills/semgrep/osv.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -73,7 +73,8 @@ def offline_recipe(role, source):
 def prepare(role, arch, layout):
     recipe, seed, _ = STAGES[role]
     dockerfile = Path(f"deploy/rebuild/Dockerfile.{recipe}")
-    subprocess.run(["docker", "buildx", "build", "--no-cache", "--provenance=false", "--target", seed,
+    subprocess.run(["bash", "scripts/retry-rate-limited.sh", "docker", "buildx", "build",
+                    "--no-cache", "--provenance=false", "--target", seed,
                     "--platform", "linux/" + arch, "--build-arg", "SOURCE_DATE_EPOCH=1797897600",
                     "--output", f"type=oci,tar=false,dest={layout}", "-f", str(dockerfile), "deploy"], check=True)
     manifest, = json.loads((layout / "index.json").read_bytes())["manifests"]
@@ -113,6 +114,7 @@ def build(role, arch, directory, cache, prepared):
         with (directory / "probe.log").open("wb") as out:
             subprocess.run([*isolated, "--hostname", "localhost", "--tmpfs", "/out:mode=1777", "--pids-limit", "256",
                             "--entrypoint", "python3", "-v", f"{ROOT}/scripts/probe-candidate.py:/probe.py:ro",
+                            "-v", f"{ROOT}/fixtures/semgrep-rules.yml:/rules.yml:ro",
                             "-v", f"{ROOT}/deploy/external/check_zap.py:/check_zap.py:ro", loaded,
                             "-I", "/probe.py", role], stdout=out, stderr=subprocess.STDOUT, check=True, timeout=180)
         return result
