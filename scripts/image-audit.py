@@ -1,6 +1,7 @@
 """Inventory locally built Docker images without executing them or mounting the daemon in Trivy."""
 import argparse
 import csv
+import hashlib
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 import json
@@ -17,6 +18,24 @@ from urllib.parse import parse_qs, unquote
 # Trivy 0.77.0, multi-platform index.
 TRIVY = "aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
 ROOT = Path(__file__).resolve().parents[1]
+
+
+RECEIPT_SCHEMA = "vibe-audit/runtime-evidence/v1"
+RECEIPT_FILES = ("inventory.cdx.json", "vulnerabilities.json", "glibc.json")
+
+
+def write_runtime_summary(out, result):
+    """Use the same source and file bindings for native and external runtimes."""
+    revision = os.getenv("GITHUB_SHA")
+    if os.getenv("GITHUB_ACTIONS") == "true" and not re.fullmatch("[a-f0-9]{40}", revision or ""):
+        raise ValueError("Missing audit revision")
+    files = {name: hashlib.sha256((out / name).read_bytes()).hexdigest()
+             for name in RECEIPT_FILES if (out / name).is_file()}
+    if "glibc.json" not in files and os.getenv("GITHUB_ACTIONS") == "true":
+        raise ValueError("Missing glibc receipt")
+    result.update(schema=RECEIPT_SCHEMA, commit=revision, files=files,
+                  manifest_sha256=hashlib.sha256((ROOT / "source-manifest.sha256").read_bytes()).hexdigest())
+    (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
 
 def packages(bill):
@@ -327,7 +346,7 @@ def audit(name, image, out, cache, required_arch=None):
         raise ValueError(f"Debian inventory mismatch for {name}/{arch}: {sorted(observed ^ locked)}")
     result.update(architecture=arch, role=name)
     result["verified_fixed"] = verify_runtime_source(result, out, arch)
-    (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    write_runtime_summary(out, result)
     print(name, image_id, arch, result["severity"], len(result["missing"]), "missing")
     if os.environ.get("GITHUB_ACTIONS") == "true":
         counts = result["severity"]

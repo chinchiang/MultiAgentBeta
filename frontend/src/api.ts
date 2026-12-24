@@ -111,13 +111,16 @@ export async function api<T>(
   path: string,
   body?: unknown,
   method: "GET" | "POST" | "PUT" = body === undefined ? "GET" : "POST",
+  signal?: AbortSignal,
 ): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method,
+    signal,
     credentials: "same-origin",
     headers: headers(path, body !== undefined),
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  signal?.throwIfAborted();
   if (path === "/session" && response.status === 401) {
     setCSRF("");
     throw new Error(
@@ -162,13 +165,14 @@ export async function streamEvents(path: string, onEvent: (name: string) => void
     headers: { ...headers(path, false), Accept: "text/event-stream" },
     signal,
   });
+  signal.throwIfAborted();
   if (response.status === 401) throw endSession();
   if (!response.ok || !response.body) throw await failure(response);
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   for (;;) {
     const { value, done } = await reader.read();
-    if (done) return;
+    if (done || signal.aborted) return;
     buffer += value;
     for (let end = buffer.indexOf("\n\n"); end >= 0; end = buffer.indexOf("\n\n")) {
       const name = buffer
@@ -178,6 +182,7 @@ export async function streamEvents(path: string, onEvent: (name: string) => void
         ?.slice(6)
         .trim();
       buffer = buffer.slice(end + 2);
+      if (signal.aborted) return;
       if (name) onEvent(name);
     }
   }

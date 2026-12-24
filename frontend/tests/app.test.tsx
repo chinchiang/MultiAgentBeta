@@ -287,3 +287,39 @@ describe('App when the operator switches runs before a reply arrives', () => {
     }
   });
 });
+
+describe('App progress lifetime', () => {
+  it('coalesces events during a read and fetches the terminal state immediately', async () => {
+    const run = { ...base, status: 'running' } as Run;
+    serveWith(run, []);
+    render(<App confirm={() => true} prompt={() => null} />);
+    await waitFor(() => expect(streamEvents).toHaveBeenCalled());
+    const [, notify] = vi.mocked(streamEvents).mock.calls.at(-1)!;
+    let finish!: (run: Run) => void;
+    serve.mockImplementationOnce(() => new Promise<Run>(resolve => { finish = resolve; }));
+    const initial = serve.mock.calls.length;
+    notify('progress');
+    notify('progress');
+    notify('done');
+    expect(serve.mock.calls.length).toBe(initial + 1);
+    serveWith({ ...run, status: 'completed' }, []);
+    finish(run);
+    expect(await screen.findByRole('button', { name: '刪除' })).toBeTruthy();
+    expect(serve.mock.calls.length).toBe(initial + 2);
+  });
+
+  it('aborts pending progress reads and ignores obsolete stream callbacks on unmount', async () => {
+    serveWith({ ...base, status: 'running' }, []);
+    const view = render(<App confirm={() => true} prompt={() => null} />);
+    await waitFor(() => expect(streamEvents).toHaveBeenCalled());
+    const [, notify] = vi.mocked(streamEvents).mock.calls.at(-1)!;
+    serve.mockImplementationOnce(() => new Promise(() => {}));
+    notify('progress');
+    const signal = serve.mock.calls.at(-1)!.at(3) as unknown as AbortSignal;
+    view.unmount();
+    expect(signal.aborted).toBe(true);
+    const count = serve.mock.calls.length;
+    notify('progress');
+    expect(serve.mock.calls.length).toBe(count);
+  });
+});

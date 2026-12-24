@@ -280,7 +280,7 @@ def run(role, arch, directory, cache):
                   comparison_manifest=child, comparison_publisher_signature="unverified",
                   recipe=str(recipe.relative_to(ROOT)),
                   reference="deploy/rebuild/semgrep.txt" if role == "semgrep" else labels["org.vibeaudit.zap.jar"])
-    (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    audit["write_runtime_summary"](out, result)
     register = risk_register(prior, result, bill)
     (out / "risk-register.json").write_text(json.dumps(register, indent=2) + "\n", encoding="utf-8")
     vex = audit["openvex"](directory, [role], {role: fixed})

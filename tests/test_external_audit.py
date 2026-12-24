@@ -472,3 +472,26 @@ def test_core_rejects_unknown_modified_removed_or_reintroduced_files(tmp_path):
         files = dict(expected, **{"libs/" + name: "bad"})
         with pytest.raises(ValueError):
             EXTERNAL["check_core"](files, files)
+
+
+def test_release_receipt_binds_raw_files_and_source(tmp_path, monkeypatch):
+    verifier = runpy.run_path(str(ROOT / "scripts/runtime-provenance.py"))
+    revision = "a" * 40
+    monkeypatch.setenv("GITHUB_SHA", revision)
+    summary = dict(role="tools", architecture="arm64", image="sha256:" + "b" * 64, scanner=AUDIT["TRIVY"])
+    for name in ("inventory.cdx.json", "vulnerabilities.json", "glibc.json"):
+        (tmp_path / name).write_bytes(b"{}")
+    AUDIT["write_runtime_summary"](tmp_path, summary)
+    receipt = json.loads((tmp_path / "summary.json").read_bytes())
+    check = verifier["verify_receipt"]
+    check(tmp_path, receipt, revision)
+    with pytest.raises(ValueError):
+        check(tmp_path, receipt, "b" * 40)
+    for key in ("schema", "manifest_sha256", "scanner"):
+        with pytest.raises(ValueError):
+            check(tmp_path, dict(receipt, **{key: "other"}), revision)
+    for name in ("inventory.cdx.json", "vulnerabilities.json", "glibc.json"):
+        (tmp_path / name).write_bytes(b"changed")
+        with pytest.raises(ValueError):
+            check(tmp_path, receipt, revision)
+        (tmp_path / name).write_bytes(b"{}")

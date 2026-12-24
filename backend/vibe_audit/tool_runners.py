@@ -290,7 +290,7 @@ def parse_tool_result(tool_id, result, *, case_id):
 async def run_tool(runtime, tool_id, manifest, case, *, cancel_event, request_hook, lease_hook=None,
                    image_pin=None, repetition=0):
     from .adapters import evaluate_oracle
-    from .fixture_protocol import _ordinary_steps, _sequence, _completed, _observations
+    from .fixture_steps import ordinary_steps, sequence, completed, case_observations
     # Reject an uncompilable case before any positive control reaches the target.
     try:
         # The run's time budget bounds a tool task too, as it does a native http_case.
@@ -300,17 +300,17 @@ async def run_tool(runtime, tool_id, manifest, case, *, cancel_event, request_ho
         reason = str(exc) if isinstance(exc, ToolInputError) else "Case cannot be compiled for this tool"
         return {"tool": tool_id, "status": "blocked", "security_status": "blocked", "reason": reason,
                 "observations": [], "cleanup_confirmed": True}
-    controls = _ordinary_steps(case)[:-1]
+    controls = ordinary_steps(case)[:-1]
     observations = []
     if controls:
-        setup = await _sequence(runtime, manifest, case, controls, cancel_event=cancel_event,
+        setup = await sequence(runtime, manifest, case, controls, cancel_event=cancel_event,
             request_hook=request_hook, lease_hook=lease_hook, repetition=repetition)
-        if not _completed(setup):
+        if not completed(setup):
             return {"tool": tool_id, "status": "inconclusive", "security_status": "inconclusive",
                     "reason": "Positive controls failed before tool dispatch", "observations": [],
                     "cleanup_confirmed": setup.get("cleanup_confirmed") is True,
                     "deployment_changed": setup.get("deployment_changed") is True}
-        observations = _observations(case, setup, repetition)
+        observations = case_observations(case, setup, repetition)
     result = await runtime.execute_tool(spec, manifest=manifest, cancel_event=cancel_event,
         request_hook=request_hook, lease_hook=lease_hook, repetition=repetition)
     normalized = parse_tool_result(tool_id, result, case_id=case["id"])

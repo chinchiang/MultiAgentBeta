@@ -41,7 +41,7 @@ Windows 原生不執行 live 隔離掃描。真實工作流請在 Linux 或 WSL2
 
 ## 系統架構與流程 (Architecture Overview)
 
-下圖依程式實際行為繪製。操作者透過本機控制台呼叫 FastAPI；下圖呈現 live 模式的主要路徑。示範模式使用合成審查與程序內的 fixture，略過外部掃描。評估在 `service.py` 的 LangGraph 圖中依序走過七個階段，每個階段結束時由程式閘門判定能否繼續。各階段經 `stage_answers.py` 決定角色由誰回答、答案留不留，模型回答只經 `answers.py` 取得，由它經 `providers.py` 送出；黑箱請求只能經獨立 supervisor 送往目標；run、job、lease 與證據都寫入 `store.py`。實線是控制與資料流程，虛線是模型呼叫、事件回報與副作用觀測。控制／資料平面與信任邊界見 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，API 與模組契約見 [IMPLEMENTATION.md](IMPLEMENTATION.md)。
+下圖依程式實際行為繪製。操作者透過本機控制台呼叫 FastAPI；下圖呈現 live 模式的主要路徑。示範模式使用合成審查與程序內的 fixture，略過外部掃描。評估在 `workflow.py` 的 LangGraph 圖中依序走過七個階段，每個階段結束時由程式閘門判定能否繼續。各階段經 `stage_answers.py` 決定角色由誰回答、答案留不留，模型回答只經 `answers.py` 取得，由它經 `providers.py` 送出；黑箱請求只能經獨立 supervisor 送往目標；run、job、lease 與證據都寫入 `store.py`。實線是控制與資料流程，虛線是模型呼叫、事件回報與副作用觀測。控制／資料平面與信任邊界見 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，API 與模組契約見 [IMPLEMENTATION.md](IMPLEMENTATION.md)。
 
 ```mermaid
 flowchart TB
@@ -52,7 +52,7 @@ flowchart TB
   UI -->|"建立 session：啟動權杖；其餘 API：cookie ＋ CSRF"| API
   API -.->|"SSE 進度事件"| UI
 
-  subgraph ENG["LangGraph（service.py）"]
+  subgraph ENG["LangGraph（workflow.py）"]
     direction TB
     S0["① intake／preflight<br/>policy・staging・snapshot<br/>模型探測・標準目錄版本"]
     S1["② whitebox<br/>3 位 reviewer 各自審脫敏快照<br/>審查期間依序執行選定的掃描器"]
@@ -116,7 +116,9 @@ MultiAgentBeta/
 │   ├── __main__.py                #   啟動 uvicorn（只聽 127.0.0.1）並印出含權杖的網址
 │   ├── api.py                     #   FastAPI：session／CSRF／Host-Origin、runs、approve-cases、SSE、證據、報告、靜態介面
 │   ├── workspace_api.py           #   專案、模型範本、標準目錄、追溯、複測、裁決、清理確認
-│   ├── service.py                 #   LangGraph 七個階段、閘門呼叫
+│   ├── service.py                 #   階段派工與閘門呼叫
+│   ├── workflow.py                #   LangGraph 階段順序與續跑
+│   ├── interruption.py            #   中斷後的請求與工作結算
 │   ├── closeout.py                #   最終存檔與複測回寫
 │   ├── reporting.py               #   Markdown（中／英）與 SARIF 2.1.0 報告渲染與跳脫
 │   ├── answers.py                 #   一次付費的模型回答：保留額度、計量、驗證與重試、備援代答、模型探測
@@ -134,6 +136,7 @@ MultiAgentBeta/
 │   ├── target_transport.py        #   鎖定數值 IP 的單跳 HTTP(S) 傳輸與統一憑證遮罩
 │   ├── request_rules.py           #   請求規則：送往目標的請求能長什麼樣、能不能送出（header、路徑、身分、scope、來源）
 │   ├── fixture_protocol.py        #   reset／setup／cleanup 協定、測試身分
+│   ├── fixture_steps.py           #   共用的請求序列與觀察結果
 │   ├── effect_collector.py        #   獨立事件序列與 sink 收據
 │   ├── worker_runtime.py          #   controller ＋ 獨立 supervisor、run_scanner、run_case
 │   ├── worker_entry.py            #   supervisor 與 Docker worker 的進入點、Unix socket relay
@@ -261,7 +264,7 @@ Tool integrations use bounded, fixed cases. This version has no arbitrary site e
 
 ## Architecture Overview
 
-The diagram follows what the code actually does. The operator calls FastAPI from the local console; the live path follows the seven stages of the LangGraph graph in `service.py` in order, and a code gate decides at the end of each stage whether it may continue. Stages go through `stage_answers.py`, which decides who answers a role and whether the answer is kept; model answers come only through `answers.py`, which sends through `providers.py`; black-box requests reach the target only through the independent supervisor; runs, jobs, leases and evidence are written to `store.py`. Demo uses synthetic reviews and in-process fixtures and skips external scanners. Solid lines are control and data flow; dashed lines are model calls, event reporting and side-effect observation. Control/data planes and trust boundaries are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); API and module contracts are in [IMPLEMENTATION.md](IMPLEMENTATION.md).
+The diagram follows what the code actually does. The operator calls FastAPI from the local console; the live path follows the seven stages of the LangGraph graph in `workflow.py` in order, and a code gate decides at the end of each stage whether it may continue. Stages go through `stage_answers.py`, which decides who answers a role and whether the answer is kept; model answers come only through `answers.py`, which sends through `providers.py`; black-box requests reach the target only through the independent supervisor; runs, jobs, leases and evidence are written to `store.py`. Demo uses synthetic reviews and in-process fixtures and skips external scanners. Solid lines are control and data flow; dashed lines are model calls, event reporting and side-effect observation. Control/data planes and trust boundaries are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); API and module contracts are in [IMPLEMENTATION.md](IMPLEMENTATION.md).
 
 ```mermaid
 flowchart TB
@@ -272,7 +275,7 @@ flowchart TB
   UI -->|"Open session: startup token; other API calls: cookie + CSRF"| API
   API -.->|"SSE progress events"| UI
 
-  subgraph ENG["LangGraph (service.py)"]
+  subgraph ENG["LangGraph (workflow.py)"]
     direction TB
     S0["① intake / preflight<br/>policy · staging · snapshot<br/>model probes · standards catalog version"]
     S1["② whitebox<br/>3 reviewers each read the redacted snapshot<br/>selected scanners run in sequence alongside reviews"]
@@ -336,7 +339,9 @@ MultiAgentBeta/
 │   ├── __main__.py                #   starts uvicorn (127.0.0.1 only) and prints the URL with the token
 │   ├── api.py                     #   FastAPI: session/CSRF/Host-Origin, runs, approve-cases, SSE, evidence, reports, static UI
 │   ├── workspace_api.py           #   projects, model templates, standards catalog, trace, retest, decisions, cleanup attestation
-│   ├── service.py                 #   the seven LangGraph stages, gate calls
+│   ├── service.py                 #   Stage handlers and gates
+│   ├── workflow.py                #   LangGraph ordering and resume
+│   ├── interruption.py            #   Interrupted job reconciliation
 │   ├── closeout.py                #   Final persistence and retest write-back
 │   ├── reporting.py               #   Markdown (Chinese/English) and SARIF 2.1.0 report rendering and escaping
 │   ├── answers.py                 #   One paid model answer: reservation, metering, validation and retry, fallback answers, model probes
@@ -354,6 +359,7 @@ MultiAgentBeta/
 │   ├── target_transport.py        #   IP-pinned single-hop HTTP(S) transport and credential redaction
 │   ├── request_rules.py           #   request rules: what a request to the target may look like and whether it may be sent (headers, path, identity, scope, provenance)
 │   ├── fixture_protocol.py        #   reset/setup/cleanup protocol, test identities
+│   ├── fixture_steps.py           #   Shared request sequences and observations
 │   ├── effect_collector.py        #   independent event sequence and sink receipts
 │   ├── worker_runtime.py          #   controller + independent supervisor, run_scanner, run_case
 │   ├── worker_entry.py            #   supervisor and Docker worker entry points, Unix socket relay

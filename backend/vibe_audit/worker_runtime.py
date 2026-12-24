@@ -215,6 +215,31 @@ CREATE_BUDGET=45
 TEARDOWN_BUDGET=40
 
 
+async def _grant_allowed(hook, message, stop, cancel_event, deadline):
+    """Deny on revocation, cancellation, a failed policy check or a stale grant."""
+    signals = [stop] if cancel_event is None else [stop, cancel_event]
+
+    def active():
+        return asyncio.get_running_loop().time() < deadline and not any(event.is_set() for event in signals)
+
+    if not active():
+        return False
+    check = asyncio.ensure_future(hook(method=message["method"], path=message["path"],
+                                       case_id=message.get("case_id"), identity=message.get("identity"),
+                                       purpose=message.get("purpose")))
+    tasks = [check, *(asyncio.create_task(event.wait()) for event in signals)]
+    try:
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        if check not in done:
+            return False
+        await check
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    return active()
+
+
 def task_budget(timeout):
     """Seconds from lease issue until a supervisor that honors its own limits has journaled its result."""
     return STARTUP_BUDGET+timeout+min(CREATE_BUDGET,timeout)+TEARDOWN_BUDGET
@@ -504,7 +529,12 @@ class WorkerRuntime:
             # From here on the supervisor exists and the work directory holds unredacted
             # input: any failure must run the teardown below, or the process and its
             # container, socket and files outlive this call.
-            await send(initial)
+            # The supervisor may spend the same bounded startup and create budget the
+            # lease allows, then its teardown: a shorter controller deadline would abandon
+            # a healthy worker and invent an unknown outcome for a task it never let finish.
+            deadline=asyncio.get_running_loop().time()+task_budget(spec["timeout_seconds"])+5
+            async with asyncio.timeout_at(deadline):
+                await send(initial)
             async def heartbeat():
                 transient=0
                 while not stop.is_set():
@@ -531,6 +561,7 @@ class WorkerRuntime:
                     except Exception:
                         # The revoke can fail for the same reason the renewals did; the
                         # heartbeat must still end quietly so the teardown below runs.
+                        stop.set()
                         await self._revoke(cap,"Controller revoked worker lease")
                         try: await send({"kind":"cancel"})
                         except Exception: pass
@@ -544,37 +575,38 @@ class WorkerRuntime:
                 while data:=await proc.stderr.read(8192):
                     total+=len(data)
                     if total>256*1024:
+                        stop.set()
                         await self._revoke(cap,"Supervisor stderr limit exceeded")
                         # Keep draining, so a chatty supervisor cannot block on a full pipe until the deadline.
                         while await proc.stderr.read(8192): pass
                         return
             beat=asyncio.create_task(heartbeat())
             errors=asyncio.create_task(drain_stderr())
-            # The supervisor may spend the same bounded startup and create budget the
-            # lease allows, then its teardown: a shorter controller deadline would abandon
-            # a healthy worker and invent an unknown outcome for a task it never let finish.
-            deadline=asyncio.get_running_loop().time()+task_budget(spec["timeout_seconds"])+5
-            while True:
-                raw=await asyncio.wait_for(proc.stdout.readline(),max(.1,deadline-asyncio.get_running_loop().time()))
-                if not raw: break
-                message=json.loads(raw)
-                if message.get("kind")=="request":
-                    allow=False
-                    try:
-                        if cancel_event is not None and cancel_event.is_set(): raise WorkerBlocked("Cancelled")
-                        await request_hook(method=message["method"],path=message["path"],case_id=message.get("case_id"),identity=message.get("identity"),purpose=message.get("purpose"))
-                        allow=True
-                    except Exception: pass
-                    await send({"kind":"grant","request_id":message["request_id"],"allow":allow})
-                elif message.get("kind")=="result": result=message["result"];break
+            async with asyncio.timeout_at(deadline):
+                while True:
+                    raw=await proc.stdout.readline()
+                    if not raw: break
+                    message=json.loads(raw)
+                    if message.get("kind")=="request":
+                        try:
+                            allow = await _grant_allowed(request_hook, message, stop, cancel_event, deadline)
+                        except Exception:
+                            allow = False
+                        await send({"kind":"grant","request_id":message["request_id"],"allow":allow})
+                    elif message.get("kind")=="result": result=message["result"];break
         except (Exception,asyncio.CancelledError) as exc:
             note_failure(f"worker {cap['task_id']} supervision",exc)
             await self._revoke(cap,"Controller stopped awaiting worker")
-            try: await send({"kind":"cancel"})
-            except Exception: pass
+            try:
+                async with asyncio.timeout(1):
+                    await send({"kind": "cancel"})
+            except Exception:
+                pass
         finally:
             stop.set()
-            if beat: await asyncio.gather(beat,return_exceptions=True)
+            if beat:
+                beat.cancel()
+                await asyncio.gather(beat, return_exceptions=True)
             if proc.stdin and not proc.stdin.is_closing(): proc.stdin.close()
             try: await asyncio.wait_for(asyncio.shield(proc.wait()),TEARDOWN_BUDGET)
             except TimeoutError: pass  # Independent guardian remains responsible for teardown.

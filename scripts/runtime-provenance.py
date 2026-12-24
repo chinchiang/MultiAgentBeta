@@ -8,6 +8,7 @@ import re
 import runpy
 
 ROOT = Path(__file__).resolve().parents[1]
+AUDIT = runpy.run_path(str(ROOT / "scripts/image-audit.py"))
 RECIPES = {
     "worker": "worker/Dockerfile",
     "tools": "worker/Dockerfile.tools.locked",
@@ -26,6 +27,14 @@ def sha(path):
 
 def read(path):
     return json.loads(path.read_bytes())
+
+
+def verify_receipt(folder, summary, revision):
+    expected = {name: sha(folder / name) for name in AUDIT["RECEIPT_FILES"]}
+    if (summary.get("schema") != AUDIT["RECEIPT_SCHEMA"] or summary.get("commit") != revision
+            or summary.get("scanner") != AUDIT["TRIVY"] or summary.get("files") != expected
+            or summary.get("manifest_sha256") != sha(ROOT / "source-manifest.sha256")):
+        raise ValueError("Mismatched runtime receipt")
 
 
 def identity(summary, bill, scan, role, arch):
@@ -47,10 +56,11 @@ def collect(root, revision):
             prefix = f"external-{role}" if role in {"zap", "semgrep"} else "image-audit"
             folder = root / f"{prefix}-{revision}-{runner}" / role
             summary = read(folder / "summary.json")
+            verify_receipt(folder, summary, revision)
             bill = folder / "inventory.cdx.json"
             scan = folder / "vulnerabilities.json"
             image = identity(summary, read(bill), read(scan), role, arch)
-            row = dict(role=role, architecture=arch, image=image, recipe=recipe, scanner=summary["scanner"],
+            row = dict(summary_sha256=sha(folder / "summary.json"), role=role, architecture=arch, image=image, recipe=recipe, scanner=summary["scanner"],
                        recipe_sha256=sha(ROOT / "deploy" / recipe), inventory_sha256=sha(bill), scan_sha256=sha(scan),
                        blocked=summary["blocked"], severity=summary["severity"])
             proof = read(folder / "glibc.json")
@@ -101,7 +111,7 @@ def collect(root, revision):
             rows.append(row)
     if len({row["image"] for row in rows}) != 16:
         raise ValueError("Missing or repeated runtime image")
-    return dict(commit=revision, manifest_sha256=sha(ROOT / "source-manifest.sha256"), runtimes=rows)
+    return dict(schema=AUDIT["RECEIPT_SCHEMA"], commit=revision, manifest_sha256=sha(ROOT / "source-manifest.sha256"), runtimes=rows)
 
 
 if __name__ == "__main__":

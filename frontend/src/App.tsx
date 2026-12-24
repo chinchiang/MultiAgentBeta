@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SessionEnded, api, endSession, forgetStartupToken, onSessionEnded, setCSRF, streamEvents } from "./api";
+import { SessionEnded, api, forgetStartupToken, onSessionEnded, setCSRF } from "./api";
+import { useRunProgress } from "./useRunProgress";
 import { CapabilitiesView } from "./capabilities";
 import { CreateForm } from "./create-form";
 import { setLang, t, useLang } from "./i18n";
@@ -93,67 +94,7 @@ export default function App({
   useEffect(() => {
     void connect();
   }, [connect]);
-  // Polling follows the selected run's identity and status, not every refresh of its record.
-  const selectedId = selected?.id;
-  const selectedStatus = selected?.status;
-  useEffect(() => {
-    if (!selectedId || !["created", "running", "cancelling"].includes(selectedStatus ?? "")) return;
-    let active = true;
-    let fetching = false;
-    // Failed refreshes back off up to 30 s and report once, not every tick.
-    let delay = 2500;
-    let timer = 0;
-    const refresh = async () => {
-      if (fetching) return;
-      fetching = true;
-      try {
-        const run = await api<Run>(`/runs/${encodeURIComponent(selectedId)}`);
-        if (active) {
-          syncRun(run);
-          delay = 2500;
-        }
-      } catch (e) {
-        // An ended session has already taken the console back to the startup-URL card.
-        if (active && !(e instanceof SessionEnded)) {
-          if (delay === 2500)
-            setError(
-              t(
-                `更新中斷：${e instanceof Error ? e.message : "連線失敗"}。重新連線後可查看已保存進度。`,
-                `Updates stopped: ${e instanceof Error ? e.message : "connection failed"}. Reconnect to see the saved progress.`,
-              ),
-            );
-          delay = Math.min(delay * 2, 30000);
-        }
-      } finally {
-        fetching = false;
-      }
-    };
-    const tick = async () => {
-      await refresh();
-      if (active) timer = window.setTimeout(tick, delay);
-    };
-    const stream = new AbortController();
-    // Polling below keeps the view current if the event stream drops.
-    streamEvents(
-      `/runs/${encodeURIComponent(selectedId)}/events`,
-      (name) => {
-        if (name === "expired") {
-          stream.abort();
-          endSession();
-          return;
-        }
-        void refresh();
-        if (name === "done") stream.abort();
-      },
-      stream.signal,
-    ).catch(() => {});
-    timer = window.setTimeout(tick, delay);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      stream.abort();
-    };
-  }, [selectedId, selectedStatus, syncRun]);
+  useRunProgress(selected?.id, selected?.status, syncRun, setError);
   async function selectRun(run: RunSummary) {
     wanted.current = run.id;
     setBusy("load");
