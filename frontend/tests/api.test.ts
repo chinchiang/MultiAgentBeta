@@ -187,3 +187,29 @@ describe('streamEvents', () => {
     await expect(streamEvents('/runs/1/events', () => {}, new AbortController().signal)).rejects.toThrow('禁止');
   });
 });
+
+it('preserves the cancellation reason during JSON decoding', async () => {
+  const { api } = await fresh();
+  const controller = new AbortController();
+  const response = json({});
+  vi.spyOn(response, 'json').mockImplementation(async () => {
+    controller.abort();
+    return { stale: true };
+  });
+  fetchMock.mockResolvedValueOnce(response);
+  await expect(api('/runs/1', undefined, 'GET', controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+});
+
+it('cancels a stream with an unterminated event before buffering the next chunk', async () => {
+  const { streamEvents } = await fresh();
+  const cancel = vi.fn();
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('event: ' + 'x'.repeat(65536)));
+    },
+    cancel,
+  });
+  fetchMock.mockResolvedValueOnce(new Response(body));
+  await streamEvents('/runs/1/events', vi.fn(), new AbortController().signal);
+  expect(cancel).toHaveBeenCalledOnce();
+}, 1500);

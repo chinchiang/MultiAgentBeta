@@ -42,10 +42,9 @@ SQL = {
     "create_tasks": "CREATE TABLE IF NOT EXISTS worker_tasks (id TEXT PRIMARY KEY, idempotency_key TEXT UNIQUE NOT NULL, lease_id TEXT NOT NULL, state TEXT NOT NULL, payload TEXT NOT NULL)",
     "create_dispatches": "CREATE TABLE IF NOT EXISTS worker_dispatches (task_id TEXT NOT NULL, request_id TEXT NOT NULL, request_hash TEXT NOT NULL, state TEXT NOT NULL, result_hash TEXT, PRIMARY KEY(task_id,request_id))",
     "lease": "SELECT token_hash,renew_hash,binding,expires,deadline,max_requests,used_requests,worker_id,state FROM worker_leases WHERE id=?",
-    "task_state_by_key": "SELECT state FROM worker_tasks WHERE idempotency_key=?",
     "task_by_key": "SELECT state,payload FROM worker_tasks WHERE idempotency_key=?",
     "insert_lease": "INSERT INTO worker_leases VALUES (?,?,?,?,?,?,?,?,?,?)",
-    "insert_task": "INSERT INTO worker_tasks VALUES (?,?,?,?,?)",
+    "insert_task": "INSERT INTO worker_tasks VALUES (?,?,?,?,?) ON CONFLICT(idempotency_key) DO NOTHING",
     "claim": "UPDATE worker_leases SET worker_id=?,state='active' WHERE id=?",
     "renew": "UPDATE worker_leases SET expires=? WHERE id=?",
     "task_lease_state": "SELECT lease_id,state FROM worker_tasks WHERE id=?",
@@ -168,10 +167,11 @@ class LeaseStore:
         with self._transaction():
             now = self._now()
             key = self._idempotency_key(binding)
-            if self._sql(self.sql["task_state_by_key"], (key,)).fetchone():
+            # The unique constraint arbitrates concurrent issuers in this transaction.
+            inserted = self._sql(self.sql["insert_task"], (task_id,key,lease_id,"prepared",json.dumps({"binding":binding})))
+            if not inserted.rowcount:
                 raise LeaseError("Task already exists; prepared/sent/finished/unknown tasks are never implicitly replayed")
             self._sql(self.sql["insert_lease"], (lease_id,_secret_hash(token),_secret_hash(renewal),json.dumps(binding),now+ttl_seconds,now+max_seconds,max_requests,0,None,"issued"))
-            self._sql(self.sql["insert_task"], (task_id,key,lease_id,"prepared",json.dumps({"binding":binding})))
         return {"id":lease_id,"task_id":task_id,"token":token,"renewal_token":renewal,"binding":binding,"ttl_seconds":ttl_seconds,"max_seconds":max_seconds,"max_requests":max_requests}
 
     def finished_result(self, *, run_id, case_hash, threat_hash, manifest_hash, operation, repetition, spec_hash=None):

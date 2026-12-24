@@ -69,7 +69,7 @@ flowchart TB
 | React 控制台 | `frontend/src`（建置到 `frontend/dist`，由 FastAPI 提供） |
 | FastAPI：session／CSRF／scope | `api.py`、`workspace_api.py`；`api.py` 處理 `GET /api/runs/{id}/events` 的 session 與 SSE 格式 |
 | 進度串流 | `progress.py` 訂閱通知、讀取事件及判斷結束條件 |
-| 指揮與 LangGraph 階段 | `service.py` 派工，`workflow.py` 按 `STAGES` 建圖，`interruption.py` 核對中斷狀態，`closeout.py` 負責最終存檔與複測回寫 |
+| 指揮與 LangGraph 階段 | `service.py` 派工，`workflow.py` 按 `STAGES` 建圖，`interruption.py` 核對中斷狀態並補存最終結果，`closeout.py` 負責最終存檔與複測回寫 |
 | 模型閘道・每個代理的 profile | `stage_answers.py`（`StageAnswers`：角色由誰回答、答案通過階段檢查才保留、續跑沿用）、`answers.py`（`ModelAnswers`：保留額度、計量、驗證與有界重試、操作者設定的備援）、`providers.py`（`LiteLLMPort`：經 LiteLLM 送出一次，無隱性 fallback） |
 | 確定性閘門 | `policy.py`（manifest、whitebox、threat、case 閘門與 `authorize`）、`contracts.py`、`domain.py`；請求規則（header、路徑、身分、執行範圍、來源與請求計畫）在 `request_rules.py`，封存後的 `authorize`、supervisor 與 fixture 序列都比對案例的請求計畫；標準 ID 目錄在 `catalog.py`，目錄與 benchmark 檔案的 JSON schema 在 `schemas.py` |
 | 獨立 supervisor ＋ 持久 lease | `worker_runtime.py`、`lease.py`；只依賴標準函式庫的鎖定數值 IP 單跳傳輸與統一憑證遮罩在 `target_transport.py`；origin 與憑證綁定、請求組裝、案例執行與 oracle 在 `adapters.py` |
@@ -100,9 +100,11 @@ API 只監聽 127.0.0.1。瀏覽器透過將啟動權杖——以啟動 URL 的 
 
 ## 隔離與復原
 
+多個連線同時核發相同工作時，資料庫以冪等鍵（idempotency key）的唯一約束選出一筆工作。工作與租約在同一筆交易內提交。競爭失敗的連線不會取得新租約。工作已送出後若失去執行者，撤銷租約會將未確認結果標成 `outcome_unknown`，禁止自動重送。
+
 `fixture_protocol.py` 管理靶場準備與清理並呼叫 `tool_runners.py`。兩者共用 `fixture_steps.py` 驗證已封存的請求步驟及整理觀察結果。授權期間收到取消訊號或租約撤銷訊號，控制端拒絕放行。已送出而沒有結果的請求保留為結果未知，不能由續跑自動重送。
 
-控制台以 `useRunProgress.ts` 管理事件串流與輪詢。每次只允許一筆更新讀取，讀取期間到達的事件合併成一次後續更新。單次讀取限時 15 秒，失敗後退避至最多 30 秒，切換評估或工作階段失效時終止訂閱與讀取。
+控制台以 `useRunProgress.ts` 管理事件串流與輪詢。每次只允許一筆更新讀取，讀取期間到達的事件合併成一次後續更新。單次讀取限時 15 秒，失敗後退避至最多 30 秒，切換評估或工作階段失效時終止訂閱與讀取。事件長度超過 65,536 個 UTF-16 碼元時關閉串流，繼續輪詢。
 
 Linux Docker worker 的 whitebox 使用非 root 的 UID 65532，blackbox 使用 UID 65533，並搭配移除的 capabilities、唯讀檔案系統、資源／輸出上限與 network none。Docker daemon 沒有套用 seccomp profile 時，runtime 拒絕使用，並記錄 daemon 啟用了哪些安全選項（AppArmor、user namespace、rootless）；kernel 漏洞仍可能逃出容器。只有 whitebox 會收到不可變的原始碼 staging 掛載；staging 產生兩份副本，只有 gitleaks 掛含機密檔的那份，semgrep 與 OSV 掛不含機密檔的那份（機密檔的判斷與模型 snapshot 相同），被攻破的掃描器只能帶出它讀得到的內容。工具輸出寫入容器內有大小上限的 tmpfs，而非主機目錄。私密的 staging 副本（為掃描器保留儲存庫的機密檔案）會在 whitebox 階段完成時以及每次嘗試結束、blocked、failed 或 cancelled 時刪除；啟動時，磁碟上留下的任何副本都會被移除。恢復執行的掃描會重新 stage 原始碼，且必須與凍結的 intake 完全一致，否則 run 會停止。intake 略過的目錄（建置輸出、相依套件、.git、連結）會記錄為省略項目，因為掃描器和模型都看不到它們；依名稱略過的建置輸出目錄（build、dist、.next）裡若有 snapshot 會讀的檔案，改記為缺口，因為受測儲存庫可以把程式藏在那裡（搜尋有上限，走不完或讀不了也記為缺口）。每個 worker 在主機上的工作目錄會在確認清理後刪除；清理未確認時目錄留給操作者處理，supervisor 結束後，控制器會依這個 run 的全部憑證重新遮蔽留在裡面的 supervisor 紀錄（supervisor 從不持有模型金鑰，目標回顯的模型金鑰只有控制器遮得掉）。兩種 worker 都不會取得 Docker socket 或目標憑證。具特權的操作者分別供應映像與離線資料；掃描絕不會拉取映像或安裝相依套件。
 
@@ -198,7 +200,7 @@ Each node above maps to code in `backend/vibe_audit/` (or the named directory). 
 | React console | `frontend/src` (built into `frontend/dist`, served by FastAPI) |
 | FastAPI: session / CSRF / scope | `api.py`, `workspace_api.py`; `api.py` handles the session and SSE framing for `GET /api/runs/{id}/events` |
 | Progress feed | `progress.py` subscribes to notifications, reads events and determines when to finish |
-| Commander and LangGraph stages | `service.py` dispatches, `workflow.py` builds the graph from `STAGES`, `interruption.py` reconciles lost attempts, `closeout.py` for final persistence and retest write-back |
+| Commander and LangGraph stages | `service.py` dispatches, `workflow.py` builds the graph from `STAGES`, `interruption.py` reconciles lost attempts and retries unsaved final states, `closeout.py` for final persistence and retest write-back |
 | Model gateway · per-agent profiles | `stage_answers.py` (`StageAnswers`: who answers a role, an answer kept only once it passes the stage's checks and reused on resume), `answers.py` (`ModelAnswers`: reservation, metering, validation and the bounded retry, the operator's fallback), `providers.py` (`LiteLLMPort`: one send through LiteLLM, no implicit fallback) |
 | Deterministic gates | `policy.py` (manifest, whitebox, threat and case gates and `authorize`), `contracts.py`, `domain.py`; the request rules (headers, path, identity, run scope, source and the request plan) in `request_rules.py`, and after sealing `authorize`, the supervisor and the fixture sequence all match the case's request plan; the standards ID catalog in `catalog.py`, the JSON schemas of catalog and benchmark files in `schemas.py` |
 | Independent supervisor + persistent lease | `worker_runtime.py`, `lease.py`; standard-library-only numeric-IP-pinned single-hop transport and unified credential redaction in `target_transport.py`; origin and credential bindings, request preparation, case execution and oracles in `adapters.py` |
@@ -229,9 +231,11 @@ Standards classify threats and requirements; they do not create compliance autom
 
 ## Isolation and recovery
 
+Concurrent issuers compete on the unique task idempotency key. The winning task and lease commit together. Losing connections receive no lease. Revoking a lost worker's lease after dispatch marks outstanding results `outcome_unknown` and prevents automatic replay.
+
 `fixture_protocol.py` handles setup and cleanup and calls `tool_runners.py`. Both use `fixture_steps.py` to validate sealed requests and collect observations. The controller denies a pending grant on cancellation or revocation. Sent requests with missing results remain unknown and cannot be replayed by resuming.
 
-The console uses `useRunProgress.ts` for event streaming and polling. Events during a read trigger one follow-up read. Each read has a 15-second timeout and failures back off to 30 seconds. Switching runs or ending the session cancels the subscription and pending read.
+The console uses `useRunProgress.ts` for event streaming and polling. An event exceeding 65,536 UTF-16 code units closes the stream and leaves polling active. Events during a read trigger one follow-up read. Each read has a 15-second timeout and failures back off to 30 seconds. Switching runs or ending the session cancels the subscription and pending read.
 
 Linux Docker workers use nonroot UID 65532 for whitebox and 65533 for blackbox, dropped capabilities, read-only filesystems, resource/output limits and network none. The runtime refuses a Docker daemon that applies no seccomp profile, and records which daemon security options (AppArmor, user namespaces, rootless) were active; a kernel vulnerability can still break out of a container. Only whitebox receives the immutable source staging mount; staging makes two copies, and only gitleaks mounts the one holding the secret files, while semgrep and OSV mount the one without them (secret files are told apart as the model snapshot tells them), since a subverted scanner can only carry out what it can read. Tool output goes to a size-bounded in-container tmpfs, not a host directory. The private staging copy (which keeps the repository's secret files for the scanners) is deleted when the whitebox stage completes and whenever an attempt ends, blocked, failed or cancelled; at startup any copy left on disk is removed. A resumed scan restages the source and must match the frozen intake exactly, or the run stops. Directories the intake skips (build output, dependencies, .git, links) are recorded as omissions, because neither scanners nor models see them; a build-output directory skipped by name (build, dist, .next) that holds a file the snapshot would read is a gap instead, since the repository under test could hide code there (the search is bounded, and one it cannot finish or read is a gap too). Each worker's host work directory is deleted after confirmed cleanup; while cleanup is unconfirmed the directory stays for the operator, and once the supervisor has exited the controller redacts the supervisor record left in it with every credential of the run (the supervisor never holds the model keys, so only the controller can remove one a target echoed). Neither worker gets the Docker socket or target credentials. The privileged operator provisions images and offline data separately; scans never pull images or install dependencies.
 

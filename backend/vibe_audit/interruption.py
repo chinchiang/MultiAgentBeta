@@ -2,7 +2,11 @@
 
 from datetime import datetime
 
+from .diagnostics import note_failure
 from .messages import zh
+from .store import RunConflict
+
+LOST_RESULT = "The workflow stopped before this request's result was recorded; its outcome is unknown"
 
 
 def interrupted(store, run, restarted):
@@ -83,3 +87,64 @@ def settle_sent_jobs(store, run, reason):
         store.finish_job(job["id"], execution, run)
         settled += 1
     return settled
+
+
+def recover(store, run_id, *, unsaved, busy):
+    """Before acting on a run no attempt in this controller holds, settle what a lost last save left behind.
+
+    A run whose start is being prepared is held too: it is stored as running before its attempt is registered.
+    Only that start's own preparation recovers it.
+
+    A finished attempt whose final save failed is saved now. Without that state (the store says running or
+    cancelling, yet nothing runs it) the stored run is closed as a restart would close it. A job still marked sent
+    is settled whatever the run's status: with no attempt holding it, its result will never be recorded. Raises
+    while the store is still unreachable, so the action fails instead of acting on the stale row.
+
+    Held under the store's own lock: reconcile recovers from a worker thread that already holds it, and a second
+    lock taken in the other order on the event loop would deadlock the console."""
+    with store.lock:
+        if busy():
+            return
+        if run_id in unsaved and flush_unsaved(store, unsaved, run_id):
+            return
+        run = store.get(run_id)
+        # A cancelling run still waiting for worker cleanup is not lost: only an operator reconcile ends it.
+        if (
+            run["status"] == "running"
+            or run["status"] == "cancelling"
+            and not run.get("workers_pending_cleanup")
+        ):
+            store.claim_controller()
+            interrupted(store, run, restarted=False)
+        else:
+            settle_sent_jobs(store, run, LOST_RESULT)
+
+
+def flush_unsaved(store, unsaved, run_id=None):
+    """Save the final state of finished attempts whose last save failed: run_id's, raising if it still cannot, or
+    every one, logging each that cannot (at shutdown). The requests their closing could not settle are settled
+    first: a request sent without a recorded result must reach the exports.
+
+    A final state another save has overtaken (RunConflict) can never be saved: it is dropped, and the stored run
+    is then closed as an interrupted attempt would be. Returns whether run_id's final state was saved."""
+    with store.lock:
+        for key in [run_id] if run_id is not None else list(unsaved):
+            pending = unsaved.get(key)
+            if pending is None:
+                continue
+            try:
+                settle_sent_jobs(store, pending, LOST_RESULT)
+                store.save(pending)
+            except RunConflict as exc:
+                note_failure(f"run {key} unsaved final state overtaken", exc)
+                unsaved.pop(key, None)
+                if run_id is not None:
+                    return False
+                continue
+            except Exception as exc:
+                if run_id is not None:
+                    raise
+                note_failure(f"run {key} unsaved final state", exc)
+                continue
+            unsaved.pop(key, None)
+        return True

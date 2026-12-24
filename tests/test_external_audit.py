@@ -479,7 +479,7 @@ def test_release_receipt_binds_raw_files_and_source(tmp_path, monkeypatch):
     revision = "a" * 40
     monkeypatch.setenv("GITHUB_SHA", revision)
     summary = dict(role="tools", architecture="arm64", image="sha256:" + "b" * 64, scanner=AUDIT["TRIVY"])
-    for name in ("inventory.cdx.json", "vulnerabilities.json", "glibc.json"):
+    for name in ("inventory.cdx.json", "vulnerabilities.json", "glibc.json", "sqlite.json", "measured.cdx.json", "declared.cdx.json", "origins.json"):
         (tmp_path / name).write_bytes(b"{}")
     AUDIT["write_runtime_summary"](tmp_path, summary)
     receipt = json.loads((tmp_path / "summary.json").read_bytes())
@@ -490,8 +490,29 @@ def test_release_receipt_binds_raw_files_and_source(tmp_path, monkeypatch):
     for key in ("schema", "manifest_sha256", "scanner"):
         with pytest.raises(ValueError):
             check(tmp_path, dict(receipt, **{key: "other"}), revision)
-    for name in ("inventory.cdx.json", "vulnerabilities.json", "glibc.json"):
+    for name in ("inventory.cdx.json", "vulnerabilities.json", "glibc.json", "sqlite.json", "measured.cdx.json", "declared.cdx.json", "origins.json"):
         (tmp_path / name).write_bytes(b"changed")
         with pytest.raises(ValueError):
             check(tmp_path, receipt, revision)
         (tmp_path / name).write_bytes(b"{}")
+
+
+def test_semgrep_receipt_requires_clean_osv_for_the_pinned_version(tmp_path, monkeypatch):
+    check = runpy.run_path(str(ROOT / "scripts/runtime-provenance.py"))["verify_receipt"]
+    revision = "b" * 40
+    monkeypatch.setenv("GITHUB_SHA", revision)
+    summary = dict(role="semgrep", scanner=AUDIT["TRIVY"])
+    for name in ("inventory.cdx.json", "vulnerabilities.json", "glibc.json", "core.json"):
+        (tmp_path / name).write_bytes(b"{}")
+    clean = dict(package="semgrep", version="1.190.0", advisories=[])
+    for row in (clean, dict(clean, version="0"), dict(clean, advisories=[{"id": "synthetic"}])):
+        (tmp_path / "osv.json").write_text(json.dumps([row]))
+        AUDIT["write_runtime_summary"](tmp_path, summary)
+        if row == clean:
+            check(tmp_path, summary, revision)
+            (tmp_path / "core.json").write_bytes(b"changed")
+            with pytest.raises(ValueError):
+                check(tmp_path, summary, revision)
+        else:
+            with pytest.raises(ValueError):
+                check(tmp_path, summary, revision)

@@ -132,10 +132,17 @@ export async function api<T>(
   }
   // Every other route answers 401 only when the session is gone (a wrong CSRF token is a 403).
   if (response.status === 401) throw endSession();
-  if (!response.ok) throw await failure(response);
+  if (!response.ok) {
+    const error = await failure(response);
+    signal?.throwIfAborted();
+    throw error;
+  }
   try {
-    return (await response.json()) as T;
+    const value = (await response.json()) as T;
+    signal?.throwIfAborted();
+    return value;
   } catch {
+    signal?.throwIfAborted();
     throw new Error(
       t(
         `無法讀取服務回應（HTTP ${response.status}）。請確認本地 API 已啟動。`,
@@ -169,12 +176,15 @@ export async function streamEvents(path: string, onEvent: (name: string) => void
   if (response.status === 401) throw endSession();
   if (!response.ok || !response.body) throw await failure(response);
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  // Only event names are used. Stop a malformed stream and let polling continue.
+  const limit = 65536;
   let buffer = "";
   for (;;) {
     const { value, done } = await reader.read();
     if (done || signal.aborted) return;
     buffer += value;
     for (let end = buffer.indexOf("\n\n"); end >= 0; end = buffer.indexOf("\n\n")) {
+      if (end > limit) return reader.cancel();
       const name = buffer
         .slice(0, end)
         .split("\n")
@@ -185,5 +195,6 @@ export async function streamEvents(path: string, onEvent: (name: string) => void
       if (signal.aborted) return;
       if (name) onEvent(name);
     }
+    if (buffer.length > limit) return reader.cancel();
   }
 }

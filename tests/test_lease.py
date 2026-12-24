@@ -563,3 +563,44 @@ def test_forget_run_deletes_only_the_ended_leases_of_that_run(leases):
     assert _lease_rows(store)["worker_leases"]==kept
     # The live leases of the run still work: forgetting never ends a worker's authority.
     assert store.validate(active,"w3")["state"]=="active"
+
+
+def test_concurrent_issue_dispatch_and_worker_loss(leases):
+    store, db = leases
+    run_id = uuid.uuid4().hex
+    workers = [db.open() for _ in range(6)]
+    start = threading.Barrier(len(workers), timeout=10)
+
+    def attempt(connection):
+        start.wait()
+        try:
+            return issue(connection, run_id=run_id, ttl_seconds=10)
+        except LeaseError as exc:
+            assert "already exists" in str(exc)
+            return None
+
+    def dispatch(connection):
+        start.wait()
+        try:
+            connection.reserve_dispatch(cap, "winner", "same", {"path": "/authorized"})
+            return True
+        except LeaseError as exc:
+            assert "already journaled" in str(exc)
+            return False
+
+    try:
+        with ThreadPoolExecutor(len(workers)) as pool:
+            cap, = [c for c in pool.map(attempt, workers) if c]
+            store.claim(cap, "winner")
+            assert sum(pool.map(dispatch, workers)) == 1
+            assert store.validate(cap, "winner")["used_requests"] == 1
+    finally:
+        for worker in workers:
+            worker.close()
+    store.revoke(cap["id"], "lost worker")
+    assert store.task(cap["task_id"])["state"] == "outcome_unknown"
+    with pytest.raises(LeaseError, match="revoked"):
+        store.finish_dispatch(cap, "winner", "same", {"path": "/authorized"}, {})
+    with pytest.raises(LeaseError, match="already exists"):
+        issue(store, run_id=run_id, spec_hash="updated")
+    assert store.forget_run(run_id) == 1
