@@ -31,7 +31,6 @@ jobs:
         role: [source, receiver]
     env:
       PYTHONPATH: backend
-      DRILL: ${{ runner.temp }}/pitr
       ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,7 +41,8 @@ jobs:
           python-version: "3.12"
       - name: Prepare a disposable recovery host
         run: |
-          mkdir -m 700 "$DRILL"
+          mkdir -m 700 "$RUNNER_TEMP/pitr"
+          echo "DRILL=$RUNNER_TEMP/pitr" >> "$GITHUB_ENV"
           python -m pip install --require-hashes -r requirements.lock.txt
           bash scripts/retry-rate-limited.sh docker pull public.ecr.aws/docker/library/postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
       - if: matrix.role == 'receiver'
