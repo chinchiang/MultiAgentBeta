@@ -50,24 +50,86 @@ def identity(summary, bill, scan, role, arch):
     return image
 
 
+LOCK = read(ROOT / "deploy/runtime-components.lock.json")
+GLIBC = runpy.run_path(str(ROOT / "scripts/glibc-proof.py"))
+
+
 def verify_advisories(rows):
-    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
-    expected = {("sqlite3", identifier) for identifier in tracker["SQLITE_WATCH"]}
-    expected.add(("glibc", "CVE-2026-146838"))
-    if len(rows) != len(expected) or {(row["source"], row["advisory"]) for row in rows} != expected:
-        raise ValueError("Missing, new or duplicate native advisory")
+    expected = LOCK["native_advisories"]
+    def key(row):
+        return row["advisory"]
+
+    if sorted(rows, key=key) != sorted(expected, key=key) or any(
+            row["review"] is not False or row["status"] != "open" for row in rows):
+        raise ValueError("Review native advisory coverage, scope or repository changes")
+
+
+def verify_components(row):
+    role, arch = row["role"], row["architecture"]
+    platform = LOCK["platforms"][arch]
+    proof = row["glibc"]
+    GLIBC["validate_tracker"]({"releases": {"sid": proof["tracker"]}})
+    expected = platform["glibc"][role]
+    if (proof["image"] != row["image"] or proof["architecture"] != arch
+            or any(proof.get(k) != v for k, v in expected.items())):
+        raise ValueError("Unexpected glibc projection")
+    if role == "zap" and row["build"] != LOCK["zap"]:
+        raise ValueError("Unexpected ZAP source or component")
+    if role == "tools" and row["native"] != platform["sqlite"]:
+        raise ValueError("Unexpected SQLite binary or capabilities")
+    if role == "semgrep" and (row["core"] != dict(platform["semgrep"], image=row["image"])
+            or row["lock_sha256"] != sha(ROOT / "deploy/rebuild/semgrep.txt")
+            or row["osv"] != [{"package": "semgrep", "version": "1.190.0", "advisories": []}]):
+        raise ValueError("Unexpected Semgrep inventory or advisories")
+
+
+def verify_runtime(data, revision, zap_digest):
+    rows = data["runtimes"]
+    matrix = {(role, arch) for role in RECIPES for arch in ("amd64", "arm64")}
+    if (not re.fullmatch("[a-f0-9]{40}", revision) or data["commit"] != revision
+            or data["schema"] != AUDIT["RECEIPT_SCHEMA"]
+            or data["manifest_sha256"] != sha(ROOT / "source-manifest.sha256")
+            or zap_digest != "sha256:" + LOCK["zap"]["jar_sha256"]
+            or {(r["role"], r["architecture"]) for r in rows} != matrix
+            or len(rows) != len(matrix) or len({r["image"] for r in rows}) != len(matrix)):
+        raise ValueError("Unexpected release identity, ZAP digest or runtime matrix")
+    verify_advisories(data["native_advisories"])
     for row in rows:
-        if (row.get("review") is not False or row.get("status") != "open"
-                or (row["source"] == "sqlite3" and row.get("version") != tracker["SQLITE_VERSION"])):
-            raise ValueError("Review native advisory changes before release")
+        recipe = RECIPES[row["role"]]
+        severity = row["severity"]
+        hit = row["glibc"]["fixed_match"]
+        if (row["recipe"] != recipe or row["recipe_sha256"] != sha(ROOT / "deploy" / recipe)
+                or row["scanner"] != AUDIT["TRIVY"] or not re.fullmatch("sha256:[a-f0-9]{64}", row["image"])
+                or any(not re.fullmatch("[a-f0-9]{64}", row[k]) for k in
+                       ("summary_sha256", "inventory_sha256", "scan_sha256"))
+                or row["blocked"] is not False or row["unresolved_high"] != 0
+                or any(type(n) is not int or n < 0 for n in severity.values())
+                or severity.get("CRITICAL", 0) or severity.get("HIGH", 0) != int(hit is not None)
+                or hit not in (None, [GLIBC["ADVISORY"], "libc6", GLIBC["VERSION"], "HIGH"])):
+            raise ValueError("Inconsistent runtime findings or inputs")
+        verify_components(row)
+
+
+def dashboard(data):
+    lines = ["### Runtime governance / 執行環境治理", "",
+             "| Runtime | Architecture | Critical | Raw high | Unresolved high | Medium | Low | Unknown |",
+             "|---|---|---:|---:|---:|---:|---:|---:|"]
+    for row in data["runtimes"]:
+        counts = row["severity"]
+        cells = [row["role"], row["architecture"], counts.get("CRITICAL", 0), counts.get("HIGH", 0),
+                 row["unresolved_high"], counts.get("MEDIUM", 0), counts.get("LOW", 0), counts.get("UNKNOWN", 0)]
+        lines.append("| " + " | ".join(map(str, cells)) + " |")
+    lines.extend(["", "Native watch / 原生公告追蹤", ""])
+    for row in data["native_advisories"]:
+        lines.append(f"- {row['advisory']} ({row['source']}, {row['status']}) — " + (row.get("scope") or row["action"]))
+    return "\n".join(lines) + "\n"
 
 
 def collect(root, revision):
     if not re.fullmatch("[a-f0-9]{40}", revision):
         raise ValueError("Expected commit SHA")
     advisories = read(root / "native-advisories.json")
-    verify_advisories(advisories)
-    verifier = runpy.run_path(str(ROOT / "scripts/glibc-proof.py"))
+    verifier = GLIBC
     rows = []
     for runner, arch in (("ubuntu-24.04", "amd64"), ("ubuntu-24.04-arm", "arm64")):
         for role, recipe in RECIPES.items():
@@ -125,15 +187,20 @@ def collect(root, revision):
                     raise ValueError("Unexpected SQLite runtime capabilities")
                 row["native"] = proof
             rows.append(row)
-    if len({row["image"] for row in rows}) != 16:
-        raise ValueError("Missing or repeated runtime image")
-    return dict(schema=AUDIT["RECEIPT_SCHEMA"], commit=revision, manifest_sha256=sha(ROOT / "source-manifest.sha256"),
+    data = dict(schema=AUDIT["RECEIPT_SCHEMA"], commit=revision, manifest_sha256=sha(ROOT / "source-manifest.sha256"),
                 native_advisories=advisories, runtimes=rows)
+    verify_runtime(data, revision, "sha256:" + LOCK["zap"]["jar_sha256"])
+    return data
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("commit")
+    parser.add_argument("--summary", type=Path)
     args = parser.parse_args()
-    print(json.dumps(collect(args.directory, args.commit), indent=2, sort_keys=True))
+    evidence = collect(args.directory, args.commit)
+    if args.summary:
+        with args.summary.open("a", encoding="utf-8") as out:
+            out.write(dashboard(evidence))
+    print(json.dumps(evidence, indent=2, sort_keys=True))

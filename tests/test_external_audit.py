@@ -520,10 +520,7 @@ def test_semgrep_receipt_requires_clean_osv_for_the_pinned_version(tmp_path, mon
 
 def test_native_advisories_require_complete_reviewed_coverage():
     verifier = runpy.run_path(str(ROOT / "scripts/runtime-provenance.py"))
-    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
-    rows = [dict(source="sqlite3", advisory=cve, status="open", version="3.55.0", review=False)
-            for cve in sorted(tracker["SQLITE_WATCH"])]
-    rows.append(dict(source="glibc", advisory="CVE-2026-146838", status="open", review=False))
+    rows = verifier["LOCK"]["native_advisories"]
     check = verifier["verify_advisories"]
     check(rows)
     for bad in (rows[:-1], rows[1:], rows + rows[:1], [rows[1], *rows[1:]]):
@@ -533,3 +530,70 @@ def test_native_advisories_require_complete_reviewed_coverage():
                     dict(source="unknown"), dict(version="wrong")):
         with pytest.raises(ValueError):
             check([dict(rows[0], **changes), *rows[1:]])
+    for index, change in [(0, dict(scope="ignore")), (-1, dict(fixed_version="new")), (-1, dict(repositories={}))]:
+        altered = rows.copy()
+        altered[index] = dict(rows[index], **change)
+        with pytest.raises(ValueError):
+            check(altered)
+
+
+def test_runtime_lock_rejects_substitutions_with_identical_counts():
+    import copy
+
+    verifier = runpy.run_path(str(ROOT / "scripts/runtime-provenance.py"))
+    lock = verifier["LOCK"]
+    tracker = dict(status="resolved", fixed_version="2.43-10", repositories={"sid": verifier["GLIBC"]["VERSION"]})
+    for arch, platform in lock["platforms"].items():
+        for role in ("tools", "semgrep", "zap"):
+            proof = dict(platform["glibc"][role], tracker=tracker, image="test", architecture=arch)
+            row = copy.deepcopy(dict(role=role, architecture=arch, image="test", glibc=proof,
+                                     native=platform["sqlite"], build=lock["zap"],
+                                     core=dict(platform["semgrep"], image="test"),
+                                     lock_sha256=verifier["sha"](ROOT / "deploy/rebuild/semgrep.txt"),
+                                     osv=[dict(package="semgrep", version="1.190.0", advisories=[])]))
+            check = verifier["verify_components"]
+            check(row)
+            nested = next(p["nested"] for p in row["build"]["dependencies"]["plugins"].values() if p["nested"])
+            targets = {"zap": [nested, row["build"]["dependencies"]["libraries"]],
+                       "tools": [row["native"]], "semgrep": [row["core"]["files"]]}
+            for mapping in [*targets[role], row["glibc"]["files"]]:
+                key = "sha256" if role == "tools" and "sha256" in mapping else next(iter(mapping))
+                original = mapping[key]
+                mapping[key] = "0" * 64
+                with pytest.raises(ValueError):
+                    check(row)
+                mapping[key] = original
+
+
+def test_release_matrix_binds_architecture_commit_digest_and_unresolved_high():
+    v = runpy.run_path(str(ROOT / "scripts/runtime-provenance.py"))
+    lock = v["LOCK"]
+    revision = "a" * 40
+    digest = "sha256:" + lock["zap"]["jar_sha256"]
+    rows = []
+    for arch, platform in lock["platforms"].items():
+        for role, recipe in v["RECIPES"].items():
+            image = f"sha256:{len(rows):064x}"
+            tracker = dict(status="resolved", fixed_version="2.43-10", repositories={"sid": v["GLIBC"]["VERSION"]})
+            proof = dict(platform["glibc"][role], tracker=tracker, image=image, architecture=arch, fixed_match=None)
+            rows.append(dict(role=role, architecture=arch, image=image, recipe=recipe, glibc=proof,
+                             recipe_sha256=v["sha"](ROOT / "deploy" / recipe), scanner=v["AUDIT"]["TRIVY"],
+                             summary_sha256="a"*64, inventory_sha256="b"*64, scan_sha256="c"*64,
+                             severity={}, blocked=False, unresolved_high=0, build=lock["zap"],
+                             native=platform["sqlite"], core=dict(platform["semgrep"], image=image),
+                             lock_sha256=v["sha"](ROOT / "deploy/rebuild/semgrep.txt"),
+                             osv=[dict(package="semgrep", version="1.190.0", advisories=[])]))
+    data = dict(commit=revision, schema=v["AUDIT"]["RECEIPT_SCHEMA"], runtimes=rows,
+                manifest_sha256=v["sha"](ROOT / "source-manifest.sha256"), native_advisories=lock["native_advisories"])
+    verify = v["verify_runtime"]
+    verify(data, revision, digest)
+    assert v["dashboard"](data).count("| amd64 |") == 8
+    with pytest.raises(ValueError):
+        verify(data, revision, "sha256:" + "0"*64)
+    with pytest.raises(ValueError):
+        verify(data, "b"*40, digest)
+    for change in (dict(image=rows[1]["image"]), dict(role=rows[1]["role"]), dict(unresolved_high=1),
+                   dict(severity={"HIGH": 1}), dict(severity={"CRITICAL": 1}), dict(blocked=True),
+                   dict(recipe_sha256="d"*64), dict(summary_sha256="")):
+        with pytest.raises(ValueError):
+            verify(dict(data, runtimes=[dict(rows[0], **change), *rows[1:]]), revision, digest)

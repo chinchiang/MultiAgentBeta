@@ -185,7 +185,19 @@ jobs:
         run: |
           python3 scripts/check-debian-security.py --native > native-advisories.json
           cp native-advisories.json "$RUNNER_TEMP/native/"
-      - run: python3 scripts/runtime-provenance.py "$RUNNER_TEMP/native" "$GITHUB_SHA" > runtime-evidence.json
+      - run: python3 scripts/runtime-provenance.py "$RUNNER_TEMP/native" "$GITHUB_SHA" --summary "$GITHUB_STEP_SUMMARY" > runtime-evidence.json
+      - name: Rehearse offline release checks without signing permissions
+        run: |
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          python3 scripts/package-release.py --check
+          python3 scripts/package-release.py
+          mkdir release
+          mv ../vibe-audit-*.zip ../vibe-audit-*.cdx.json ../vibe-audit-*.SHA256SUMS release/
+          base="$(basename release/*.zip .zip)"
+          cp runtime-evidence.json "release/$base-runtime.json"
+          (cd release && sha256sum "$base-runtime.json" >> "$base.SHA256SUMS")
+          digest="$(jq -er '.zap.jar_sha256' deploy/runtime-components.lock.json)"
+          python3 scripts/verify-release.py release "sha256:$digest"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: runtime-evidence-${{ github.sha }}

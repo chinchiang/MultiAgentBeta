@@ -463,12 +463,17 @@ def test_a_release_is_built_packaged_and_attested_in_ci_from_its_tag():
     published = first(r"gh release create", runs)
     upload = first(r"^actions/upload-artifact@", uses)
     download = len(build["steps"]) + first(r"^actions/download-artifact@", uses[len(build["steps"]):])
-    verify = len(build["steps"]) + first("sha256sum --strict", runs[len(build["steps"]):])
+    verify = len(build["steps"]) + first("sha256sum --strict -c .*SHA256SUMS", runs[len(build["steps"]):])
     assert packaged < first('cmp ".*first.sha256"', runs) < upload
     assert max(checks) < packaged < upload < len(build["steps"]) <= download < verify < attested < published
     assert chain[attested]["with"] == {"subject-path": "release/*"}
     verified = first(r"gh attestation verify", runs)
-    assert attested < verified < published
+    assert first("verify-release.py", runs) < upload
+    assert first("candidate/zap-2.17.1.jar", runs) < attested < verified < published
+    assert chain[attested + 1]["with"] == {"subject-path": "candidate/zap-2.17.1.jar"}
+    assert 'verify_subject candidate/zap-2.17.1.jar "$ZAP_BUNDLE"' in runs[verified]
+    assert "--deny-self-hosted-runners" in runs[verified]
+    assert all("scripts/" not in step.get("run", "") for step in job["steps"])
     assert all(flag in runs[verified] for flag in ("--bundle", "--signer-workflow", "--source-digest", "--source-ref"))
     assert "$base-runtime.json" in runs[verify]
     # What is attested and published: the archive, every SBOM and the one checksum list that covers them.
