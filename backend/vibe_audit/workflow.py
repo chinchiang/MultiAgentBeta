@@ -16,6 +16,10 @@ STAGES = [
 ]
 
 
+class CaseApprovalRequired(Exception):
+    """Model-designed cases wait for the operator to approve their exact sealed set before any request."""
+
+
 class GraphState(TypedDict):
     run_id: str
 

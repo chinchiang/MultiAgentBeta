@@ -148,3 +148,38 @@ def test_every_backend_module_is_in_the_architecture_module_map(half, heading):
                if re.fullmatch(r"backend/vibe_audit/[\w]+\.py", name)}
     missing = sorted(modules - mapped - UNMAPPED_MODULES)
     assert not missing, f"docs/ARCHITECTURE.md's module map leaves out: {missing}"
+
+
+def test_engine_dependency_direction_and_cycles():
+    """Include lazy imports inside callables as well as top-level imports."""
+    import ast
+    from graphlib import TopologicalSorter
+
+    package = ROOT / "backend/vibe_audit"
+    graph = {path.stem: set() for path in package.glob("*.py")}
+    for module, imports in graph.items():
+        tree = ast.parse((package / f"{module}.py").read_bytes())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [alias.name.removeprefix("vibe_audit.") for alias in node.names
+                         if alias.name.startswith("vibe_audit.")]
+            elif isinstance(node, ast.ImportFrom):
+                if node.level == 1 and node.module:
+                    names = [node.module]
+                elif node.level == 1 or node.module == "vibe_audit":
+                    names = [alias.name for alias in node.names]
+                elif (node.module or "").startswith("vibe_audit."):
+                    names = [node.module.removeprefix("vibe_audit.")]
+                else:
+                    continue
+            else:
+                continue
+            imports.update(name.split(".")[0] for name in names)
+        imports.intersection_update(graph)
+    tuple(TopologicalSorter(graph).static_order())
+
+    stages = {"preflight", "whitebox", "adjudication", "threat_model", "case_design", "blackbox", "report_stage"}
+    assert stages <= graph["service"]
+    for module in stages | {"lifecycle", "workflow", "closeout", "interruption", "store", "lease"}:
+        forbidden = graph[module] & (stages | {"service", "api"})
+        assert not forbidden, f"{module} imports {sorted(forbidden)}"

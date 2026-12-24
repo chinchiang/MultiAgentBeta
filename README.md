@@ -99,14 +99,14 @@ flowchart TB
 
 | 階段 | 主要模組 | 做什麼、靠什麼把關 |
 |---|---|---|
-| ① intake／preflight | `api.py`、`policy.py`、`staging.py`、`snapshot.py`、`answers.py`、`catalog.py` | 建立不可變 manifest；複製 raw 私密 staging 並產生脫敏快照；探測模型端點；記錄標準目錄版本；檢查憑證綁定與目標 IP |
-| ② whitebox | `stage_answers.py`、`answers.py`、`snapshot.py`、`sandbox.py`、`worker_runtime.py` | 3 位 reviewer 並行審同一份脫敏快照並各自封存；審查期間由隔離 worker 依序執行選定的掃描器。只有 Gitleaks 讀完整副本，Semgrep 和 OSV 讀排除機密檔的副本；`policy.whitebox_gate` |
-| ③ adjudication | `service.py`、`stage_answers.py`、`answers.py` | 保留所有主張的聯集、核對原始碼引用、至多 1 輪 challenger；不以多數票決定 |
-| ④ threat_model | `service.py`、`stage_answers.py`、`answers.py`、`policy.py`、`catalog.py` | 建立資產、信任邊界、資料流、威脅與 Requirement；`policy.threat_gate` 比對標準 ID 與版本 |
-| ⑤ case_design | `stage_answers.py`、`answers.py`、`contracts.py`、`request_rules.py`、`fixture_protocol.py`、`policy.py` | 操作者自填或模型設計的固定案例；header 名稱正規化；封存時寫入請求計畫（每一步的方法、路徑、身分、header、本文與來源）；`policy.case_gate` 檢查追溯、oracle、執行範圍與身分 |
+| ① intake／preflight | `preflight.py`、`api.py`、`policy.py`、`staging.py`、`snapshot.py`、`answers.py`、`catalog.py` | 建立不可變 manifest；複製 raw 私密 staging 並產生脫敏快照；探測模型端點；記錄標準目錄版本；檢查憑證綁定與目標 IP |
+| ② whitebox | `whitebox.py`、`stage_answers.py`、`answers.py`、`snapshot.py`、`sandbox.py`、`worker_runtime.py` | 3 位 reviewer 並行審同一份脫敏快照並各自封存；審查期間由隔離 worker 依序執行選定的掃描器。只有 Gitleaks 讀完整副本，Semgrep 和 OSV 讀排除機密檔的副本；`policy.whitebox_gate` |
+| ③ adjudication | `adjudication.py`、`stage_answers.py`、`answers.py` | 保留所有主張的聯集、核對原始碼引用、至多 1 輪 challenger；不以多數票決定 |
+| ④ threat_model | `threat_model.py`、`stage_answers.py`、`answers.py`、`policy.py`、`catalog.py` | 建立資產、信任邊界、資料流、威脅與 Requirement；`policy.threat_gate` 比對標準 ID 與版本 |
+| ⑤ case_design | `case_design.py`、`stage_answers.py`、`answers.py`、`contracts.py`、`request_rules.py`、`fixture_protocol.py`、`policy.py` | 操作者自填或模型設計的固定案例；header 名稱正規化；封存時寫入請求計畫（每一步的方法、路徑、身分、header、本文與來源）；`policy.case_gate` 檢查追溯、oracle、執行範圍與身分 |
 | 核准 | `api.py`（approve-cases） | live 且有模型設計案例時停在「待核准案例」；操作者核准這組封存案例後才送出第一個請求 |
-| ⑥ blackbox | `policy.py`、`request_rules.py`、`worker_runtime.py`、`lease.py`、`worker_entry.py`、`target_transport.py`、`tool_runners.py`、`adapters.py`、`fixture_protocol.py`、`effect_collector.py` | 每個請求都要是案例請求計畫裡的一步，並經 supervisor 檢查 lease、方法／路徑、身分、IP 與預算才送往目標；結果分為 pass／fail／inconclusive／blocked／execution_error／outcome_unknown |
-| ⑦ report | `service.py`、`reporting.py`、`stage_answers.py`、`answers.py`、`store.py`、`traceability.py` | 驗證證據雜湊；選用 reporter 只能重新排序既有發現；`api.py` 匯出時重新驗證證據，附上 `report_summary`。`reporting.py` 產生摘要、Markdown 與 SARIF |
+| ⑥ blackbox | `blackbox.py`、`policy.py`、`request_rules.py`、`worker_runtime.py`、`lease.py`、`worker_entry.py`、`target_transport.py`、`tool_runners.py`、`adapters.py`、`fixture_protocol.py`、`effect_collector.py` | 每個請求都要是案例請求計畫裡的一步，並經 supervisor 檢查 lease、方法／路徑、身分、IP 與預算才送往目標；結果分為 pass／fail／inconclusive／blocked／execution_error／outcome_unknown |
+| ⑦ report | `report_stage.py`、`reporting.py`、`stage_answers.py`、`answers.py`、`store.py`、`traceability.py` | 驗證證據雜湊；選用 reporter 只能重新排序既有發現；`api.py` 匯出時重新驗證證據，附上 `report_summary`。`reporting.py` 產生摘要、Markdown 與 SARIF |
 
 ### 整體目錄結構
 
@@ -116,7 +116,15 @@ MultiAgentBeta/
 │   ├── __main__.py                #   啟動 uvicorn（只聽 127.0.0.1）並印出含權杖的網址
 │   ├── api.py                     #   FastAPI：session／CSRF／Host-Origin、runs、approve-cases、SSE、證據、報告、靜態介面
 │   ├── workspace_api.py           #   專案、模型範本、標準目錄、追溯、複測、裁決、清理確認
-│   ├── service.py                 #   階段派工與閘門呼叫
+│   ├── service.py                 #   執行協調與階段派工
+│   ├── lifecycle.py               #   執行結果、取消與結案清理
+│   ├── preflight.py               #   執行前檢查與快照
+│   ├── whitebox.py                #   掃描與獨立審查
+│   ├── adjudication.py            #   主張合併與審議
+│   ├── threat_model.py            #   威脅建模與凍結
+│   ├── case_design.py             #   案例設計與封存
+│   ├── blackbox.py                #   核准檢查、派送與工作日誌
+│   ├── report_stage.py            #   證據完整性與報告歸屬
 │   ├── workflow.py                #   LangGraph 階段順序與續跑
 │   ├── interruption.py            #   中斷後的請求與工作結算
 │   ├── closeout.py                #   最終存檔與複測回寫
@@ -322,14 +330,14 @@ flowchart TB
 
 | Stage | Main modules | What it does and what gates it |
 |---|---|---|
-| ① intake / preflight | `api.py`, `policy.py`, `staging.py`, `snapshot.py`, `answers.py`, `catalog.py` | Creates the immutable manifest; copies the raw private staging and builds the redacted snapshot; probes model endpoints; records the standards catalog version; checks credential bindings and target IPs |
-| ② whitebox | `stage_answers.py`, `answers.py`, `snapshot.py`, `sandbox.py`, `worker_runtime.py` | 3 reviewers read the same redacted snapshot in parallel and each review is sealed; selected scanners run in sequence alongside reviews. Gitleaks alone reads the full staged copy. Semgrep and OSV read the copy excluding secret files; `policy.whitebox_gate` |
-| ③ adjudication | `service.py`, `stage_answers.py`, `answers.py` | Keeps the union of all claims, checks source citations, at most 1 challenger round; no majority vote |
-| ④ threat_model | `service.py`, `stage_answers.py`, `answers.py`, `policy.py`, `catalog.py` | Builds assets, trust boundaries, data flows, threats and Requirements; `policy.threat_gate` checks standard IDs and versions |
-| ⑤ case_design | `stage_answers.py`, `answers.py`, `contracts.py`, `request_rules.py`, `fixture_protocol.py`, `policy.py` | Fixed cases written by the operator or designed by a model; header names are canonicalized; each case is sealed with its request plan (every step's method, path, identity, headers, body and source); `policy.case_gate` checks traceability, oracles, run scope and identities |
+| ① intake / preflight | `preflight.py`, `api.py`, `policy.py`, `staging.py`, `snapshot.py`, `answers.py`, `catalog.py` | Creates the immutable manifest; copies the raw private staging and builds the redacted snapshot; probes model endpoints; records the standards catalog version; checks credential bindings and target IPs |
+| ② whitebox | `whitebox.py`, `stage_answers.py`, `answers.py`, `snapshot.py`, `sandbox.py`, `worker_runtime.py` | 3 reviewers read the same redacted snapshot in parallel and each review is sealed; selected scanners run in sequence alongside reviews. Gitleaks alone reads the full staged copy. Semgrep and OSV read the copy excluding secret files; `policy.whitebox_gate` |
+| ③ adjudication | `adjudication.py`, `stage_answers.py`, `answers.py` | Keeps the union of all claims, checks source citations, at most 1 challenger round; no majority vote |
+| ④ threat_model | `threat_model.py`, `stage_answers.py`, `answers.py`, `policy.py`, `catalog.py` | Builds assets, trust boundaries, data flows, threats and Requirements; `policy.threat_gate` checks standard IDs and versions |
+| ⑤ case_design | `case_design.py`, `stage_answers.py`, `answers.py`, `contracts.py`, `request_rules.py`, `fixture_protocol.py`, `policy.py` | Fixed cases written by the operator or designed by a model; header names are canonicalized; each case is sealed with its request plan (every step's method, path, identity, headers, body and source); `policy.case_gate` checks traceability, oracles, run scope and identities |
 | Approval | `api.py` (approve-cases) | A live run with model-designed cases stops at awaiting approval; the first request goes out only after the operator approves that sealed set |
-| ⑥ blackbox | `policy.py`, `request_rules.py`, `worker_runtime.py`, `lease.py`, `worker_entry.py`, `target_transport.py`, `tool_runners.py`, `adapters.py`, `fixture_protocol.py`, `effect_collector.py` | Every request must be a step of its case's request plan and is checked by the supervisor for lease, method/path, identity, IP and budget before it reaches the target; results are pass / fail / inconclusive / blocked / execution_error / outcome_unknown |
-| ⑦ report | `service.py`, `reporting.py`, `stage_answers.py`, `answers.py`, `store.py`, `traceability.py` | Verifies evidence hashes; an optional reporter can only reorder existing findings; `api.py` rechecks evidence on export. `reporting.py` derives `report_summary` and renders Markdown and SARIF |
+| ⑥ blackbox | `blackbox.py`, `policy.py`, `request_rules.py`, `worker_runtime.py`, `lease.py`, `worker_entry.py`, `target_transport.py`, `tool_runners.py`, `adapters.py`, `fixture_protocol.py`, `effect_collector.py` | Every request must be a step of its case's request plan and is checked by the supervisor for lease, method/path, identity, IP and budget before it reaches the target; results are pass / fail / inconclusive / blocked / execution_error / outcome_unknown |
+| ⑦ report | `report_stage.py`, `reporting.py`, `stage_answers.py`, `answers.py`, `store.py`, `traceability.py` | Verifies evidence hashes; an optional reporter can only reorder existing findings; `api.py` rechecks evidence on export. `reporting.py` derives `report_summary` and renders Markdown and SARIF |
 
 ### Repository Layout
 
@@ -339,7 +347,15 @@ MultiAgentBeta/
 │   ├── __main__.py                #   starts uvicorn (127.0.0.1 only) and prints the URL with the token
 │   ├── api.py                     #   FastAPI: session/CSRF/Host-Origin, runs, approve-cases, SSE, evidence, reports, static UI
 │   ├── workspace_api.py           #   projects, model templates, standards catalog, trace, retest, decisions, cleanup attestation
-│   ├── service.py                 #   Stage handlers and gates
+│   ├── service.py                 #   Engine coordination and stage dispatch
+│   ├── lifecycle.py               #   Attempt outcomes, cancellation and cleanup
+│   ├── preflight.py               #   Preflight checks and source snapshots
+│   ├── whitebox.py                #   Scanning and independent review
+│   ├── adjudication.py            #   Claim merging and adjudication
+│   ├── threat_model.py            #   Threat modeling and freezing
+│   ├── case_design.py             #   Case design and sealing
+│   ├── blackbox.py                #   Approval checks, dispatch and journaling
+│   ├── report_stage.py            #   Evidence integrity and report attribution
 │   ├── workflow.py                #   LangGraph ordering and resume
 │   ├── interruption.py            #   Interrupted job reconciliation
 │   ├── closeout.py                #   Final persistence and retest write-back

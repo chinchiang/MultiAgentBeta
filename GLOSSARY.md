@@ -48,7 +48,7 @@ _避免_：allowlist、白名單
 
 **封存（seal）**：
 把一個物件（案例、威脅模型）除了 `hash` 以外的所有欄位算成雜湊，寫進它的 `hash`，從此固定：之後改了任何欄位，雜湊就對不上，閘門會拒絕。案例封存時也綁定 run 的原始碼摘要與威脅模型雜湊，操作者核准的就是封存後的案例。審查的封存較寬鬆：記下審查依據的原始碼摘要（`input_hash`）之後不再修改，但不寫 `hash`。
-程式裡：`policy.sealed()`；案例在 `service.py` 的 `seal_cases` 封存，審查在同一檔的 `sealed_review`。
+程式裡：`policy.sealed()`；案例在 `case_design.py` 的 `seal_cases` 封存，審查在 `whitebox.py` 的 `sealed_review` 封存。
 _避免_：凍結（freeze 另指威脅模型與參考資料在黑箱階段前固定）
 
 **正向控制（positive control）**：
@@ -127,7 +127,7 @@ _Avoid_: allowlist, whitelist
 
 **Seal**:
 Hash every field of an object (a case, a threat model) except `hash` and write the result into its `hash`, which fixes it: once any field changes the hash no longer matches and the gates refuse it. A sealed case is also bound to the run's source digest and threat model hash, and the sealed case is what the operator approves. Sealing a review is looser: it records the source digest the review was based on (`input_hash`) and is not changed afterwards, but carries no `hash`.
-In the code: `policy.sealed()`; cases are sealed in `seal_cases` in `service.py`, reviews in `sealed_review` in the same file.
+In the code: `policy.sealed()`; cases are sealed in `seal_cases` in `case_design.py`, reviews in `sealed_review` in `whitebox.py`.
 _Avoid_: freeze (the threat model and reference data are frozen before the black-box stage)
 
 **Positive control**:

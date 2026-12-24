@@ -604,3 +604,21 @@ def test_concurrent_issue_dispatch_and_worker_loss(leases):
     with pytest.raises(LeaseError, match="already exists"):
         issue(store, run_id=run_id, spec_hash="updated")
     assert store.forget_run(run_id) == 1
+
+
+def test_capability_sizes_do_not_follow_the_platform_default(leases, monkeypatch):
+    # The token API may change its default size, even between maintenance releases.
+    monkeypatch.setattr("secrets.DEFAULT_ENTROPY", 48, raising=False)
+    cap = issue(leases[0])
+    assert len(cap["token"]) == len(cap["renewal_token"]) == 43
+
+
+@pytest.mark.parametrize("state,owner", [("issued", "previous"), ("active", None)])
+def test_inconsistent_restored_ownership_cannot_be_claimed(leases, state, owner):
+    store, _ = leases
+    cap = issue(store)
+    # Simulate a partially restored lease. Both the state and the owner must permit a claim.
+    store._sql(placeholders("UPDATE worker_leases SET state=?,worker_id=? WHERE id=?", store.postgres),
+               (state, owner, cap["id"]))
+    with pytest.raises(LeaseError, match="already been claimed"):
+        store.claim(cap, "replacement")

@@ -119,6 +119,7 @@ ZH = {
     "Controller restarted after a request was sent; reset the target and continue in a new run": "controller 在請求送出後重新啟動；請重設目標並在新的執行中繼續",
     "Controller restarted; resume re-checks every gate against the stored run": "controller 已重新啟動；恢復時會依已儲存的執行重新檢查每道閘門",
     "Another Vibe Audit process already controls this database; stop it before starting another": "另一個 Vibe Audit 程序已在控制這個資料庫；請先停止它再啟動另一個",
+    "Job is missing, closed or does not match this run and case": "工作不存在、已結案，或與這次執行和案例不符",
     "The run was changed by another action since this copy was read; reload it and try again": "讀取這份執行之後，另一個操作已經改過它；請重新載入後再試一次",
     "The run is starting; cancel it again once it is running": "這個執行正在啟動；等它開始執行後再取消一次",
     "The SQLite library is older than 3.35; use a Python built with SQLite 3.35 or newer": "SQLite 函式庫早於 3.35；請改用以 SQLite 3.35 或更新版本建置的 Python",
@@ -147,7 +148,7 @@ ZH = {
 # Activity events, gaps and verdicts the engine writes itself. Model, scanner, target and operator text is
 # untrusted data and is never translated.
 ZH.update({
-    # service.py: activity events
+    # Engine and stage activity events
     "Resuming journaled workflow": "恢復已記錄的流程",
     "Starting evidence-gated workflow": "開始以證據把關的流程",
     "Execution capabilities revoked; waiting for bounded in-flight operations": "已撤銷執行 capability；等待有時限的進行中操作結束",
@@ -162,7 +163,7 @@ ZH.update({
     "Threat model validated and frozen before black-box execution": "威脅模型已驗證，並在黑箱執行前凍結",
     "Demo mode replaced supplied cases with the synthetic fixture set": "示範模式以合成 fixture 案例取代提供的案例",
     "Evidence attribution and integrity verified for report": "已為報告驗證證據歸屬與完整性",
-    # service.py and policy.py: gaps
+    # Workflow and policy gaps
     "Controller restarted with an unresolved model reservation; further paid calls are blocked": "controller 重新啟動時仍有未結算的模型預留；後續付費呼叫已封鎖",
     "The attempt ended without saving its final state while a model reservation was unresolved; further paid calls are blocked": "這次嘗試結束時最終狀態沒有存下來，且仍有未結算的模型預留；後續付費呼叫已封鎖",
     "a request was sent but its result was never recorded; reset the target before a new run": "請求已送出但結果從未記錄；建立新的執行前請先重設目標",
@@ -230,7 +231,7 @@ ZH.update({
     "Positive controls failed before tool dispatch": "positive control 在派發工具前就失敗",
     "A sealed exact HTTP method and origin-relative path are required": "需要封存的確切 HTTP 方法與相對於 origin 的路徑",
     "Worker sequence incomplete": "worker 的步驟序列不完整",
-    # service.py: blocked cases
+    # Blocked cases
     "A model-written request body goes only to an endpoint the operator marked model_body in allowed_requests": "模型撰寫的請求本文只能送往操作者在 allowed_requests 標為 model_body 的端點",
     "A state-changing case needs a registered reset/cleanup fixture protocol": "會改變狀態的案例需要已註冊的 reset／cleanup fixture 協定",
     # fixture_protocol.py
@@ -380,7 +381,7 @@ ZH.update({
     "Task is already terminal": "工作已經結束",
     "Worker task not found": "找不到 worker 的工作",
     "Lease expired; external task must be reconciled": "lease 已過期；外部工作必須經過確認",
-    # Synthetic demo content (service.py): the demo's findings, threat model and cases
+    # Synthetic demo content from the stage handlers: the demo's findings, threat model and cases
     "Synthetic cross-tenant order disclosure": "合成的跨租戶訂單外洩",
     "Synthetic agent export claim needs effect evidence": "合成的 agent 匯出主張需要副作用證據",
     "Candidate derived from the synthetic fixture; no real application scanned.": "由合成 fixture 推導出的候選；沒有掃描真實應用程式。",
