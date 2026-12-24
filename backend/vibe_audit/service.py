@@ -9,11 +9,10 @@ import threading
 import uuid
 from datetime import datetime, timedelta, UTC
 from functools import partial
-from typing import Any, TypedDict
+from typing import Any
 
-from langgraph.graph import StateGraph, START, END
-
-from . import closeout
+from . import closeout, interruption, workflow
+from .workflow import STAGES as STAGES
 from .catalog import CatalogError
 from .diagnostics import note_failure
 from .domain import RunInput, digest, new_run, now
@@ -32,15 +31,10 @@ from .store import RunConflict, Store, to_the_end
 from .contracts import (CORE_REVIEW_QUESTIONS, CaseDesignProposal, CommanderProposal, ArchitectureProposal,
                         ReviewProposal, ChallengeProposal, ThreatModelProposal, ReportOrderProposal, complete_requirements, partition_source_references)
 
-STAGES = ["preflight","whitebox","adjudication","threat_model","case_design","blackbox","report"]
 # Severity order, most severe first, for keeping the higher of two merged reviewer findings.
 SEVERITY_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
 # Waits between tries of an attempt's last save: a database restart or failover is usually over within seconds.
 FINAL_SAVE_RETRY_SECONDS = (0.5, 1, 2, 4)
-
-
-class GraphState(TypedDict):
-    run_id: str
 
 
 class CaseApprovalRequired(Exception):
@@ -85,32 +79,8 @@ class Engine:
             self.interrupted(run,restarted=True)
         self.sweep_staging()
 
-    def interrupted(self,run,restarted):
-        """Close what an attempt that ended unrecorded left: a controller restart, or a last save that never landed."""
-        # A request the journal marks sent, with no recorded result, may have reached the target.
-        settled=self.settle_sent_jobs(run,"The controller stopped after this request was sent; its outcome is unknown" if restarted
-                                      else "The attempt ended without saving its final state after this request was sent; its outcome is unknown")
-        if run["status"] not in {"running","cancelling"}:
-            return
-        run["status"]="cancelling" if run.get("workers_pending_cleanup") else "incomplete"
-        if restarted:
-            run["error"]=("Controller restarted after a request was sent; reset the target and continue in a new run" if settled
-                        else "Controller restarted; resume re-checks every gate against the stored run")
-        else:
-            run["error"]=("The attempt ended without saving its final state after a request was sent; reset the target and continue in a new run" if settled
-                        else "The attempt ended without saving its final state; resume re-checks every gate against the stored run")
-        run["error_zh"]=zh(run["error"])
-        if run.get("attempt_started_at"):
-            # The interrupted attempt was active until its last save at the latest.
-            attempt=(datetime.fromisoformat(run["updated_at"])-datetime.fromisoformat(run["attempt_started_at"])).total_seconds()
-            run["active_seconds"]=run.get("active_seconds",0)+max(0,attempt)
-            run["attempt_started_at"]=None
-        if run.get("reserved_tokens",0)>0:
-            run["usage_unknown"]=True
-            run["usage"]["tokens_known"]=False
-            run["gaps"].append("Controller restarted with an unresolved model reservation; further paid calls are blocked" if restarted
-                               else "The attempt ended without saving its final state while a model reservation was unresolved; further paid calls are blocked")
-        self.store.save(run)
+    def interrupted(self, run, restarted):
+        interruption.interrupted(self.store, run, restarted)
 
     def recover(self,run_id,starting=False):
         """Before acting on a run no attempt in this controller holds, settle what a lost last save left behind.
@@ -192,21 +162,8 @@ class Engine:
                 if re.fullmatch(r"[0-9a-f]{32}",entry.name) and entry.is_dir() and not entry.is_symlink():
                     remove_private_tree(entry)
 
-    def settle_sent_jobs(self,run,reason):
-        """Record each sent job without a result as an outcome_unknown execution, so no export hides it."""
-        recorded={e["id"] for e in run.get("executions",[])}
-        settled=0
-        for job in self.store.jobs(run["id"]):
-            if job["status"]!="sent" or job["id"] in recorded:
-                continue
-            case=next((c for c in run.get("cases",[]) if isinstance(c,dict) and c.get("id")==job["case_id"]),{})
-            execution={"id":job["id"],"case_id":job["case_id"],"case_hash":job["payload"].get("case_hash"),"repetition":job["payload"].get("repetition"),
-                       "status":"outcome_unknown","reason":reason,"evidence_id":None,"observations":[],"simulated":run.get("mode")=="demo"}
-            run["executions"].append(execution)
-            run["gaps"].append(f"{case.get('title') or job['case_id']}: a request was sent but its result was never recorded; reset the target before a new run")
-            self.store.finish_job(job["id"],execution,run)
-            settled+=1
-        return settled
+    def settle_sent_jobs(self, run, reason):
+        return interruption.settle_sent_jobs(self.store, run, reason)
 
     def create(self, data: RunInput):
         if data.parent_run_id:
@@ -485,7 +442,9 @@ class Engine:
         try:
             # Inside the try now: a direct cancel from here on is caught below and settles the attempt cleanly.
             self.started.add(asyncio.current_task())
-            await self._compile_run_graph(run).ainvoke({"run_id":run["id"]},{"recursion_limit":30})
+            await workflow.execute(run, handlers={stage: getattr(self, "_" + stage) for stage in STAGES},
+                                   check=self.check_active, note=self.note, persist=self.store.persist,
+                                   discard=self.discard_staging_copy)
             await self._finalize_completion(run)
         except CaseApprovalRequired as pending:
             run["status"]="awaiting_approval"
@@ -509,38 +468,6 @@ class Engine:
             stopped=await self._close_out_attempt(run)
             if stopped is not None:
                 raise stopped
-
-    def _compile_run_graph(self,run):
-        """The staged workflow graph for this run, compiled. No checkpointer: resume re-checks the gates against the
-        stored run records and skips completed stages (see _run_stage), which a graph checkpoint of only run_id could
-        never drive, so writing one was dead weight. Progress lives in the run dict and the store, not graph state."""
-        graph=StateGraph(GraphState)
-        previous=START
-        for stage in STAGES:
-            async def node(state, stage=stage):
-                return await self._run_stage(run,stage,state)
-            graph.add_node(stage,node)
-            graph.add_edge(previous,stage)
-            previous=stage
-        graph.add_edge(previous,END)
-        return graph.compile()
-
-    async def _run_stage(self,run,stage,state):
-        """One graph node: run the stage unless a resume already completed it, persist the progress, and drop the
-        staged secret copy once whitebox is done (a resume skips completed stages, so nothing reads it again)."""
-        self.check_active(run)
-        if stage in run.get("completed_stages",[]):
-            return state
-        run["stage"]=stage
-        await self.note(run,"Entering "+stage)
-        await getattr(self,"_"+stage)(run)
-        self.check_active(run)
-        run.setdefault("completed_stages",[]).append(stage)
-        await self.store.persist(run)
-        if stage=="whitebox":
-            await asyncio.to_thread(self.discard_staging_copy,run)
-            await self.store.persist(run)
-        return state
 
     async def _finalize_completion(self,run):
         """After the graph: write a retest's outcome back to its parent, honour a cancel that arrived meanwhile, and

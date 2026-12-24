@@ -25,6 +25,12 @@
 2. 核對備份雜湊。在全新資料庫以 `pg_restore --single-transaction` 還原，檔案還原至新目錄，不覆寫原環境。切換前驗證設定、工作紀錄、證據歸屬、摘要及合成流程。若失敗，隔離失敗環境，使用升級前的備份與對應程式，先核對切換後新增的資料再決定如何重播。不可讓舊版直接寫入已升級資料庫。
 3. 在完整 Git 歷史、已安裝鎖定相依且已拉取固定 PostgreSQL 映像的 Linux 環境執行 `bash scripts/recovery-drill.sh`。演練只使用拋棄式資料庫與合成資料，將 0.2.1 的備份分別還原給目前及舊版儲存程式。未涵蓋整套舊版相依、正式資料量、異地還原時間及資料遺失上限。請勿將舊版重新公開部署。
 
+### 復原演練驗收與發行收據
+
+演練涵蓋 PostgreSQL 重啟、截斷備份、缺少或損毀的證據、替換證據及已送出但未確認的工作。升級前先比對 public 結構描述中所有資料表的筆數與內容摘要，還原後撤銷模擬中的未結租約。完成的工作與未確認的工作都不得再次派送。僅在隔離的合成資料庫執行。正式復原仍須先停止原控制端並隔離舊工作程序，另行驗證所有正式資料與備份保存政策。
+
+八種映像的正式收據採用 `vibe-audit/runtime-evidence/v1`，連結提交、來源清單、掃描器、元件清單、漏洞報告與 glibc 證據。發行時重新計算檔案摘要。舊版已簽署的發行物維持原格式。
+
 ## 回報漏洞
 
 請不要用公開的 issue 回報安全問題。請改用 GitHub 的安全通報（security advisory）私下回報：到本專案的 Security 分頁，選「Report a vulnerability」。請附上重現步驟、影響範圍，以及你所用的版本與執行環境。我們收到後會儘速回覆，並在修補發布後給予致謝。在修補釋出前，請勿公開揭露細節。
@@ -98,6 +104,12 @@ Daily schedules target 03:43 UTC for image-audit and 04:17 UTC for dependency-dr
 1. Pause intake, stop writers and confirm leases have ended. Record commit, image digests, data path and PostgreSQL version. Use a restricted role for `pg_dump -Fc` and capture the data directory, settings and evidence at the same recovery point. Secure keys separately. Encrypt off-site backups and keep a trusted checksum list separately.
 2. Verify checksums. Restore into a fresh database with `pg_restore --single-transaction` and a separate data directory. Preserve the original environment. Check settings, jobs, evidence ownership, hashes and a synthetic run before cutover. On failure isolate the failed deployment and pair the previous code with its pre-upgrade backup. Reconcile later writes before replay. Never point an old writer at the upgraded database.
 3. Run `bash scripts/recovery-drill.sh` on Linux with complete Git history, locked dependencies and the pinned PostgreSQL image already pulled. The drill restores synthetic 0.2.1 data into separate disposable databases for the current and previous storage implementations. It does not exercise the full old dependency stack, production scale, off-site recovery time or data loss limits. Keep legacy versions isolated.
+
+### Recovery checks and release receipts
+
+The drill exercises a PostgreSQL restart, truncated backup, missing, corrupted or substituted evidence and a sent job without a result. Before migration it compares row counts and content digests for every public table. It revokes the outstanding simulated lease after restoration. Neither completed nor uncertain tasks may be dispatched again. This uses isolated synthetic databases. For production, first stop the original controller and isolate old workers. Validate production data and backup retention independently.
+
+All eight runtime receipts use `vibe-audit/runtime-evidence/v1` to bind the commit, source manifest, scanner, inventory, scan and glibc evidence. Release collection recomputes file hashes. Previously signed releases keep their original format.
 
 ## Reporting a Vulnerability
 

@@ -1307,3 +1307,38 @@ def test_the_default_docker_lease_ttl_and_one_above_the_bound_are_accepted(tmp_p
     for runtime in (WorkerRuntime(tmp_path/"default"),WorkerRuntime(tmp_path/"bound",ttl_seconds=15)):
         assert runtime.ttl>14
         runtime.leases.close()
+
+
+async def test_cancel_during_grant_prevents_dispatch(runtime, target):
+    origin, seen = target
+    cancelled = asyncio.Event()
+
+    async def cancel_in_hook(**_):
+        cancelled.set()
+
+    result = await runtime.run_case(manifest(origin), case(), cancel_event=cancelled, request_hook=cancel_in_hook)
+    assert cancelled.is_set()
+    assert seen == [] and result["status"] != "pass"
+
+
+async def test_cancel_interrupts_stalled_grant(runtime, target):
+    origin, seen = target
+    entered, stop, released = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def pending(**_):
+        entered.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            released.set()
+
+    task = asyncio.create_task(runtime.run_case(manifest(origin), case(), cancel_event=stop, request_hook=pending))
+    try:
+        await asyncio.wait_for(entered.wait(), 10)
+        stop.set()
+        await asyncio.wait_for(released.wait(), 3)
+        result = await asyncio.wait_for(task, 10)
+        assert result["status"] != "pass" and not seen
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

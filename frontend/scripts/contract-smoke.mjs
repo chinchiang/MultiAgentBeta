@@ -127,7 +127,8 @@ const source = await readFile(resolve(root, 'src/App.tsx'), 'utf8');
 // production bundle); transpileModule cannot transform import.meta, so the
 // smoke applies the same substitution before compiling. The shell is compiled
 // so that a broken import there fails the smoke too.
-const app = compile(source.replace(/import\.meta\.env\.\w+/g, 'false'), 'App.tsx', { ...screens, './capabilities': capabilitiesView, './create-form': createForm, './run-detail': runDetail });
+const progress = compile(await readFile(resolve(root, 'src/useRunProgress.ts'), 'utf8'), 'useRunProgress.ts', { './api': api, './i18n': i18n });
+const app = compile(source.replace(/import\.meta\.env\.\w+/g, 'false'), 'App.tsx', { ...screens, './useRunProgress': progress, './capabilities': capabilitiesView, './create-form': createForm, './run-detail': runDetail });
 assert.equal(typeof app.default, 'function', 'App.tsx must export the shell component.');
 const noop = () => {};
 const render = (component, props) => renderToStaticMarkup(React.createElement(component, props));
