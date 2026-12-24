@@ -516,3 +516,20 @@ def test_semgrep_receipt_requires_clean_osv_for_the_pinned_version(tmp_path, mon
         else:
             with pytest.raises(ValueError):
                 check(tmp_path, summary, revision)
+
+
+def test_native_advisories_require_complete_reviewed_coverage():
+    verifier = runpy.run_path(str(ROOT / "scripts/runtime-provenance.py"))
+    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
+    rows = [dict(source="sqlite3", advisory=cve, status="open", version="3.55.0", review=False)
+            for cve in sorted(tracker["SQLITE_WATCH"])]
+    rows.append(dict(source="glibc", advisory="CVE-2026-146838", status="open", review=False))
+    check = verifier["verify_advisories"]
+    check(rows)
+    for bad in (rows[:-1], rows[1:], rows + rows[:1], [rows[1], *rows[1:]]):
+        with pytest.raises(ValueError):
+            check(bad)
+    for changes in (dict(review=True), dict(review=0), dict(status="resolved"),
+                    dict(source="unknown"), dict(version="wrong")):
+        with pytest.raises(ValueError):
+            check([dict(rows[0], **changes), *rows[1:]])

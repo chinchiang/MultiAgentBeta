@@ -77,6 +77,8 @@ if __name__ == "__main__":
             raise SystemExit(0)
         if sys.argv[1:] == ["--sqlite"]:
             rows = sqlite_status(data)
+        elif sys.argv[1:] == ["--native"]:
+            rows = sqlite_status(data) + report(data, {"CVE-2026-146838": "glibc"})
         elif not sys.argv[1:]:
             rows = report(data, tracked())
         else:

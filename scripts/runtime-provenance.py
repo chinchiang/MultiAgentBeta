@@ -50,9 +50,23 @@ def identity(summary, bill, scan, role, arch):
     return image
 
 
+def verify_advisories(rows):
+    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
+    expected = {("sqlite3", identifier) for identifier in tracker["SQLITE_WATCH"]}
+    expected.add(("glibc", "CVE-2026-146838"))
+    if len(rows) != len(expected) or {(row["source"], row["advisory"]) for row in rows} != expected:
+        raise ValueError("Missing, new or duplicate native advisory")
+    for row in rows:
+        if (row.get("review") is not False or row.get("status") != "open"
+                or (row["source"] == "sqlite3" and row.get("version") != tracker["SQLITE_VERSION"])):
+            raise ValueError("Review native advisory changes before release")
+
+
 def collect(root, revision):
     if not re.fullmatch("[a-f0-9]{40}", revision):
         raise ValueError("Expected commit SHA")
+    advisories = read(root / "native-advisories.json")
+    verify_advisories(advisories)
     verifier = runpy.run_path(str(ROOT / "scripts/glibc-proof.py"))
     rows = []
     for runner, arch in (("ubuntu-24.04", "amd64"), ("ubuntu-24.04-arm", "arm64")):
@@ -113,7 +127,8 @@ def collect(root, revision):
             rows.append(row)
     if len({row["image"] for row in rows}) != 16:
         raise ValueError("Missing or repeated runtime image")
-    return dict(schema=AUDIT["RECEIPT_SCHEMA"], commit=revision, manifest_sha256=sha(ROOT / "source-manifest.sha256"), runtimes=rows)
+    return dict(schema=AUDIT["RECEIPT_SCHEMA"], commit=revision, manifest_sha256=sha(ROOT / "source-manifest.sha256"),
+                native_advisories=advisories, runtimes=rows)
 
 
 if __name__ == "__main__":

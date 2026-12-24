@@ -16,6 +16,9 @@ jobs:
   checks:
     uses: ./.github/workflows/ci.yml
   integration:
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/integration.yml
   images:
     uses: ./.github/workflows/image-audit.yml
@@ -91,6 +94,8 @@ jobs:
           proof="$RUNNER_TEMP/verified/runtime-evidence.json"
           jq -e --arg commit "$GITHUB_SHA" --arg manifest "$(sha256sum source-manifest.sha256 | cut -d' ' -f1)" \
             '.schema == "vibe-audit/runtime-evidence/v1" and .commit == $commit and .manifest_sha256 == $manifest
+             and (.native_advisories | length == 8 and (map(.advisory) | unique | length == 8)
+               and all(.review == false and .status == "open"))
              and (.runtimes | length == 16 and (map(.image) | unique | length == 16)
                and all(.blocked == false and .unresolved_high == 0 and (.summary_sha256 | test("^[0-9a-f]{64}$"))))' "$proof"
           base="vibe-audit-${GITHUB_REF_NAME#v}"

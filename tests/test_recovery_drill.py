@@ -6,13 +6,81 @@ import sys
 import pytest
 
 
-@pytest.mark.parametrize("age,elapsed,passed", [(60, 180, True), (61, 1, False), (1, 181, False), (-1, 1, False), (1, -1, False)])
+@pytest.mark.parametrize(
+    "age,elapsed,passed", [(60, 180, True), (61, 1, False), (1, 181, False), (-1, 1, False), (1, -1, False)]
+)
 def test_recovery_budget(tmp_path, age, elapsed, passed):
     path = Path("scripts/recovery-budget.py")
-    result = subprocess.run([sys.executable, str(path), "100", str(100 + age), str(100 + age + elapsed)],
-                            capture_output=True, text=True)
+    result = subprocess.run(
+        [sys.executable, str(path), "100", str(100 + age), str(100 + age + elapsed)],
+        capture_output=True,
+        text=True,
+    )
     receipt = json.loads(result.stdout)
     assert receipt["rto_seconds"] == elapsed
     assert receipt["rpo_seconds"] == age
     assert receipt["passed"] is passed
     assert result.returncode == (0 if passed else 1)
+
+
+def test_cross_host_rejects_replay_and_incomplete_wal():
+    import runpy
+
+    verify = runpy.run_path("scripts/pitr-drill.py")["verify_cut"]
+    cut = dict(source="one", run="123-1", commits=24, point=100, loss=107)
+    verify(cut, "two", "123-1", (24, 1, 24), 110)
+    for change in (dict(source="two"), dict(run="123-2"), dict(point=108), dict(loss=111)):
+        with pytest.raises(ValueError):
+            verify({**cut, **change}, "two", "123-1", (24, 1, 24), 110)
+    for rows in ((23, 1, 23), (25, 1, 25), (24, 2, 25), (0, None, None)):
+        with pytest.raises(ValueError):
+            verify(cut, "two", "123-1", rows, 110)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="The PITR runners use Linux OpenSSL")
+def test_only_recipient_can_open_intact_snapshot(tmp_path):
+    import runpy
+
+    drill = runpy.run_path("scripts/pitr-drill.py")
+    source = tmp_path / "source"
+    recipient = tmp_path / "receiver"
+    other = tmp_path / "other"
+    for directory in (source, recipient, other):
+        directory.mkdir()
+    for name in ("cap", "password", "cut", "tables", "evidence", "physical.tar.gz"):
+        (source / name).write_bytes(b"synthetic record")
+    drill["keypair"](recipient)
+    drill["keypair"](other)
+    (source / "public.pem").write_bytes((recipient / "public.pem").read_bytes())
+    drill["seal"](source, source)
+    data = (source / "snapshot.cms").read_bytes()
+    assert b"synthetic record" not in data
+    assert not (source / "key.pem").exists()
+    for directory, payload in [(other, data), (recipient, data[:-1] + bytes([data[-1] ^ 1]))]:
+        (directory / "snapshot.cms").write_bytes(payload)
+        with pytest.raises(subprocess.CalledProcessError):
+            drill["unseal"](directory, directory)
+        assert not (directory / "evidence").exists()
+    (recipient / "snapshot.cms").write_bytes(data)
+    drill["unseal"](recipient, recipient)
+    assert (recipient / "evidence").read_bytes() == b"synthetic record"
+
+
+def test_integration_shares_only_public_key_ciphertext_and_digest():
+    import yaml
+
+    jobs = yaml.safe_load(Path(".github/workflows/integration.yml").read_text(encoding="utf-8"))["jobs"]
+    drill = jobs["pitr"]
+    assert set(drill["strategy"]["matrix"]["role"]) == {"receiver", "source"}
+    assert drill["permissions"] == {"contents": "read", "actions": "read"}
+    uploads = [step for step in drill["steps"] if step.get("uses", "").startswith("actions/upload-artifact@")]
+    assert [(step["if"], step["with"]["path"]) for step in uploads] == [
+        ("matrix.role == 'receiver'", "${{ env.DRILL }}/public.pem"),
+        ("matrix.role == 'source'", "${{ env.DRILL }}/snapshot.cms"),
+        ("matrix.role == 'source'", "${{ env.DRILL }}/snapshot.sha256"),
+    ]
+    assert all(step["with"]["retention-days"] == 1 for step in uploads)
+    assert jobs["docker"]["needs"] == "pitr"
+    gate = jobs["docker"]["steps"][0]
+    assert gate["env"]["RESULT"] == "${{ needs.pitr.result }}"
+    assert gate["run"] == 'test "$RESULT" = success'

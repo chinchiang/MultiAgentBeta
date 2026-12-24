@@ -181,11 +181,17 @@ jobs:
         with:
           pattern: '*-${{ github.sha }}-ubuntu-24.04*'
           path: ${{ runner.temp }}/native
+      - name: Reassess stable glibc and the self-built SQLite before accepting runtime evidence
+        run: |
+          python3 scripts/check-debian-security.py --native > native-advisories.json
+          cp native-advisories.json "$RUNNER_TEMP/native/"
       - run: python3 scripts/runtime-provenance.py "$RUNNER_TEMP/native" "$GITHUB_SHA" > runtime-evidence.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: runtime-evidence-${{ github.sha }}
-          path: runtime-evidence.json
+          path: |
+            runtime-evidence.json
+            native-advisories.json
           if-no-files-found: error
 
   image-regressions:
