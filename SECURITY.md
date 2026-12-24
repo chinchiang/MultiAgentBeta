@@ -11,13 +11,27 @@
 | 0.2.2 | 是 |
 | 低於 0.2.2 | 否 |
 
+## Phase 2.7.0 持續稽核與復原
+
+每日臺灣時間 11:43 排定 image-audit，12:17 排定 dependency-drift。合併至預設分支後生效。維護者應檢查兩份執行結果，若缺跑則手動執行。發現公告時保留原始收據，先確認產品與建置環境各自的套件、版本及架構，透過獨立審查修補。不得以更新基準掩蓋新命中。
+
+- glibc：只要 Debian trixie 或 trixie-security 套件版本、修補版或狀態改變，稽核就要求審查。等 [Debian](https://security-tracker.debian.org/tracker/CVE-2026-146838) 確認穩定版已修補，固定簽署快照和雙架構摘要。先重建 16 個映像，重驗載入器、套件清單、掃描、跨主機重建和整合測試，再於同一 PR 移除 sid 來源及專用判定。不可僅憑版本號自動切換。
+- SQLite：五筆 FTS5 公告需同時比對編譯選項、模組及實際建表結果。CVE-2025-70873 涉及 ZIP 擴充，檢查模組及函式。CVE-2021-45346 涉及損毀的資料庫，禁止匯入不受信任的資料庫檔案。記憶體內測試不能排除此風險。七筆均持續追蹤。
+- Semgrep：在驗證 wheel 發布者及鎖定雜湊後，從最終映像讀取 Core 全目錄比對，僅排除 wheel 內已由系統替代的 libm 與 libresolv。證據連結至映像、wheel 與各檔案摘要。此驗證無法證明每個內嵌函式庫均有獨立簽章，仍需辨識其上游版本與公告。
+
+### 復原程序與限制
+
+1. 停止接收工作，停止所有寫入者並確認租約已釋放。記錄提交、映像摘要、資料目錄與 PostgreSQL 版本。以受限制的角色執行 `pg_dump -Fc`，另將同一時間點的資料目錄、設定與證據檔備份。分開保護金鑰。加密異地保存資料，雜湊清單須由獨立可信來源保管。
+2. 核對備份雜湊。在全新資料庫以 `pg_restore --single-transaction` 還原，檔案還原至新目錄，不覆寫原環境。切換前驗證設定、工作紀錄、證據歸屬、摘要及合成流程。若失敗，隔離失敗環境，使用升級前的備份與對應程式，先核對切換後新增的資料再決定如何重播。不可讓舊版直接寫入已升級資料庫。
+3. 在完整 Git 歷史、已安裝鎖定相依且已拉取固定 PostgreSQL 映像的 Linux 環境執行 `bash scripts/recovery-drill.sh`。演練只使用拋棄式資料庫與合成資料，將 0.2.1 的備份分別還原給目前及舊版儲存程式。未涵蓋整套舊版相依、正式資料量、異地還原時間及資料遺失上限。請勿將舊版重新公開部署。
+
 ## 回報漏洞
 
 請不要用公開的 issue 回報安全問題。請改用 GitHub 的安全通報（security advisory）私下回報：到本專案的 Security 分頁，選「Report a vulnerability」。請附上重現步驟、影響範圍，以及你所用的版本與執行環境。我們收到後會儘速回覆，並在修補發布後給予致謝。在修補釋出前，請勿公開揭露細節。
 
 ## 相依套件與映像更新
 
-每週檢閱 dependency-drift 和 image-audit 結果。每月核對上游版本、維護狀態、基底映像摘要和 Debian 快照。重大公告立即開案。更新時在同一份 PR 調整版本、鎖定檔及建置配方，核對新相依，重新建置支援的架構，通過套件、整合及回歸測試後再發行。建置後端版本與工具建置鎖定檔一致。可編輯安裝前先依雜湊安裝執行期與建置鎖定檔，再用 `python -m pip install --no-build-isolation --no-deps -e .`。
+每日檢閱 dependency-drift 和 image-audit 結果。每月核對上游版本、維護狀態、基底映像摘要和 Debian 快照。重大公告立即開案。更新時在同一份 PR 調整版本、鎖定檔及建置配方，核對新相依，重新建置支援的架構，通過套件、整合及回歸測試後再發行。建置後端版本與工具建置鎖定檔一致。可編輯安裝前先依雜湊安裝執行期與建置鎖定檔，再用 `python -m pip install --no-build-isolation --no-deps -e .`。
 
 `python scripts/dependency-drift.py --advisories` 查八份 Python／npm 鎖定檔及 base2048 建置用的 Cargo.lock、maturin.txt。結束碼 1 表示有未接受的公告，2 表示檢查不完整或例外無效。例外只適用於該檢查，須經 PR 審查。在 ACCEPTED 以（公告 ID、生態系、套件、固定版本）為鍵，指定 owner、reason、expires（UTC 日期，當日起失效）。到期或已有修補時重新審查並移除。離線 OSV 資料庫下載時間需含時區且在最近七天內，過期時執行 `python scripts/provision-offline-db.py DIRECTORY`，重新核對清單。下載時間不能保證上游內容的新舊。
 
@@ -71,13 +85,27 @@ Only 0.2.2 receives security fixes. Earlier versions are out of support; please 
 | 0.2.2 | Yes |
 | < 0.2.2 | No |
 
+## Phase 2.7.0 Continuous audits and recovery
+
+Daily schedules target 03:43 UTC for image-audit and 04:17 UTC for dependency-drift after merge to the default branch. Maintainers should check both results and dispatch missed runs manually. Preserve raw evidence, distinguish runtime and build dependencies by package, version and architecture, and review fixes independently. Never hide new findings by expanding a baseline.
+
+- glibc — changes in trixie or trixie-security packages, fixed version or status require review. Once [Debian](https://security-tracker.debian.org/tracker/CVE-2026-146838) confirms a stable fix, pin signed snapshots and both architecture hashes. Rebuild all 16 images and verify loaders, inventories, scans, cross-host builds and integration tests before removing sid inputs and special handling in the same PR. Never switch on version alone.
+- SQLite — check compile flags, module registration and table creation against five FTS5 reports. Check modules and functions for the ZIP extension in CVE-2025-70873. Reject untrusted database imports because CVE-2021-45346 concerns damaged databases. An in-memory check cannot rule it out. Keep watching all seven.
+- Semgrep — verify wheel publisher and hash, then compare the entire Core directory from the final image, excluding only the two wheel copies of libm and libresolv replaced by system libraries. Bind the image, wheel and file hashes together. Upstream versions, individual library signatures and advisories remain separate concerns.
+
+### Recovery procedure and limits
+
+1. Pause intake, stop writers and confirm leases have ended. Record commit, image digests, data path and PostgreSQL version. Use a restricted role for `pg_dump -Fc` and capture the data directory, settings and evidence at the same recovery point. Secure keys separately. Encrypt off-site backups and keep a trusted checksum list separately.
+2. Verify checksums. Restore into a fresh database with `pg_restore --single-transaction` and a separate data directory. Preserve the original environment. Check settings, jobs, evidence ownership, hashes and a synthetic run before cutover. On failure isolate the failed deployment and pair the previous code with its pre-upgrade backup. Reconcile later writes before replay. Never point an old writer at the upgraded database.
+3. Run `bash scripts/recovery-drill.sh` on Linux with complete Git history, locked dependencies and the pinned PostgreSQL image already pulled. The drill restores synthetic 0.2.1 data into separate disposable databases for the current and previous storage implementations. It does not exercise the full old dependency stack, production scale, off-site recovery time or data loss limits. Keep legacy versions isolated.
+
 ## Reporting a Vulnerability
 
 Please do not report security issues through a public issue. Report privately through a GitHub security advisory instead: open the project's Security tab and choose "Report a vulnerability". Include reproduction steps, the impact, and the version and runtime you used. We will respond as soon as we can and credit you once a fix ships. Please do not disclose details publicly before the fix is released.
 
 ## Updating dependencies and images
 
-Review dependency-drift and image-audit weekly. Check upstream versions, maintenance status, base digests and the Debian snapshot monthly. Triage critical advisories immediately. Update pins, locks and recipes in one PR, review new dependencies, rebuild supported architectures and pass package, integration and regression checks before release. The build backend matches the tool build lock. For editable installs, install the runtime and build locks with hashes first, then run `python -m pip install --no-build-isolation --no-deps -e .`.
+Review dependency-drift and image-audit daily. Check upstream versions, maintenance status, base digests and the Debian snapshot monthly. Triage critical advisories immediately. Update pins, locks and recipes in one PR, review new dependencies, rebuild supported architectures and pass package, integration and regression checks before release. The build backend matches the tool build lock. For editable installs, install the runtime and build locks with hashes first, then run `python -m pip install --no-build-isolation --no-deps -e .`.
 
 `python scripts/dependency-drift.py --advisories` checks eight Python/npm locks plus Cargo.lock and maturin.txt for the base2048 build. Exit 1 indicates unaccepted advisories. Exit 2 indicates an incomplete check or invalid exception. Exceptions apply only to this check and require PR review. Key ACCEPTED by (advisory ID, ecosystem, package, pinned version) with owner, reason and expires (exclusive UTC date). Review and remove exceptions on expiry or when a fix ships. Offline OSV data needs a timezone-aware download time within seven days. Refresh with `python scripts/provision-offline-db.py DIRECTORY` and verify the manifest again. Acquisition time cannot establish upstream freshness.
 

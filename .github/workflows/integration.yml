@@ -33,6 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -59,12 +60,12 @@ jobs:
           docker version
       - name: PostgreSQL 18.6 (the same digest as ci.yml)
         run: |
-          # ECR Public also answers a burst of shared-runner pulls with "toomanyrequests: Rate exceeded" at times
-          # (seen on PR #92): the pull gets the same few tries as the Docker Hub one below.
-          for attempt in 1 2 3 4 5 6; do docker pull public.ecr.aws/docker/library/postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722 && break; [ "$attempt" = 6 ] && exit 1; sleep $((attempt * 30)); done
+          bash scripts/retry-rate-limited.sh docker pull public.ecr.aws/docker/library/postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
           docker run -d --name va-postgres -p 127.0.0.1:5432:5432 -e POSTGRES_USER=vibeaudit_test -e POSTGRES_PASSWORD=ci-only-throwaway -e POSTGRES_DB=vibeaudit_test public.ecr.aws/docker/library/postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
           for _ in $(seq 60); do docker exec va-postgres pg_isready -U vibeaudit_test -d vibeaudit_test -h 127.0.0.1 && exit 0; sleep 2; done
           docker logs va-postgres; exit 1
+      - name: Exercise PostgreSQL and artifact recovery across store versions
+        run: bash scripts/recovery-drill.sh
       # The python and node bases come from the ECR Public mirror of the Docker official images (the same digests),
       # which limits anonymous pulls less than Docker Hub but still answers shared runners with "toomanyrequests: Rate
       # exceeded" at times (PR #92 on the postgres pull, PR #199 on the worker build). So the builds and the ZAP pull
@@ -74,7 +75,7 @@ jobs:
       # re-pushed (ZAP's 2.17.0 was, after it was validated).
       - name: Build and pull the worker, scanner and tool images (docs/LINUX_SETUP.md section 3)
         run: |
-          bash scripts/retry-rate-limited.sh docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 -t vibeaudit-worker:test deploy/worker
+          bash scripts/retry-rate-limited.sh docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 -t vibeaudit-worker:test deploy/worker
           bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.gitleaks -t vibeaudit-gitleaks:8.30.1-va2 deploy
           bash scripts/retry-rate-limited.sh docker build -f deploy/scanners/Dockerfile.osv -t vibeaudit-osv:2.8.0-va2 deploy
           bash scripts/retry-rate-limited.sh docker build --target tools-python -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-python:integration deploy/worker

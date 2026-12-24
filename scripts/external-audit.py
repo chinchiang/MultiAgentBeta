@@ -8,12 +8,64 @@ from pathlib import Path
 import re
 import runpy
 import subprocess
+import tarfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 audit = runpy.run_path(str(ROOT / "scripts/image-audit.py"))
 bases = runpy.run_path(str(ROOT / "scripts/check-base-images.py"))
 read = audit["read"]
 REPOS = {"semgrep": "semgrep/semgrep", "zap": "ghcr.io/zaproxy/zaproxy"}
+
+
+def wheel_inventory(wheel):
+    """Recover Core and its private libraries from the independently attested wheel."""
+    with wheel.open("rb") as stream:
+        sha = hashlib.file_digest(stream, "sha256").hexdigest()
+    lock = (ROOT / "deploy/rebuild/semgrep.txt").read_text().split()
+    if "--hash=sha256:" + sha not in lock:
+        raise ValueError("Unpinned Semgrep wheel")
+    files = {}
+    with zipfile.ZipFile(wheel) as archive:
+        for item in archive.infolist():
+            _, sep, name = item.filename.rpartition("semgrep/bin/")
+            if not sep or item.is_dir() or name in {"libs/libm.so.6", "libs/libresolv.so.2"}:
+                continue
+            if name in files or ".." in Path(name).parts or name.startswith("/"):
+                raise ValueError("Ambiguous Semgrep wheel member")
+            with archive.open(item) as stream:
+                files[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    return {"wheel_sha256": sha, "files": files}
+
+
+def verify_core(image, directory):
+    wheel, = directory.glob("*.whl")
+    expected = wheel_inventory(wheel)
+    cid = subprocess.check_output(["docker", "create", "--network=none", image], text=True).strip()
+    actual = {}
+    try:
+        with subprocess.Popen(["docker", "cp", cid + ":/opt/core/.", "-"], stdout=subprocess.PIPE) as proc:
+            with tarfile.open(fileobj=proc.stdout, mode="r|") as archive:
+                for member in archive:
+                    if member.isdir():
+                        continue
+                    name = member.name.removeprefix("./")
+                    if not member.isfile() or name in actual:
+                        raise ValueError("Unverified Core alias")
+                    actual[name] = hashlib.file_digest(archive.extractfile(member), "sha256").hexdigest()
+            proc.stdout.read()
+            if proc.wait():
+                raise ValueError("Failed to read Core files")
+    finally:
+        subprocess.run(["docker", "rm", "-v", cid], check=True, stdout=subprocess.DEVNULL)
+    check_core(expected["files"], actual)
+    return dict(expected, image=image)
+
+
+def check_core(expected, actual):
+    if ("semgrep-core" not in actual or not any(n.startswith("libs/") for n in actual)
+            or {"libs/libm.so.6", "libs/libresolv.so.2"} & actual.keys() or actual != expected):
+        raise ValueError("Core or bundled library mismatch")
 
 
 def digest(data):
@@ -195,6 +247,8 @@ def run(role, arch, directory, cache):
     else:
         if labels["org.vibeaudit.semgrep"] != "core-1.190.0":
             raise ValueError("Wrong native Semgrep runtime")
+        core = verify_core(image, Path(os.environ["VERIFIED_WHEEL_DIR"]))
+        (out / "core.json").write_text(json.dumps(core, sort_keys=True, indent=2) + "\n")
         if os.getenv("GITHUB_REF_TYPE") != "tag":
             old = ROOT / "deploy/external/Dockerfile.semgrep"
             if old.read_text().splitlines().count(f"FROM {ref} AS upstream") != 1:

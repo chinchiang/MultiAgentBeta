@@ -26,6 +26,15 @@ def report(data, entries):
         status = release["status"]
         if status not in {"open", "resolved", "undetermined"}:
             raise ValueError("Unexpected Debian tracker status")
+        if package == "glibc" and identifier == "CVE-2026-146838":
+            versions = release["repositories"]
+            baseline = {"trixie": "2.41-12+deb13u5", "trixie-security": "2.41-12+deb13u6"}
+            changed = versions != baseline or bool(release.get("fixed_version")) or status != "open"
+            results.append({"advisory": identifier, "source": package, "status": status,
+                            "repositories": versions, "fixed_version": release.get("fixed_version"),
+                            "action": "review stable binaries on both architectures" if changed else "monitor",
+                            "review": changed})
+            continue
         results.append({"advisory": identifier, "source": package, "status": status,
                         "fixed_version": release.get("fixed_version"), "review": status != "open"})
     return results
@@ -49,8 +58,10 @@ def sqlite_status(data):
             continue
         seen.add(identifier)
         feature = identifier in FTS5 and "FTS5" in entry.get("description", "")
+        scope = {"CVE-2025-70873": "verify absence of zipfile extension",
+                 "CVE-2021-45346": "untrusted database files remain out of scope"}.get(identifier, "upstream watch")
         rows.append({"advisory": identifier, "source": "sqlite3", "version": SQLITE_VERSION,
-                     "status": sid["status"], "scope": "FTS5 excluded" if feature else "upstream watch",
+                     "status": sid["status"], "scope": "verify absence of FTS5" if feature else scope,
                      "review": identifier not in SQLITE_WATCH or sid["status"] != "open"
                      or (identifier in FTS5 and not feature)})
     if SQLITE_WATCH - seen:

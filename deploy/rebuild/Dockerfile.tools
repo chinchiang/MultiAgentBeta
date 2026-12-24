@@ -1,4 +1,4 @@
-FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS buildpython
+FROM public.ecr.aws/docker/library/python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS buildpython
 FROM public.ecr.aws/docker/library/rust@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS base2048
 COPY worker/base2048/ /build/
 RUN --mount=type=bind,from=buildpython,source=/usr/local,target=/opt/python,ro sh /build/build.sh
@@ -7,7 +7,7 @@ RUN --network=none mkdir /src /sqlite-out && tar -xzf /sqlite.tar.gz --strip-com
  && gcc -O2 -fPIC -shared -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_COLUMN_METADATA \
     -DSQLITE_DQS=0 -DSQLITE_THREADSAFE=1 -Wl,-soname,libsqlite3.so.0 -o /sqlite-out/libsqlite3.so.0 /src/sqlite3.c -lm -ldl -lpthread
 
-FROM public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS python-deps
+FROM public.ecr.aws/docker/library/python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS python-deps
 # apt reads the Debian archive as it stood on the base image's build day, so a rebuild installs the same packages, each
 # also named at its exact version. The archive keyring still verifies every Release file; Check-Valid-Until is off only
 # because a snapshot's Release files are past their Valid-Until date by design. To move the snapshot, change the
