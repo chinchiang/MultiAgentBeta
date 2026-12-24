@@ -4,6 +4,13 @@
 
 ## [未發佈]
 
+### 變更
+- 更新 v0.2.2 公開下載驗收與回復演練紀錄。
+
+## [0.2.2] - 2026-12-24
+
+- [v0.2.2](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.2) — 八種執行映像在 amd64、arm64 驗證 libc6 2.44-6。改用 Semgrep Core、從原始碼建置 ZAP Core、獨立執行 Schemathesis。文字版 PyRIT 移除 Pillow 與 ReportLab，SQLite 3.55.0 停用 FTS5。
+
 ### 新增
 - 發行改由 CI 建置並附建置來源證明：`.github/workflows/release.yml` 在推上 `v*` tag 時檢查 tag 與版本一致、控制台建置結果與提交的 `dist/` 相同、`source-manifest.sha256` 與樹一致，再打包 zip、發行與工具映像（amd64、arm64 各一份）的 SBOM 與 `SHA256SUMS`，以 `actions/attest-build-provenance` 產生 Sigstore 簽署的 SLSA build provenance，建立 draft Release。下載後可用 `sha256sum -c` 與 `gh attestation verify` 驗證（見 SECURITY.md）。
 - 工具映像的 CycloneDX 1.6 SBOM，amd64 與 arm64 各一份（基底映像是多平台 index，建出哪個架構取決於建置主機）：`scripts/package-release.py --tools-sbom PATH [--arch amd64|arm64]`（預設 amd64），打包時兩份都放進 zip（`tools-sbom-<架構>.cdx.json`）與 zip 旁邊（`-tools-<架構>.cdx.json`）。內容由 `Dockerfile.tools.locked` 與 `deploy/worker/locks` 產生：兩份 Python 鎖定檔的每個釘選（附 sha256）、npm 鎖定檔中在該架構的 Linux 上會安裝的每個套件（附 sha512；限定其他作業系統、其他 CPU，或限定 musl 而非基底映像的 glibc 的，以及非依賴這些套件不可的套件與只有它們才會帶進來的相依，都不列，與 `npm ci` 實際安裝的相同；npm 無法略過的套件平台不符時，拒絕產生）、釘版的 apt 套件與基底映像（python）的 digest，以及從 node build stage 複製進來的 node 與 npm（版本由 Dockerfile 的 ARG 釘住、建置時檢查；node 另附 NVD 的 CPE，和 Syft 對 node 執行檔的標法相同，Grype、Dependency-Track 等以 CPE 比對的掃描器可以用它查 node 的 CVE；Trivy 不以 NVD 比對，查不到；npm 內建的相依套件不列）；同一個 commit 產出相同位元組。不含基底映像本身的作業系統套件。apt 套件 purl 的 `distro` 取自 Dockerfile 寫出的 apt 來源的 `Suites`（例如 `bookworm`）；`Suites` 混用兩個 Debian 發行版、沒有 `Suites`，或寫的不是發行代號，例如未展開的 `$VAR` 或 `stable` 這類別名，就拒絕產生。
@@ -85,6 +92,13 @@
 This file follows Keep a Changelog, and version numbers follow Semantic Versioning.
 
 ## [Unreleased]
+
+### Changed
+- Document public download verification and the v0.2.2 recovery rehearsal.
+
+## [0.2.2] - 2026-12-24
+
+- [v0.2.2](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.2) — Verify libc6 2.44-6 across eight runtimes on amd64 and arm64. Switch to Semgrep Core, build ZAP Core from source and isolate Schemathesis. Text-only PyRIT drops Pillow and ReportLab. SQLite 3.55.0 disables FTS5.
 
 ### Added
 - Releases are built in CI with build provenance: on a `v*` tag, `.github/workflows/release.yml` checks that the tag names the version, that the console builds to the committed `dist/` and that `source-manifest.sha256` matches the tree, then packages the zip, the SBOMs of the release and of the tool image (one each for amd64 and arm64) and `SHA256SUMS`, attests them with `actions/attest-build-provenance` (SLSA build provenance signed through Sigstore) and drafts the release. A download can be checked with `sha256sum -c` and `gh attestation verify` (see SECURITY.md).

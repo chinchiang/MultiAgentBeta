@@ -1,12 +1,12 @@
 # Vibe Audit 0.2.2
 
-**安全提醒**　0.2.2 尚未發行。已公開的 [v0.2.1](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.1) 含有已知安全公告涉及的相依套件，請暫緩正式部署。舊版沒有附加 SBOM 或建置來源證明。
+**安全提醒**　請從 [v0.2.2](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.2) 下載 `vibe-audit-0.2.2.zip`，依發行說明驗證來源證明及雜湊後再解壓。ZIP 內的發行前提醒保留建置當時的狀態。避免部署含已知相依公告的 v0.2.1。
 
 Multi-Agent 資安測試工具包：**白箱獨立審查 → 威脅建模 → 案例與 Oracle → 隔離黑箱 → 證據裁決**。
 
 AI Commander 負責派工；程式 Harness 強制範圍、階段、權限、預算與證據。三個 reviewer 可分別指定 Claude、OpenAI、Nemotron 或本地端點；沒有靜默 fallback：只有操作者明確設定的備援模型，會在指定 Agent 拒答或輸出被截斷時代答，並記在報告裡；也不用多數票決定漏洞。
 
-[發布驗收與公告清單](docs/RELEASE_ACCEPTANCE.md)記錄目前的發行阻擋。
+[發布驗收與公告清單](docs/RELEASE_ACCEPTANCE.md)記錄發行驗收結果及持續追蹤項目。
 
 **已以真模型跑過 28 次 run（2026-10-10～11-03），其中 14 次到達 `stage=complete`，這 14 次均為 `status=incomplete`，其餘停在中途後修正；用量至少約 422 萬 tokens（沒有完整回報）。對象只有本 repo 的合成靶場，用來驗收流程，不是評估效果；沒有付費效果實驗，不宣稱減偏、檢出率或成本改善。** 用過的模型是 Claude Opus 5.5 與 Sonnet 5.5（Bedrock）、Gemini 3.8 Flash（經 OpenAI 相容端點）、Gemma 4，以及在本地 LM Studio 上的 Nemotron 3 Super 與 Qwen；OpenAI 自家的 API（api.openai.com）與 NVIDIA NIM 還沒有以真模型驗收。每次 run 的設定與結果、真實工具與隔離基礎設施的驗收，都列在 [驗證紀錄](docs/VALIDATION.md)；本地測試使用明確標示的合成模型/靶場。
 
@@ -220,13 +220,13 @@ npm.cmd run build
 ---
 # Vibe Audit 0.2.2
 
-**Security notice**  0.2.2 is unreleased. The published [v0.2.1](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.1) pins dependencies with known advisories. Defer production deployment. That release has no attached SBOM or build provenance.
+**Security notice**  Download `vibe-audit-0.2.2.zip` from [v0.2.2](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.2). Follow the release notes to verify provenance and checksums before extraction. Pre-release notices inside the ZIP reflect the build date. Avoid deploying v0.2.1 due to known dependency advisories.
 
 Multi-Agent security testing toolkit: **white-box independent review → threat modeling → cases and Oracles → isolated black-box → evidence adjudication**.
 
 The AI Commander dispatches work; the programmatic Harness enforces scope, phases, permissions, budgets, and evidence. The three reviewers can each be pointed at Claude, OpenAI, Nemotron, or a local endpoint; there is no silent fallback: only a fallback model the operator configures answers, when a named agent refuses or is truncated, and the report records it; vulnerabilities are not decided by majority vote.
 
-[Release acceptance and advisory register](docs/RELEASE_ACCEPTANCE.md) tracks the current release blockers.
+[Release acceptance and advisory register](docs/RELEASE_ACCEPTANCE.md) records release checks and ongoing monitoring.
 
 **There have been 28 runs on real models (2026-10-10 to 11-03), 14 of which reached `stage=complete` with `status=incomplete`; the others stopped part-way and led to fixes. They used at least about 4.22 million tokens (usage was not fully reported). They ran only against this repository's synthetic ranges, to accept the flow rather than to measure efficacy; there are no paid-effect experiments, and no claims of bias reduction, detection-rate improvement, or cost improvement are made.** The models used were Claude Opus 5.5 and Sonnet 5.5 (Bedrock), Gemini 3.8 Flash (through an OpenAI-compatible endpoint), Gemma 4, and Nemotron 3 Super and Qwen on a local LM Studio; OpenAI's own API (api.openai.com) and NVIDIA NIM have not yet been accepted on a real model. Each run's settings and results, and the acceptance of real tools and isolated infrastructure, are in the [validation log](docs/VALIDATION.md); local testing uses clearly labeled synthetic models/ranges.
 
