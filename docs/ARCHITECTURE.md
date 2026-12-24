@@ -70,6 +70,14 @@ flowchart TB
 | FastAPI：session／CSRF／scope | `api.py`、`workspace_api.py`；`api.py` 處理 `GET /api/runs/{id}/events` 的 session 與 SSE 格式 |
 | 進度串流 | `progress.py` 訂閱通知、讀取事件及判斷結束條件 |
 | 指揮與 LangGraph 階段 | `service.py` 派工，`workflow.py` 按 `STAGES` 建圖，`interruption.py` 核對中斷狀態並補存最終結果，`closeout.py` 負責最終存檔與複測回寫 |
+| 執行結果、取消與結案清理 | `lifecycle.py` |
+| 執行前檢查與快照 | `preflight.py` |
+| 掃描與獨立審查 | `whitebox.py` |
+| 主張合併與審議 | `adjudication.py` |
+| 威脅建模與凍結 | `threat_model.py` |
+| 案例設計與封存 | `case_design.py` |
+| 核准檢查、派送與工作日誌 | `blackbox.py` |
+| 證據完整性與報告歸屬 | `report_stage.py` |
 | 模型閘道・每個代理的 profile | `stage_answers.py`（`StageAnswers`：角色由誰回答、答案通過階段檢查才保留、續跑沿用）、`answers.py`（`ModelAnswers`：保留額度、計量、驗證與有界重試、操作者設定的備援）、`providers.py`（`LiteLLMPort`：經 LiteLLM 送出一次，無隱性 fallback） |
 | 確定性閘門 | `policy.py`（manifest、whitebox、threat、case 閘門與 `authorize`）、`contracts.py`、`domain.py`；請求規則（header、路徑、身分、執行範圍、來源與請求計畫）在 `request_rules.py`，封存後的 `authorize`、supervisor 與 fixture 序列都比對案例的請求計畫；標準 ID 目錄在 `catalog.py`，目錄與 benchmark 檔案的 JSON schema 在 `schemas.py` |
 | 獨立 supervisor ＋ 持久 lease | `worker_runtime.py`、`lease.py`；只依賴標準函式庫的鎖定數值 IP 單跳傳輸與統一憑證遮罩在 `target_transport.py`；origin 與憑證綁定、請求組裝、案例執行與 oracle 在 `adapters.py` |
@@ -86,6 +94,8 @@ flowchart TB
 API 只監聽 127.0.0.1。瀏覽器透過將啟動權杖——以啟動 URL 的 `#token=…` 片段形式呈現，或以 `VIBEAUDIT_SESSION_TOKEN` 固定——放入 `X-VibeAudit-Token` 傳送到 `/api/session` 來取得 session。之後它會持有 8 小時的 HttpOnly、SameSite=Strict cookie，而其餘所有 `/api` 請求（含讀取）也必須附帶 `X-CSRF-Token`。Cookie 不會依連接埠隔離，因此操作者在同一瀏覽器中開啟的 staging 服務也會收到該 cookie；CSRF token 只存在於工作臺分頁的 port-scoped sessionStorage 中，且 `/api/session` 絕不會把 token 回傳給只出示 cookie 的呼叫方。事件流與報告匯出是透過該標頭取得，而不是透過 EventSource 或普通連結。每個請求都必須帶有允許的 Host，若有送出 Origin 則必須是允許的 Origin。
 
 ## 依序執行的方法論
+
+`Engine` 負責組合每個階段需要的儲存、政策與回呼。七個階段各自提供 `execute`，透過執行紀錄交接。階段不得匯入其他階段、`service` 或 `api`。架構測試也檢查函式內的延遲匯入，拒絕套件內的循環相依。工作結案與執行版本在同一交易內更新，工作 ID、執行 ID、案例 ID 和未結案狀態必須全部相符。
 
 1. 凍結原始碼 staging、去識別化（redacted）情境、部署宣告、範圍、預算、profile 與資源版本。記錄省略項目。
 2. 探測確切的模型端點。三名獨立 reviewer 各自收到相同的核心問題與原始碼情境。commander 讀過檔名後寫的 focus 只給其中兩位；操作者在 manifest 中排最後的 reviewer 不收 focus，讓至少一份審查不受 commander 左右。靜態掃描器可並行執行；初始 reviewer 看不到掃描器的結論。
@@ -201,6 +211,14 @@ Each node above maps to code in `backend/vibe_audit/` (or the named directory). 
 | FastAPI: session / CSRF / scope | `api.py`, `workspace_api.py`; `api.py` handles the session and SSE framing for `GET /api/runs/{id}/events` |
 | Progress feed | `progress.py` subscribes to notifications, reads events and determines when to finish |
 | Commander and LangGraph stages | `service.py` dispatches, `workflow.py` builds the graph from `STAGES`, `interruption.py` reconciles lost attempts and retries unsaved final states, `closeout.py` for final persistence and retest write-back |
+| Attempt outcomes, cancellation and cleanup | `lifecycle.py` |
+| Preflight checks and source snapshots | `preflight.py` |
+| Scanning and independent review | `whitebox.py` |
+| Claim merging and adjudication | `adjudication.py` |
+| Threat modeling and freezing | `threat_model.py` |
+| Case design and sealing | `case_design.py` |
+| Approval checks, dispatch and journaling | `blackbox.py` |
+| Evidence integrity and report attribution | `report_stage.py` |
 | Model gateway · per-agent profiles | `stage_answers.py` (`StageAnswers`: who answers a role, an answer kept only once it passes the stage's checks and reused on resume), `answers.py` (`ModelAnswers`: reservation, metering, validation and the bounded retry, the operator's fallback), `providers.py` (`LiteLLMPort`: one send through LiteLLM, no implicit fallback) |
 | Deterministic gates | `policy.py` (manifest, whitebox, threat and case gates and `authorize`), `contracts.py`, `domain.py`; the request rules (headers, path, identity, run scope, source and the request plan) in `request_rules.py`, and after sealing `authorize`, the supervisor and the fixture sequence all match the case's request plan; the standards ID catalog in `catalog.py`, the JSON schemas of catalog and benchmark files in `schemas.py` |
 | Independent supervisor + persistent lease | `worker_runtime.py`, `lease.py`; standard-library-only numeric-IP-pinned single-hop transport and unified credential redaction in `target_transport.py`; origin and credential bindings, request preparation, case execution and oracles in `adapters.py` |
@@ -217,6 +235,8 @@ The trusted control plane includes operator configuration, the model gateway, su
 The API listens on 127.0.0.1 only. A browser gets a session by sending the startup token, printed as the `#token=…` fragment of the launch URL or fixed with `VIBEAUDIT_SESSION_TOKEN`, to `/api/session` in `X-VibeAudit-Token`. It then holds an 8-hour HttpOnly, SameSite=Strict cookie, and every other `/api` request, reads included, must also carry `X-CSRF-Token`. Cookies are not isolated by port, so a staging service the operator opens in the same browser receives the cookie; the CSRF token lives only in the workbench tab's port-scoped sessionStorage, and `/api/session` never returns it to a cookie-only caller. The event stream and report exports are fetched with that header rather than through EventSource or plain links. Every request must carry an allowed Host, and an allowed Origin when it sends one.
 
 ## Ordered methodology
+
+`Engine` supplies each stage with the storage, policies and callbacks it uses. Seven `execute` functions exchange state through the run record. Stages cannot import each other, `service` or `api`. Architecture tests include lazy imports inside functions and reject cycles within the package. Finalizing a job and advancing the run version share one transaction. The job ID, run ID, case ID and open status must all match.
 
 1. Freeze source staging, redacted context, deployment declaration, scope, budgets, profiles and resource versions. Record omissions.
 2. Probe exact model endpoints. Each of three independent reviewers receives identical core questions and source context. The commander's focus, written after reading the file names, goes to two of them only; the reviewer the operator lists last in the manifest reads none of it, so at least one review is not steered by the commander. Static scanners can run concurrently; initial reviewers cannot see their conclusions.

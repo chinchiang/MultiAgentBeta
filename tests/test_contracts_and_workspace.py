@@ -400,8 +400,10 @@ def test_the_transaction_after_one_a_dropped_connection_ended_is_still_atomic(tm
                 store._execute("SELECT 1")
         # The next transaction, with no statement between, must still be all or nothing: a stale copy's save fails,
         # so the job may not be finished without the execution it belongs to, or resume would send its request again.
+        execution={"id":job,"case_id":"case-1","status":"pass"}
+        stale["executions"].append(execution)
         with pytest.raises(RunConflict):
-            store.finish_job(job,{"id":job,"case_id":"case-1","status":"pass"},stale)
+            store.finish_job(job,execution,stale)
         assert next(j for j in store.jobs(run["id"]) if j["id"]==job)["status"]=="sent"
     finally:
         store.close()

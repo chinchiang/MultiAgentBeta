@@ -282,7 +282,10 @@ async def test_a_finish_cancelled_in_its_thread_keeps_the_version_it_wrote(store
     run = new_run()
     store.save(run)
     release, started = held_in_thread(store, monkeypatch, request, "_finish")
-    finishing = asyncio.create_task(store.finish("job-" + uuid.uuid4().hex, {"status": "finished"}, run))
+    job = store.job(run["id"], {"id": "case", "hash": "sealed"})
+    execution = {"id": job, "case_id": "case", "status": "pass"}
+    run["executions"] = [execution]
+    finishing = asyncio.create_task(store.finish(job, execution, run))
     await in_thread(started)
     finishing.cancel()
     release.set()
@@ -617,3 +620,45 @@ def test_an_action_on_an_overtaken_copy_is_a_conflict(tmp_path, monkeypatch):
         response = client.post(f"/api/runs/{run['id']}/cancel")
         assert response.status_code == 409
         assert response.json()["detail_zh"] == "讀取這份執行之後，另一個操作已經改過它；請重新載入後再試一次"
+
+
+@pytest.mark.parametrize("threaded", [False, True])
+async def test_finish_requires_the_original_open_job(store, threaded):
+    run, other = new_run(), new_run()
+    for item in (run, other):
+        store.save(item)
+    job = store.job(run["id"], {"id": "case", "hash": "sealed"})
+    execution = dict(id=job, case_id="case", status="pass")
+
+    async def finish(key, record, target):
+        if threaded:
+            await store.finish(key, record, target)
+        else:
+            store.finish_job(key, record, target)
+
+    for key, record, target in (
+        (job, execution, other),
+        ("absent", dict(execution, id="absent"), run),
+        (job, dict(execution, id="different"), run),
+        (job, dict(execution, case_id="different"), run),
+    ):
+        target["executions"] = [record]
+        with pytest.raises(RunConflict):
+            await finish(key, record, target)
+        assert target["version"] == store.get(target["id"])["version"] == 1
+        assert store.jobs(run["id"])[0]["status"] == "prepared"
+    for records in ([], [execution, execution], [dict(execution, status="other")]):
+        run["executions"] = records
+        with pytest.raises(RunConflict):
+            await finish(job, execution, run)
+        assert store.get(run["id"])["version"] == 1
+        assert store.jobs(run["id"])[0]["status"] == "prepared"
+    run["executions"] = [execution]
+    await finish(job, execution, run)
+    run["executions"] = [dict(execution, status="changed")]
+    with pytest.raises(RunConflict):
+        await finish(job, dict(execution, status="changed"), run)
+    with pytest.raises(RunConflict):
+        store.update_job(job, "sent", {})
+    assert store.jobs(run["id"])[0]["payload"] == execution
+    assert store.get(run["id"])["version"] == 2

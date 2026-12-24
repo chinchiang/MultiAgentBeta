@@ -91,7 +91,8 @@ SQL = {
     "run": "SELECT payload,version FROM runs WHERE id=?",
     "runs": "SELECT payload,version FROM runs ORDER BY updated DESC",
     "insert_job": "INSERT INTO jobs VALUES (?,?,?,?,?)",
-    "update_job": "UPDATE jobs SET status=?,payload=? WHERE id=?",
+    "update_job": "UPDATE jobs SET status=?,payload=? WHERE id=? AND status IN ('prepared','sent')",
+    "finish_job": "UPDATE jobs SET status='finished',payload=? WHERE id=? AND run_id=? AND case_id=? AND status IN ('prepared','sent')",
     "jobs": "SELECT id,case_id,status,payload FROM jobs WHERE run_id=?",
     "delete_run": "DELETE FROM runs WHERE id=?",
     "delete_jobs": "DELETE FROM jobs WHERE run_id=?",
@@ -139,7 +140,7 @@ class RunNotFound(KeyError):
 
 
 class RunConflict(RuntimeError):
-    """A save from a copy of the run that another save has overtaken: writing it would undo that save's changes."""
+    """A stale run version or a job transition inconsistent with the current journal."""
 
 
 class ControllerBusy(RuntimeError):
@@ -691,25 +692,42 @@ class Store:
         # A job marked sent comes before its request: only the controller may journal one.
         self.confirm_controller()
         with self.lock:
-            self._execute(self.sql["update_job"], (status,json.dumps(payload),job_id))
+            if status != "sent" or self._execute(self.sql["update_job"], (status,json.dumps(payload),job_id)).rowcount != 1:
+                raise RunConflict("Job is missing, closed or does not match this run and case")
+
+    def _finish_open_job(self, job_id, record, run_id):
+        """Called inside the transaction that advances the run version."""
+        key, case_id, payload = record
+        args = (payload, job_id, run_id, case_id)
+        if key != job_id or self._execute(self.sql["finish_job"], args).rowcount != 1:
+            raise RunConflict("Job is missing, closed or does not match this run and case")
+
+    @staticmethod
+    def _job_record(execution, run):
+        # Freeze the journal entry before a handoff to a thread, alongside the same run snapshot.
+        key = execution.get("id")
+        matching = [item for item in run.get("executions", []) if item.get("id") == key]
+        if matching != [execution]:
+            raise RunConflict("Job is missing, closed or does not match this run and case")
+        return key, execution.get("case_id"), json.dumps(scrub(execution))
 
     def finish_job(self, job_id: str, execution: dict, run: dict):
         """Commit the completed execution and aggregate run together; no replay window."""
         # The nesting-aware transaction helper, so a future caller inside another
         # transaction joins it instead of raising on a nested BEGIN.
         with self.transaction():
-            self._execute(self.sql["update_job"], ("finished",json.dumps(execution),job_id))
+            self._finish_open_job(job_id, self._job_record(execution, run), run["id"])
             self.save(run)
 
     async def finish(self, job_id: str, execution: dict, run: dict):
         """finish_job from the event loop: both are serialized here and committed together in a thread."""
         async with self._turn(run["id"]):
-            job, text = json.dumps(execution), self.snapshot(run)
+            job, text = self._job_record(execution, run), self.snapshot(run)
             await self._outlast(run, self._finish, job_id, job, run, text)
 
-    def _finish(self, job_id: str, job: str, copy: dict, text: str) -> int:
+    def _finish(self, job_id: str, job: tuple, copy: dict, text: str) -> int:
         with self.transaction():
-            self._execute(self.sql["update_job"], ("finished",job,job_id))
+            self._finish_open_job(job_id, job, copy["id"])
             return self.write(copy, text)
 
     def jobs(self, run_id: str):
