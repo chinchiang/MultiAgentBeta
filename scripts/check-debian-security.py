@@ -2,6 +2,7 @@
 import csv
 import json
 import sys
+import runpy
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -78,6 +79,7 @@ if __name__ == "__main__":
         if sys.argv[1:] == ["--sqlite"]:
             rows = sqlite_status(data)
         elif sys.argv[1:] == ["--native"]:
+            runpy.run_path(str(ROOT / "scripts/runtime-risk.py"))["check_tracker"](data)
             rows = sqlite_status(data) + report(data, {"CVE-2026-146838": "glibc"})
         elif not sys.argv[1:]:
             rows = report(data, tracked())

@@ -78,9 +78,29 @@ def test_integration_shares_only_public_key_ciphertext_and_digest():
         ("matrix.role == 'receiver'", "${{ env.DRILL }}/public.pem"),
         ("matrix.role == 'source'", "${{ env.DRILL }}/snapshot.cms"),
         ("matrix.role == 'source'", "${{ env.DRILL }}/snapshot.sha256"),
+        ("matrix.role == 'receiver'", "${{ env.DRILL }}/recovery.json"),
     ]
     assert all(step["with"]["retention-days"] == 1 for step in uploads)
     assert jobs["docker"]["needs"] == "pitr"
     gate = jobs["docker"]["steps"][0]
     assert gate["env"]["RESULT"] == "${{ needs.pitr.result }}"
     assert gate["run"] == 'test "$RESULT" = success'
+
+
+def test_isolated_recovery_receipt_requires_independent_handoff_and_fencing():
+    import runpy
+
+    drill = runpy.run_path("scripts/verify-drill.py")
+    expected = ("234-2", "a" * 40, "b" * 64)
+    receipt = dict(schema=drill["SCHEMA"], environment="synthetic", run=expected[0], commit=expected[1],
+                   ciphertext_sha256=expected[2], target="drill_cut", source="c" * 64, receiver="d" * 64,
+                   writes=4, point=1, loss=61, ready=241, backup_verified=True, tables_equal=True,
+                   evidence_verified=True, lease_fenced=True)
+    verify = drill["verify"]
+    assert verify(receipt, *expected)["rto_seconds"] == 180
+    for change in (dict(source=receipt["receiver"]), dict(environment="production"), dict(run="234-1"),
+                   dict(commit="0"*40), dict(ciphertext_sha256="0"*64), dict(target="latest"), dict(writes=0),
+                   dict(ready=242), dict(loss=62), dict(point=float("nan")), dict(ready=False),
+                   dict(lease_fenced=1), dict(backup_verified=False), dict(tables_equal=False), dict(evidence_verified=False)):
+        with pytest.raises(ValueError):
+            verify(dict(receipt, **change), *expected)

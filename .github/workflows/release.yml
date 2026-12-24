@@ -157,8 +157,10 @@ jobs:
           ZAP_BUNDLE: ${{ steps.zap.outputs.bundle-path }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh attestation trusted-root > "$RUNNER_TEMP/trusted-root.jsonl"
           verify_subject() {
-            gh attestation verify "$1" --bundle "$2" --deny-self-hosted-runners --repo "$GITHUB_REPOSITORY" \
+            gh attestation verify "$1" --bundle "$2" --deny-self-hosted-runners \
+              --custom-trusted-root "$RUNNER_TEMP/trusted-root.jsonl" --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
               --source-digest "$GITHUB_SHA" --source-ref "$GITHUB_REF"
           }

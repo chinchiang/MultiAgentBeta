@@ -583,7 +583,7 @@ def test_release_matrix_binds_architecture_commit_digest_and_unresolved_high():
                              native=platform["sqlite"], core=dict(platform["semgrep"], image=image),
                              lock_sha256=v["sha"](ROOT / "deploy/rebuild/semgrep.txt"),
                              osv=[dict(package="semgrep", version="1.190.0", advisories=[])]))
-    data = dict(commit=revision, schema=v["AUDIT"]["RECEIPT_SCHEMA"], runtimes=rows,
+    data = dict(commit=revision, schema=v["AUDIT"]["RECEIPT_SCHEMA"], runtimes=rows, residual=v["RISK"]["reconcile"]({}),
                 manifest_sha256=v["sha"](ROOT / "source-manifest.sha256"), native_advisories=lock["native_advisories"])
     verify = v["verify_runtime"]
     verify(data, revision, digest)
@@ -597,3 +597,100 @@ def test_release_matrix_binds_architecture_commit_digest_and_unresolved_high():
                    dict(recipe_sha256="d"*64), dict(summary_sha256="")):
         with pytest.raises(ValueError):
             verify(dict(data, runtimes=[dict(rows[0], **change), *rows[1:]]), revision, digest)
+
+
+def test_runtime_risk_baseline_preserves_severity_and_target_multiplicity():
+    risk = runpy.run_path("scripts/runtime-risk.py")
+    rows = risk["baseline"]()
+    hits = {key: row["targets"].split("|") for key, row in rows.items()}
+    report = risk["reconcile"](hits)
+    assert len(rows) == 40 and len({key[3] for key in rows}) == 33
+    assert [sum(len(t) for k, t in hits.items() if k[4] == level) for level in risk["LEVELS"]] == [222, 160, 48]
+    assert "patched-sid: 2" in risk["summary"](report)
+    key = next(iter(rows))
+    for index in (1, 2, 3, 4, 5, 6, 7):
+        with pytest.raises(ValueError):
+            risk["reconcile"]({(*key[:index], "changed", *key[index+1:]): hits[key]})
+    for target in ("unreviewed/amd64", hits[key][0]):
+        with pytest.raises(ValueError):
+            risk["reconcile"]({key: [*hits[key], target]})
+    reduced = risk["reconcile"]({key: hits[key][:1]})
+    runtime = [dict(role="semgrep", architecture="amd64", severity={"LOW": 1})]
+    risk["verify"](reduced, runtime)
+    with pytest.raises(ValueError):
+        risk["verify"](report, runtime)
+    reduced["findings"][0]["disposition"] = "patched-sid"
+    with pytest.raises(ValueError):
+        risk["verify"](reduced, runtime)
+
+
+def test_supplemental_glibc_status_is_specific_to_sid():
+    risk = runpy.run_path("scripts/runtime-risk.py")
+    feed = {}
+    for key in risk["baseline"]():
+        if key[0] == "debian":
+            source = risk["SOURCES"][key[1]]
+            fixed = key[3] in risk["PATCHED"]
+            sid = dict(repositories={"sid": key[2]}, status="resolved" if fixed else "open",
+                       fixed_version="2.43-10" if fixed else None)
+            feed.setdefault(source, {})[key[3]] = dict(releases=dict(sid=sid, trixie=dict(status="open")))
+    risk["check_tracker"](feed)
+    entry = feed["glibc"]["CVE-2026-145112"]["releases"]
+    for suite, field, value in (("sid", "status", "open"), ("sid", "fixed_version", "2.44-7"),
+                                ("trixie", "status", "resolved")):
+        original = entry[suite][field]
+        entry[suite][field] = value
+        with pytest.raises(ValueError):
+            risk["check_tracker"](feed)
+        entry[suite][field] = original
+
+
+def test_maven_sources_require_nested_digests_and_signature_continuity():
+    check = runpy.run_path("scripts/verify-maven.py")
+    lock = json.loads(check["LOCK"].read_bytes())
+    deps = json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["zap"]["dependencies"]
+    items = list(check["sources"](lock, deps))
+    assert len(items) == 114 and sum(digest is None for _, digest in items) == 2
+    name = "sqlite-jdbc-3.51.1.0.jar"
+    for change in (dict(group="../"), dict(sha256="0"*64), dict(signature_sha256=None)):
+        with pytest.raises(ValueError):
+            list(check["sources"]({**lock, name: dict(lock[name], **change)}, deps))
+    for pair in (items[0], items[1], next(item for item in items if item[1] is None)):
+        with pytest.raises(ValueError):
+            check["verify"]([pair], lambda url: b"unexpected")
+
+
+def test_offline_verification_binds_both_bundles_and_rebuilt_jar(tmp_path, monkeypatch):
+    import hashlib
+    import subprocess
+
+    verify = runpy.run_path("scripts/verify-bundles.py")["verify"]
+    directory = tmp_path / "release"
+    directory.mkdir()
+    jar = tmp_path / "zap.jar"
+    jar.write_bytes(b"jar")
+    digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+    commit = "a" * 40
+    base = "vibe-audit-0.2.2"
+    proof = dict(commit=commit, runtimes=[dict(role="zap", architecture=arch, build=dict(jar_sha256=digest))
+                                         for arch in ("amd64", "arm64")])
+    (directory / (base + "-runtime.json")).write_text(json.dumps(proof))
+    for suffix in (".zip", ".cdx.json", *(f"-{role}-{arch}.cdx.json"
+                   for role in ("tools", "tools-python", "tools-node", "gitleaks", "osv") for arch in ("amd64", "arm64"))):
+        (directory / (base + suffix)).write_bytes(b"sample")
+    sums = [hashlib.sha256(p.read_bytes()).hexdigest() + "  " + p.name for p in directory.iterdir()]
+    (directory / (base + ".SHA256SUMS")).write_text("\n".join(sums))
+    calls = []
+    monkeypatch.setattr(subprocess, "run", lambda args, **kwargs: calls.append(args))
+    args = (directory, jar, "v0.2.2", commit, "roots", "assets", "separate")
+    verify(*args)
+    assert len(calls) == 15
+    for index, cmd in enumerate(calls):
+        assert cmd[cmd.index("--bundle") + 1] == ("separate" if index == 14 else "assets")
+        assert cmd[cmd.index("--custom-trusted-root") + 1] == "roots"
+        assert cmd[cmd.index("--source-digest") + 1] == commit
+        assert cmd[cmd.index("--source-ref") + 1] == "refs/tags/v0.2.2"
+        assert "--deny-self-hosted-runners" in cmd
+    jar.write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="JAR"):
+        verify(*args)

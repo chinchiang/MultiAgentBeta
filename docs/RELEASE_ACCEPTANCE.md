@@ -1,5 +1,17 @@
 # Phase 2.5 已知安全風險清理與發布驗收
 
+## Phase 2.7.6 剩餘風險與隔離驗收
+
+[第 229 號 PR 的雙架構稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51591773142) 是逐項基準。`deploy/runtime-risks.csv` 依生態系、套件、版本、公告、嚴重度、狀態、修補版本及路徑分組，另記映像與架構的出現次數。222 筆中風險、160 筆低風險、48 筆未知合計 430 筆，含 33 個公告識別碼及 40 組套件發現。新增、升級嚴重度、擴及新映像或修補資訊改變均須重新審查。減少命中不等於已證實修補。每日摘要對照 v0.2.2 簽署收據（206、160、64）及逐項基準。早期收據只有總量，不能推論個別公告移轉。
+
+- 2 組（32 筆）glibc 中風險 CVE-2026-145112、CVE-2026-148716 在 [Debian](https://security-tracker.debian.org/tracker/source-package/glibc) sid 的修補版為 2.43-10。只在實測 2.44-6 投影及來源狀態一致時標為修補。trixie、其他原生公告、SQLite 七項追蹤仍獨立檢查。
+- 22 組待確認執行條件、9 組須分辨來源套件與實際二進位檔、3 組為 [XZ 暫編公告](https://security-tracker.debian.org/tracker/source-package/xz-utils)。其餘 4 組是 ZAP 函式庫，其中 Commons HttpClient 3.1 優先評估替換。未證實呼叫路徑的項目持續列管。
+- `deploy/zap-maven.lock.json` 對應 30 個直接及 27 個內嵌 JAR。執行 `python scripts/verify-maven.py` 比對 Maven Central，離線副本加 `--cache DIR`。55 份分離式簽章僅固定檔案摘要與自述金鑰 ID。ezmorph 1.0.6、json-lib 2.4-jdk15 缺簽章，所有原作者身分仍待獨立核實。
+
+離線執行 `python scripts/verify-bundles.py RELEASE_DIR JAR ROOTS RELEASE_BUNDLE JAR_BUNDLE TAG COMMIT`。信任根、標籤及提交須獨立取得。兩份來源證明分別涵蓋 14 個發行檔及獨立 JAR。v0.2.2 執行收據的 SHA-256 為 `6d3b6d2af2f39c547265c2f9ff532c4fa58042b2870f8f5af6dbfbbab25918d3`。
+
+跨主機演練使用合成資料，隔離收據保留一天。用 `python scripts/verify-drill.py recovery.json RUN-ATTEMPT COMMIT SNAPSHOT_SHA256` 核對工作流程批次、提交與來源端交接摘要。工具檢查收據一致性，須從受信工作流程取得收據。RPO 60 秒及 RTO 180 秒僅適用演練。正式異地備份、隔離還原端點及正式門檻待提供。
+
 ## Phase 2.7.5 持續驗收
 
 每日與 PR 映像稽核依 `deploy/runtime-components.lock.json` 比對八種正式映像的雙架構收據。基準來自 `9aa60fe`、`5cb9421` 兩輪稽核。更新時須重新檢查上游來源、雙主機重建結果與逐檔差異，交由獨立審查者核准。ZAP 記錄來源提交、封存檔、編譯類別路徑、30 個函式庫、9 個附加元件及 27 個內嵌 JAR。雜湊可偵測替換，無法單獨證明每位上游作者的身分。
@@ -173,6 +185,18 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 ---
 
 # Phase 2.5 security remediation and release acceptance
+
+## Phase 2.7.6 Residual exposure and isolated acceptance
+
+The [PR 229 dual-architecture audit](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51591773142) anchors the detailed baseline. `deploy/runtime-risks.csv` groups by ecosystem, package, version, advisory, severity, status, fix and path, retaining target multiplicity per role and architecture. The 222 medium, 160 low and 48 unknown hits cover 33 identifiers and 40 package findings. New matches, severity changes, expanded targets and fix changes require review. Disappearance alone cannot prove remediation. Daily summaries compare the signed v0.2.2 totals (206, 160, 64) with the detailed baseline. The earlier totals cannot identify individual reclassifications.
+
+- Two medium glibc findings (32 hits), CVE-2026-145112 and CVE-2026-148716, were fixed in [Debian](https://security-tracker.debian.org/tracker/source-package/glibc) sid 2.43-10. Require the measured 2.44-6 projection and matching source status. Check trixie, other native advisories and seven SQLite entries separately.
+- Keep 22 conditional findings, nine source-to-binary questions and three [temporary XZ entries](https://security-tracker.debian.org/tracker/source-package/xz-utils) under review. The remaining four concern ZAP libraries. Prioritize evaluating migration from Commons HttpClient 3.1. Unproven call paths remain open.
+- `deploy/zap-maven.lock.json` maps 30 direct and 27 nested JARs. Run `python scripts/verify-maven.py` against Maven Central or add `--cache DIR` for offline copies. The 55 detached signatures have pinned bytes and claimed issuer IDs. ezmorph 1.0.6 and json-lib 2.4-jdk15 lack signatures. All publisher identities await independent authentication.
+
+Run `python scripts/verify-bundles.py RELEASE_DIR JAR ROOTS RELEASE_BUNDLE JAR_BUNDLE TAG COMMIT` offline. Obtain roots, tag and revision independently. Separate bundles cover the 14 release files and the JAR. The v0.2.2 runtime receipt SHA-256 is `6d3b6d2af2f39c547265c2f9ff532c4fa58042b2870f8f5af6dbfbbab25918d3`.
+
+The synthetic cross-host drill retains its isolated receipt for one day. Run `python scripts/verify-drill.py recovery.json RUN-ATTEMPT COMMIT SNAPSHOT_SHA256` against the workflow attempt, revision and source handoff digest. This checks consistency and requires receipts from a trusted workflow. The 60-second RPO and 180-second RTO apply only to drills. Production off-site backups, isolated restore endpoints and budgets remain pending.
 
 ## Phase 2.7.5 Continuous verification
 
