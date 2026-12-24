@@ -19,7 +19,95 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The receiver keeps its ephemeral private key. Both jobs must run in the same attempt.
+  pitr:
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    strategy:
+      matrix:
+        role: [source, receiver]
+    env:
+      PYTHONPATH: backend
+      ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Prepare a disposable recovery host
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/pitr"
+          echo "DRILL=$RUNNER_TEMP/pitr" >> "$GITHUB_ENV"
+          python -m pip install --require-hashes -r requirements.lock.txt
+          bash scripts/retry-rate-limited.sh docker pull public.ecr.aws/docker/library/postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
+      - if: matrix.role == 'receiver'
+        run: python scripts/pitr-drill.py key "$DRILL"
+      - if: matrix.role == 'receiver'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recipient-${{ env.ATTEMPT }}
+          path: ${{ env.DRILL }}/public.pem
+          retention-days: 1
+          if-no-files-found: error
+      - name: Wait for the other host's artifact in this attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PEER: ${{ matrix.role == 'source' && 'recipient' || 'handoff' }}
+        run: |
+          for try in {1..120}; do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$PEER-$ATTEMPT" --jq .total_count)
+            if [[ "$count" == 1 ]]; then exit 0; fi
+            sleep 4
+          done
+          exit 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.role == 'source' && 'recipient' || 'handoff' }}-${{ env.ATTEMPT }}
+          path: ${{ env.DRILL }}
+      - if: matrix.role == 'source'
+        run: python scripts/pitr-drill.py capture "$DRILL"
+      - if: matrix.role == 'source'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snapshot-${{ env.ATTEMPT }}
+          path: ${{ env.DRILL }}/snapshot.cms
+          retention-days: 1
+          if-no-files-found: error
+      - name: Remove source ciphertext before authorizing restore
+        if: matrix.role == 'source'
+        run: |
+          cd "$DRILL"
+          sha256sum snapshot.cms > snapshot.sha256
+          rm snapshot.cms
+      - if: matrix.role == 'source'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: handoff-${{ env.ATTEMPT }}
+          path: ${{ env.DRILL }}/snapshot.sha256
+          retention-days: 1
+          if-no-files-found: error
+      - if: matrix.role == 'receiver'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: snapshot-${{ env.ATTEMPT }}
+          path: ${{ env.DRILL }}
+      - name: Verify WAL recovery on a different host
+        if: matrix.role == 'receiver'
+        run: |
+          set -o pipefail
+          (cd "$DRILL" && sha256sum --strict -c snapshot.sha256)
+          python scripts/pitr-drill.py restore "$DRILL" | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        run: rm -rf -- "$RUNNER_TEMP/pitr"
+
   docker:
+    needs: pitr
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -30,6 +118,10 @@ jobs:
       # A worker's broker socket path must fit Linux's 107-byte limit, so work_root stays short.
       WORK_ROOT: /tmp/va-workers
     steps:
+      - name: Require both recovery hosts
+        env:
+          RESULT: ${{ needs.pitr.result }}
+        run: test "$RESULT" = success
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -64,6 +156,8 @@ jobs:
           docker run -d --name va-postgres -p 127.0.0.1:5432:5432 -e POSTGRES_USER=vibeaudit_test -e POSTGRES_PASSWORD=ci-only-throwaway -e POSTGRES_DB=vibeaudit_test public.ecr.aws/docker/library/postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
           for _ in $(seq 60); do docker exec va-postgres pg_isready -U vibeaudit_test -d vibeaudit_test -h 127.0.0.1 && exit 0; sleep 2; done
           docker logs va-postgres; exit 1
+      - name: Race six lease connections across PostgreSQL interruptions
+        run: python scripts/lease-soak.py
       - name: Encrypt the synthetic PostgreSQL and evidence snapshot
         run: |
           mkdir -m 700 "$RUNNER_TEMP/drill"

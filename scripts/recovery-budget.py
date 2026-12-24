@@ -1,4 +1,4 @@
-"""Gate a synthetic recovery drill on one host's monotonic clock."""
+"""Gate a synthetic recovery drill using ordered timestamps in seconds."""
 import json
 import sys
 

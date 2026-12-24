@@ -27,11 +27,19 @@
 
 整合測試以每次隨機產生的密碼用 GnuPG AES-256 加密備份，僅上傳密文至 GitHub Actions，保留一天。原始叢集與本機密文移除後，從遠端下載，依同一台執行器保留的 SHA-256 驗證，再解密至全新叢集。密碼只存於執行器私人目錄，演練後刪除。工作摘要記錄 `vibe-audit/recovery-drill/v1`。復原點目標（RPO）從停止寫入的快照時間算至模擬故障，上限 60 秒。復原時間目標（RTO）從模擬故障算至下載、解密、資料與租約核對、升級及回復驗證結束，上限 180 秒。超限即失敗。此演練未涵蓋持續寫入、整台執行器遺失、異區金鑰保管、正式資料量或完整舊版相依。正式環境需另行驗收。
 
+### 跨主機時間點復原與租約壓力測試
+
+`integration.yml` 的兩台 Linux 執行器在同一次嘗試中平行執行。接收端產生一次性 RSA 金鑰對，只分享公開憑證。來源端在合成資料持續寫入時使用 `pg_basebackup`，另封存預寫日誌（WAL）。演練先記錄一筆只能從 WAL 找回的派送，再建立 `drill_cut` 復原點，接著多寫一筆並刪除合成評估。模擬控制端與工作端程序中斷並銷毀原叢集。來源端以 OpenSSL CMS（AES-256-GCM、RSA-OAEP）加密暫存的備份、日誌與證據，傳送密文後刪除本機副本，才提供 SHA-256 摘要。公開憑證、密文和摘要保留一天。私鑰留在接收端，結束時清除。重跑時須同時重跑兩個角色。
+
+接收端核對摘要、解密、檢查執行嘗試與 Linux 開機識別碼，再用 `pg_verifybackup` 驗證實體備份。還原至指定點後核對交易範圍、所有應用資料表與證據，撤銷未結租約，拒絕舊工作端續租、回寫與重播。RPO 從快照標記算至模擬程序中斷，RTO 從中斷算至可寫入及驗證完成，包含加密與傳輸。沿用 60 秒及 180 秒門檻，跨機計時依賴兩台執行器的時鐘同步。演練在來源端仍可取用暫存備份時完成傳送。未驗證傳送前整機毀損、正式金鑰保管與輪替、跨區容災或正式負載。兩台虛擬機共用 GitHub Actions 信任範圍。
+
+本機需使用固定的 PostgreSQL 映像、Linux、OpenSSL 3 與鎖定相依。執行 `PYTHONPATH=backend python scripts/pitr-drill.py local` 模擬雙端。執行 `PYTHONPATH=backend python scripts/lease-soak.py --seconds 1200 --restart-seconds 120`，以六個獨立連線每半秒競爭一個工作，在派送後重啟拋棄式資料庫。P95、P99 涵蓋取得租約、認領和登記派送，未包含重啟、外部請求或模型呼叫。
+
 ### 復原演練驗收與發行收據
 
 演練涵蓋 PostgreSQL 重啟、截斷備份、缺少或損毀的證據、替換證據及已送出但未確認的工作。升級前先比對 public 結構描述中所有資料表的筆數與內容摘要，還原後撤銷模擬中的未結租約。完成的工作與未確認的工作都不得再次派送。僅在隔離的合成資料庫執行。正式復原仍須先停止原控制端並隔離舊工作程序，另行驗證所有正式資料與備份保存政策。
 
-八種映像的正式收據採用 `vibe-audit/runtime-evidence/v1`，連結提交、來源清單、掃描器、元件清單、漏洞報告與 glibc 證據。另依映像綁定工具來源、宣告與實測清單、SQLite、ZAP 建置、Semgrep Core 及 OSV 收據。發行時重新計算檔案摘要，Semgrep 須符合固定版本且沒有未解公告。舊版已簽署的發行物維持原格式。
+八種映像的正式收據採用 `vibe-audit/runtime-evidence/v1`，連結提交、來源清單、掃描器、元件清單、漏洞報告與 glibc 證據。另依映像綁定工具來源、宣告與實測清單、SQLite、ZAP 建置、Semgrep Core 及 OSV 收據。發行時重新計算檔案摘要，Semgrep 須符合固定版本且沒有未解公告。每次收集映像證據前重新查核 SQLite 七項公告與 glibc 穩定版狀態。將同次產生的 `native-advisories.json` 放在稽核目錄根目錄，才能離線重算收據。舊版已簽署的發行物維持原格式。
 
 ## 回報漏洞
 
@@ -109,11 +117,19 @@ Daily schedules target 03:43 UTC for image-audit and 04:17 UTC for dependency-dr
 
 Integration CI encrypts each backup with GnuPG AES-256 and a fresh random passphrase. Only ciphertext goes to GitHub Actions artifact storage for one day. After discarding the source cluster and local ciphertext, the runner downloads the archive, checks it against a locally retained SHA-256 digest and decrypts it for a fresh cluster. The private passphrase stays on the runner and is discarded after the drill. The job summary records `vibe-audit/recovery-drill/v1`. The recovery point objective (RPO) allows 60 seconds from the quiescent snapshot to simulated loss. The recovery time objective (RTO) allows 180 seconds from loss through download, decryption, data and lease checks, upgrade and rollback verification. Exceeding either limit fails the job. Continuous writes, runner loss, regional key custody, production scale and the complete legacy dependency stack require separate acceptance.
 
+### Cross-host point-in-time recovery and lease contention
+
+Two Linux runners in `integration.yml` work concurrently within one attempt. The recipient creates an ephemeral RSA key pair and shares only its public certificate. The source runs `pg_basebackup` during synthetic writes and archives write-ahead logs (WAL). A WAL-only dispatch precedes the named restore point `drill_cut`. Another insert and deletion of the synthetic run follow it. The drill kills the synthetic controller and worker processes and destroys the original cluster. The source encrypts the staged backup, WAL and evidence using OpenSSL CMS (AES-256-GCM and RSA-OAEP), uploads the ciphertext and removes its local copy before handing over the SHA-256 digest. The public certificate, ciphertext and digest expire after one day. The private key stays on the recipient until cleanup. Rerun both roles together.
+
+The recipient checks the digest, decrypts the bundle, checks the attempt and Linux boot identities and runs `pg_verifybackup`. After replay to the named target it compares committed rows, all application tables and evidence, fences outstanding leases and rejects stale renewals, writes and replay. RPO measures snapshot marker to simulated process loss. RTO measures loss through writable recovery and verification, including encryption and transfer. The 60 s and 180 s limits assume synchronized host clocks. Transfer requires the staging area to survive the source database failure. Loss of the entire host before upload, production key custody and rotation, regional failover and production load remain untested. Both virtual machines share the GitHub Actions trust domain.
+
+Local runs need the pinned PostgreSQL image, Linux, OpenSSL 3 and locked dependencies. Run `PYTHONPATH=backend python scripts/pitr-drill.py local` to simulate both roles. Run `PYTHONPATH=backend python scripts/lease-soak.py --seconds 1200 --restart-seconds 120` to race six connections for one task every half second and restart the disposable database after dispatch. P95 and P99 cover lease issuance, claim and dispatch reservation. They exclude restart time, external requests and model calls.
+
 ### Recovery checks and release receipts
 
 The drill exercises a PostgreSQL restart, truncated backup, missing, corrupted or substituted evidence and a sent job without a result. Before migration it compares row counts and content digests for every public table. It revokes the outstanding simulated lease after restoration. Neither completed nor uncertain tasks may be dispatched again. This uses isolated synthetic databases. For production, first stop the original controller and isolate old workers. Validate production data and backup retention independently.
 
-All eight runtime receipts use `vibe-audit/runtime-evidence/v1` to bind the commit, source manifest, scanner, inventory, scan and glibc evidence. Role-specific hashes cover tool origins, declared and measured inventories, SQLite, ZAP builds, Semgrep Core and OSV receipts. Release collection recomputes the hashes and requires the pinned Semgrep version with no open advisories. Previously signed releases keep their original format.
+All eight runtime receipts use `vibe-audit/runtime-evidence/v1` to bind the commit, source manifest, scanner, inventory, scan and glibc evidence. Role-specific hashes cover tool origins, declared and measured inventories, SQLite, ZAP builds, Semgrep Core and OSV receipts. Release collection recomputes the hashes and requires the pinned Semgrep version with no open advisories. Collection rechecks seven SQLite advisories and stable glibc status. Place the matching `native-advisories.json` in the audit directory root for offline verification. Previously signed releases keep their original format.
 
 ## Reporting a Vulnerability
 
