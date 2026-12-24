@@ -1,6 +1,12 @@
 # Phase 2.5 已知安全風險清理與發布驗收
 
-**2026-12-22 判定：阻擋發行。** 合併程式碼不會發布產品。歷史整合收據對應當時的映像。新版本仍需完成下列驗收。
+## Phase 2.6.18 公開發行驗收
+
+[0.2.2](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.2) 於 2026-12-24（臺灣時間）發布，提交為 `20a573d8558d864b967915ffa97edff12ac7b6c9`。[發行工作流程](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51441778803) 經獨立核准後簽署。下方較早的阻擋判定僅適用當時的建置。
+
+從公開網址下載的 14 個檔案與核准前逐位元組一致。已核對 SHA-256、提交、標籤與簽署流程，11 份 CycloneDX 清單與 ZIP 內副本一致。另驗證自主建置的 ZAP Core JAR。16 份映像收據保留 glibc 原始命中，未解決 HIGH、CRITICAL 均為零。
+
+乾淨目錄安裝通過。Chromium 合成示範如預期顯示未完整完成。回環 API 測試驗證七份證據及 Markdown、JSON、SARIF 匯出。回復演練在隔離目錄拒收無效清單，切回已核對的同版副本並重跑瀏覽器測試。未測試付費模型、正式資料庫降版或跨版本回復。
 
 ## Phase 2.6.16 正式映像的 glibc 驗收
 
@@ -160,7 +166,13 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 
 # Phase 2.5 security remediation and release acceptance
 
-**Release blocked on 2026-12-22.** Merging does not publish a release. Historical integration receipts cover earlier images. The new build still needs the checks below.
+## Phase 2.6.18 Public release verification
+
+[0.2.2](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.2) shipped on 2026-12-24 (Taiwan time) from `20a573d8558d864b967915ffa97edff12ac7b6c9`. The [release workflow](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51441778803) signed after independent approval. Earlier blocked decisions below apply to historical builds.
+
+All 14 public assets matched the pre-approval files byte for byte. Verification covered SHA-256, commit, tag and signing workflow. All 11 CycloneDX files matched their ZIP copies. The independently built ZAP Core JAR was verified separately. All 16 runtime receipts retained the raw glibc match with zero unresolved HIGH or CRITICAL findings.
+
+A clean installation passed. The Chromium synthetic demo showed the expected incomplete result. Loopback API tests verified seven evidence items and Markdown, JSON and SARIF exports. In an isolated directory the recovery rehearsal rejected an invalid manifest, switched back to a verified copy of the same version and repeated the browser test. Paid models, production database downgrades and cross-version rollback were outside this test.
 
 ## Phase 2.6.16 Runtime glibc acceptance
 

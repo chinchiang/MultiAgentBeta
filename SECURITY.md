@@ -2,14 +2,14 @@
 
 ## 支援的版本
 
-**安全提醒**　0.2.2 尚未發行。已公開的 [v0.2.1](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.1) 含有已知安全公告涉及的相依套件，請暫緩正式部署。舊版沒有附加 SBOM 或建置來源證明。
+**安全提醒**　請從 [v0.2.2](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.2) 下載 `vibe-audit-0.2.2.zip`，依發行說明驗證來源證明及雜湊後再解壓。ZIP 內的發行前提醒保留建置當時的狀態。避免部署含已知相依公告的 v0.2.1。
 
-只有 0.2.1 會收到安全修補。更早的版本不在支援範圍內，請先升級到 0.2.1 再回報問題。
+只有 0.2.2 會收到安全修補。更早的版本不在支援範圍內，請先升級到 0.2.2 再回報問題。
 
 | 版本 | 是否支援 |
 | --- | --- |
-| 0.2.1 | 是 |
-| 低於 0.2.1 | 否 |
+| 0.2.2 | 是 |
+| 低於 0.2.2 | 否 |
 
 ## 回報漏洞
 
@@ -43,7 +43,7 @@ Phase 2.6.8 將上游映像與執行映像分開稽核，兩者都須通過。�
 
 從專案根目錄執行 `python scripts/external-audit.py semgrep amd64 ../semgrep-bills --cache ../trivy-cache`。ZAP 使用 `zap` 和另一個輸出目錄。arm64 主機指定 `arm64`。每次使用全新輸出目錄。線上取得索引、平台清單、映像及掃描資料庫後，Trivy 在斷網容器讀取封存檔，不執行受檢映像。核對 `deploy/external-images.lock.json`、來源倉庫、索引、平台與組態摘要。這些檢查不能證明發行者身分。未驗證的簽章保留為 unverified。更新前須另查上游可用的簽署證據。
 
-外部映像沒有已核准的 HIGH 或 CRITICAL 基準。任一命中、缺少證據或任何平台失敗均阻擋 image-regressions 和發行。查看各架構的 summary.json、inventory.cdx.json、vulnerabilities.json 及 openvex.json。工具的 origins.json 分列重複安裝位置和額外元件。比對 `deploy/tool-extras.lock.json` 的套件、版本、路徑及掃描器辨識的授權。setuptools 內附模組、fast-uri 基準測試描述檔與本地工具根目錄分開列管。更新時對照上游原始套件及授權條款，禁止直接以新掃描覆寫審查紀錄。
+外部映像沒有已核准的 HIGH 或 CRITICAL 基準。正式映像有未解決的 HIGH 或 CRITICAL、缺少證據或任何平台失敗均阻擋 image-regressions 和發行。查看各架構的 summary.json、inventory.cdx.json、vulnerabilities.json 及 openvex.json。工具的 origins.json 分列重複安裝位置和額外元件。比對 `deploy/tool-extras.lock.json` 的套件、版本、路徑及掃描器辨識的授權。setuptools 內附模組、fast-uri 基準測試描述檔與本地工具根目錄分開列管。更新時對照上游原始套件及授權條款，禁止直接以新掃描覆寫審查紀錄。
 
 ## 驗證發行物
 
@@ -62,14 +62,14 @@ gh attestation verify vibe-audit-<版本>.zip --repo chinchiang/MultiAgentBeta
 
 ## Supported Versions
 
-**Security notice**  0.2.2 is unreleased. The published [v0.2.1](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.1) pins dependencies with known advisories. Defer production deployment. That release has no attached SBOM or build provenance.
+**Security notice**  Download `vibe-audit-0.2.2.zip` from [v0.2.2](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.2). Follow the release notes to verify provenance and checksums before extraction. Pre-release notices inside the ZIP reflect the build date. Avoid deploying v0.2.1 due to known dependency advisories.
 
-Only 0.2.1 receives security fixes. Earlier versions are out of support; please upgrade to 0.2.1 before reporting an issue.
+Only 0.2.2 receives security fixes. Earlier versions are out of support; please upgrade to 0.2.2 before reporting an issue.
 
 | Version | Supported |
 | --- | --- |
-| 0.2.1 | Yes |
-| < 0.2.1 | No |
+| 0.2.2 | Yes |
+| < 0.2.2 | No |
 
 ## Reporting a Vulnerability
 
@@ -103,7 +103,7 @@ Phase 2.6.8 audits upstream and runtime images separately. Both must pass. Upstr
 
 Run `python scripts/external-audit.py semgrep amd64 ../semgrep-bills --cache ../trivy-cache` at the project root. For ZAP use `zap` and a separate directory. Select `arm64` on native arm64 hosts. Use fresh output directories. After fetching the index, manifest, image and databases online, Trivy reads an archive offline without executing the scanned image. Check `deploy/external-images.lock.json`, repository, index, platform and configuration digests. These checks cannot authenticate the publisher. Signatures remain unverified pending separate review of upstream signing evidence.
 
-No HIGH or CRITICAL findings are approved for external images. Any match, missing evidence or failed platform blocks image-regressions and release. Review summary.json, inventory.cdx.json, vulnerabilities.json and openvex.json per architecture. Tool origins.json separates repeated installations from additional components. Check package, version, path and detected license against `deploy/tool-extras.lock.json`. Vendored setuptools modules, fast-uri benchmark metadata and the local tool root are recorded separately. Verify original packages and license terms before updating the register. Never replace reviewed records automatically from a fresh scan.
+No HIGH or CRITICAL findings are approved for external images. Any unresolved HIGH or CRITICAL in a production image, missing evidence or failed platform blocks image-regressions and release. Review summary.json, inventory.cdx.json, vulnerabilities.json and openvex.json per architecture. Tool origins.json separates repeated installations from additional components. Check package, version, path and detected license against `deploy/tool-extras.lock.json`. Vendored setuptools modules, fast-uri benchmark metadata and the local tool root are recorded separately. Verify original packages and license terms before updating the register. Never replace reviewed records automatically from a fresh scan.
 
 ## Verifying a Release
 
