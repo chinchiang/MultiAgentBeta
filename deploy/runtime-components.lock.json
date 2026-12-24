@@ -1,0 +1,746 @@
+{
+  "native_advisories": [
+    {
+      "advisory": "CVE-2021-45346",
+      "review": false,
+      "scope": "untrusted database files remain out of scope",
+      "source": "sqlite3",
+      "status": "open",
+      "version": "3.55.0"
+    },
+    {
+      "advisory": "CVE-2025-70873",
+      "review": false,
+      "scope": "verify absence of zipfile extension",
+      "source": "sqlite3",
+      "status": "open",
+      "version": "3.55.0"
+    },
+    {
+      "advisory": "CVE-2026-152923",
+      "review": false,
+      "scope": "verify absence of FTS5",
+      "source": "sqlite3",
+      "status": "open",
+      "version": "3.55.0"
+    },
+    {
+      "advisory": "CVE-2026-154739",
+      "review": false,
+      "scope": "verify absence of FTS5",
+      "source": "sqlite3",
+      "status": "open",
+      "version": "3.55.0"
+    },
+    {
+      "advisory": "CVE-2026-154740",
+      "review": false,
+      "scope": "verify absence of FTS5",
+      "source": "sqlite3",
+      "status": "open",
+      "version": "3.55.0"
+    },
+    {
+      "advisory": "CVE-2026-154741",
+      "review": false,
+      "scope": "verify absence of FTS5",
+      "source": "sqlite3",
+      "status": "open",
+      "version": "3.55.0"
+    },
+    {
+      "advisory": "CVE-2026-154742",
+      "review": false,
+      "scope": "verify absence of FTS5",
+      "source": "sqlite3",
+      "status": "open",
+      "version": "3.55.0"
+    },
+    {
+      "action": "monitor",
+      "advisory": "CVE-2026-146838",
+      "fixed_version": null,
+      "repositories": {
+        "trixie": "2.41-12+deb13u5",
+        "trixie-security": "2.41-12+deb13u6"
+      },
+      "review": false,
+      "source": "glibc",
+      "status": "open"
+    }
+  ],
+  "platforms": {
+    "amd64": {
+      "glibc": {
+        "gitleaks": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
+            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
+            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+          },
+          "mapped": [
+            "/lib/x86_64-linux-gnu/libc.so.6",
+            "/lib/x86_64-linux-gnu/libm.so.6",
+            "/lib64/ld-linux-x86-64.so.2"
+          ],
+          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        },
+        "osv": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
+            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
+            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+          },
+          "mapped": [
+            "/lib/x86_64-linux-gnu/libc.so.6",
+            "/lib/x86_64-linux-gnu/libm.so.6",
+            "/lib64/ld-linux-x86-64.so.2"
+          ],
+          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        },
+        "schemathesis": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
+            "/lib/x86_64-linux-gnu/libdl.so.2": "d72d891c75e2b5a48b56467ab34277aa8b4154cc1f6a88ce3fae88c09915b9be",
+            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
+            "/lib/x86_64-linux-gnu/libpthread.so.0": "6bc84a0522c05089b69942eb0fb1bfc1928dc88f5c94fac5952ee58a0ffa1f87",
+            "/lib/x86_64-linux-gnu/libresolv.so.2": "09bdcfbb751452348a32c986c2ddfc9a879c0993a3bd9f5e8dae3d312c974e66",
+            "/lib/x86_64-linux-gnu/librt.so.1": "bacea642b81a5ac8bba59f2301b305c5b3d0bf380b3d043cc4c4342105c8c6e3",
+            "/lib/x86_64-linux-gnu/libutil.so.1": "7ec3339157ea1e4bc36fa800a0b0d224f1b6c1331e6d19d99f826a10667d7ac1",
+            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+          },
+          "mapped": [
+            "/lib/x86_64-linux-gnu/libc.so.6",
+            "/lib/x86_64-linux-gnu/libm.so.6",
+            "/lib64/ld-linux-x86-64.so.2"
+          ],
+          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        },
+        "semgrep": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
+            "/lib/x86_64-linux-gnu/libdl.so.2": "d72d891c75e2b5a48b56467ab34277aa8b4154cc1f6a88ce3fae88c09915b9be",
+            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
+            "/lib/x86_64-linux-gnu/libpthread.so.0": "6bc84a0522c05089b69942eb0fb1bfc1928dc88f5c94fac5952ee58a0ffa1f87",
+            "/lib/x86_64-linux-gnu/libresolv.so.2": "09bdcfbb751452348a32c986c2ddfc9a879c0993a3bd9f5e8dae3d312c974e66",
+            "/lib/x86_64-linux-gnu/librt.so.1": "bacea642b81a5ac8bba59f2301b305c5b3d0bf380b3d043cc4c4342105c8c6e3",
+            "/lib/x86_64-linux-gnu/libutil.so.1": "7ec3339157ea1e4bc36fa800a0b0d224f1b6c1331e6d19d99f826a10667d7ac1",
+            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+          },
+          "mapped": [
+            "/lib/x86_64-linux-gnu/libc.so.6",
+            "/lib/x86_64-linux-gnu/libm.so.6",
+            "/lib64/ld-linux-x86-64.so.2"
+          ],
+          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        },
+        "tools": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
+            "/lib/x86_64-linux-gnu/libdl.so.2": "d72d891c75e2b5a48b56467ab34277aa8b4154cc1f6a88ce3fae88c09915b9be",
+            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
+            "/lib/x86_64-linux-gnu/libpthread.so.0": "6bc84a0522c05089b69942eb0fb1bfc1928dc88f5c94fac5952ee58a0ffa1f87",
+            "/lib/x86_64-linux-gnu/libresolv.so.2": "09bdcfbb751452348a32c986c2ddfc9a879c0993a3bd9f5e8dae3d312c974e66",
+            "/lib/x86_64-linux-gnu/librt.so.1": "bacea642b81a5ac8bba59f2301b305c5b3d0bf380b3d043cc4c4342105c8c6e3",
+            "/lib/x86_64-linux-gnu/libutil.so.1": "7ec3339157ea1e4bc36fa800a0b0d224f1b6c1331e6d19d99f826a10667d7ac1",
+            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+          },
+          "mapped": [
+            "/lib/x86_64-linux-gnu/libc.so.6",
+            "/lib/x86_64-linux-gnu/libm.so.6",
+            "/lib64/ld-linux-x86-64.so.2"
+          ],
+          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        },
+        "tools-node": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
+            "/lib/x86_64-linux-gnu/libdl.so.2": "d72d891c75e2b5a48b56467ab34277aa8b4154cc1f6a88ce3fae88c09915b9be",
+            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
+            "/lib/x86_64-linux-gnu/libpthread.so.0": "6bc84a0522c05089b69942eb0fb1bfc1928dc88f5c94fac5952ee58a0ffa1f87",
+            "/lib/x86_64-linux-gnu/librt.so.1": "bacea642b81a5ac8bba59f2301b305c5b3d0bf380b3d043cc4c4342105c8c6e3",
+            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+          },
+          "mapped": [
+            "/lib/x86_64-linux-gnu/libc.so.6",
+            "/lib/x86_64-linux-gnu/libm.so.6",
+            "/lib64/ld-linux-x86-64.so.2"
+          ],
+          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        },
+        "worker": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
+            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
+            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+          },
+          "mapped": [
+            "/lib/x86_64-linux-gnu/libc.so.6",
+            "/lib/x86_64-linux-gnu/libm.so.6",
+            "/lib64/ld-linux-x86-64.so.2"
+          ],
+          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        },
+        "zap": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
+            "/lib/x86_64-linux-gnu/libdl.so.2": "d72d891c75e2b5a48b56467ab34277aa8b4154cc1f6a88ce3fae88c09915b9be",
+            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
+            "/lib/x86_64-linux-gnu/libnss_dns.so.2": "947ef0e43c51f9a629e597ad3f0b6421ad69565f501d91835f60d601dbc816c1",
+            "/lib/x86_64-linux-gnu/libnss_files.so.2": "a66603817c4fc6dc125e75138b6a5c62aeccabc588b581edabdbd94edd18ac3d",
+            "/lib/x86_64-linux-gnu/libpthread.so.0": "6bc84a0522c05089b69942eb0fb1bfc1928dc88f5c94fac5952ee58a0ffa1f87",
+            "/lib/x86_64-linux-gnu/libresolv.so.2": "09bdcfbb751452348a32c986c2ddfc9a879c0993a3bd9f5e8dae3d312c974e66",
+            "/lib/x86_64-linux-gnu/librt.so.1": "bacea642b81a5ac8bba59f2301b305c5b3d0bf380b3d043cc4c4342105c8c6e3",
+            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+          },
+          "mapped": [
+            "/lib/x86_64-linux-gnu/libc.so.6",
+            "/lib/x86_64-linux-gnu/libm.so.6",
+            "/lib64/ld-linux-x86-64.so.2"
+          ],
+          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        }
+      },
+      "semgrep": {
+        "files": {
+          "__init__.py": "16507ca81a83c9a71a3e0a5420249cd04d3bc89a8173b690afea86e7edd75362",
+          "libs/libbz2.so.1": "bfbfcdf5306531d7b2a0167ce92a31d9aeac2c433376df9036e97e82852cbf70",
+          "libs/libcom_err.so.2": "380eaefae7b198294c6b0873476036e1834cb9abd3a56cea9648b36f06f53258",
+          "libs/libcrypto.so.3": "5f5b2f6cd18b4608a62c1bf4ef94c7de516b190ccb06dc2bf212ad2b9f8d5aef",
+          "libs/libcurl.so.4": "ce86504a9f384b57404c5f64915d8b022e7fafdc7eb6e14874a98f59ab878683",
+          "libs/libdw.so.1": "dcadbf5f305b865ca20769890a1581e0f003e5a9932a5d749f289172e21f04fa",
+          "libs/libelf.so.1": "c1de3f4c32fbce0c5f2a074885051331db83defbb45b67129885ea414343b3b9",
+          "libs/libev.so.4": "45d8ade6463eb2cf75810e01f86df23745dea47398d202c3e2d16e1948ef85cd",
+          "libs/libgcc_s.so.1": "6c34345941f845e3148b4f789548b602cf62fa9545c220bd3f1fdd39c3fcf72f",
+          "libs/libgmp.so.10": "a7154a5e29bc3ac9c1799996635cbb86fb75ba4f02cb08ce01457bc6c3957937",
+          "libs/libgssapi_krb5.so.2": "2a24a70fc494738e4ef5a19da46d7a7345069dfc374e2f29098bac8a0b0435ea",
+          "libs/libk5crypto.so.3": "eefc52f3a56e9812d06593a667a19e73ac6a8410c55488e55dd4b48379aab581",
+          "libs/libkeyutils.so.1": "338049f8e2686318fdeb35ed5eaa6f4609d3712bb6e25b4bd4af72ab3fcc9f89",
+          "libs/libkrb5.so.3": "15372c7a70953490518ff3d3993e3ce1178f9ce9f0870eeab3aa7028ac4cf5a7",
+          "libs/libkrb5support.so.0": "bc1a190f895368766ae128f93408035beaf79e19f579a58fefd2b76231c82660",
+          "libs/liblzma.so.5": "318727e0ec8349431d45d5ab9120bb680fdec80c4f64fcf598a3e844cbf75cec",
+          "libs/libnghttp2.so.14": "b3559ee69b958e019f979363ce328e25c0de45a2ecece422e4578b4c36ee2238",
+          "libs/libpcre2-8.so.0": "52c60cabd23b6fcbb96666c101445938cbb372ff14a8338f635df81d97857ba1",
+          "libs/libselinux.so.1": "4c44094ec2e733514fed7a14eb35ee17b6007967f04877ffd87fc880e61017d1",
+          "libs/libssl.so.3": "6d37a29022e8e7736fdb5d8592a526a09f839fc1121a1b8c9ba84abf8c0418be",
+          "libs/libstdc++.so.6": "952d5efc9d97cff05bde7edc48e5aadee0c40dd003a21f800938a3b62927cb7c",
+          "libs/libtree-sitter.so.0.26": "a644bdc6e8d268dfecfa390944649f241d14c3a75f13e219652cae5195eef8cb",
+          "libs/libunwind.so.8": "5c82cb252136b475bcb68f78ff61575538a36a43161b276df8a774f1899c4596",
+          "libs/libz.so.1": "18fed02c1fd62a46482150b38fb2ca93cd36d17c7a660dd79c8012251a5d941c",
+          "libs/libzstd.so.1": "75b4f41a07135b9ab5e94ee660f8efddd8037f7350e7c952a04c06d26f2a29dc",
+          "semgrep-core": "71d358f17dded0321e3d1abd45184932b77ba3f77b89648036dc3e7a94b542e6"
+        },
+        "wheel_sha256": "6a93bd55b979c9bbb9297bc30d6df287e38ddb77fc4102ea03247075d751cadb"
+      },
+      "sqlite": {
+        "modules": [
+          "pragma_module_list",
+          "rtree",
+          "rtree_i32"
+        ],
+        "options": [
+          "ATOMIC_INTRINSICS=1",
+          "COMPILER=gcc-14.2.0",
+          "DEFAULT_AUTOVACUUM",
+          "DEFAULT_CACHE_SIZE=-2000",
+          "DEFAULT_FILE_FORMAT=4",
+          "DEFAULT_JOURNAL_SIZE_LIMIT=-1",
+          "DEFAULT_MMAP_SIZE=0",
+          "DEFAULT_PAGE_SIZE=4096",
+          "DEFAULT_PCACHE_INITSZ=20",
+          "DEFAULT_RECURSIVE_TRIGGERS",
+          "DEFAULT_SECTOR_SIZE=4096",
+          "DEFAULT_SYNCHRONOUS=2",
+          "DEFAULT_WAL_AUTOCHECKPOINT=1000",
+          "DEFAULT_WAL_SYNCHRONOUS=2",
+          "DEFAULT_WORKER_THREADS=0",
+          "DIRECT_OVERFLOW_READ",
+          "DQS=0",
+          "ENABLE_COLUMN_METADATA",
+          "ENABLE_RTREE",
+          "MALLOC_SOFT_LIMIT=1024",
+          "MAX_ATTACHED=10",
+          "MAX_COLUMN=2000",
+          "MAX_COMPOUND_SELECT=500",
+          "MAX_DEFAULT_PAGE_SIZE=8192",
+          "MAX_EXPR_DEPTH=1000",
+          "MAX_FUNCTION_ARG=1000",
+          "MAX_LENGTH=1000000000",
+          "MAX_LIKE_PATTERN_LENGTH=50000",
+          "MAX_MMAP_SIZE=0x1000000000",
+          "MAX_PAGE_COUNT=0xfffffffe",
+          "MAX_PAGE_SIZE=65536",
+          "MAX_SCHEMA=10000000",
+          "MAX_SQL_LENGTH=1000000000",
+          "MAX_TRIGGER_DEPTH=1000",
+          "MAX_VARIABLE_NUMBER=32766",
+          "MAX_VDBE_OP=250000000",
+          "MAX_WORKER_THREADS=8",
+          "MUTEX_PTHREADS",
+          "SYSTEM_MALLOC",
+          "TEMP_STORE=1",
+          "THREADSAFE=1"
+        ],
+        "pyrit_metadata_sha256": "20eb8f9df7087c5040d23004c051e23609d6aedbaee451acecc291010a7e0b48",
+        "sha256": "683936056496147725cc1eb0f3907c1f7d953a940b28bf27f7e4a0e5f4d38c28",
+        "version": "3.55.0",
+        "zipfile_functions": []
+      }
+    },
+    "arm64": {
+      "glibc": {
+        "gitleaks": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
+            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
+            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+          },
+          "mapped": [
+            "/lib/aarch64-linux-gnu/libc.so.6",
+            "/lib/aarch64-linux-gnu/libm.so.6",
+            "/lib/ld-linux-aarch64.so.1"
+          ],
+          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        },
+        "osv": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
+            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
+            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+          },
+          "mapped": [
+            "/lib/aarch64-linux-gnu/libc.so.6",
+            "/lib/aarch64-linux-gnu/libm.so.6",
+            "/lib/ld-linux-aarch64.so.1"
+          ],
+          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        },
+        "schemathesis": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
+            "/lib/aarch64-linux-gnu/libdl.so.2": "40d59e3364ab3dbdd971005498c72a8687385f072eedffdd0137eeb6bc68ec41",
+            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
+            "/lib/aarch64-linux-gnu/libpthread.so.0": "12cba8a2ee557e725fc61557919199894c55370a4ae222939be8469c08999f8e",
+            "/lib/aarch64-linux-gnu/libresolv.so.2": "afc63d82effd393cda768a69c34b10cdfd57fd60212a8a50bb087d79c6df6574",
+            "/lib/aarch64-linux-gnu/librt.so.1": "31b093a75ba6846c12908f9cba303e2c6325c5d33f066716858be4cd2f9af664",
+            "/lib/aarch64-linux-gnu/libutil.so.1": "2944f76fac62a66db221674c6927fbaf78f49fb69729369cd3a18ea466182736",
+            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+          },
+          "mapped": [
+            "/lib/aarch64-linux-gnu/libc.so.6",
+            "/lib/aarch64-linux-gnu/libm.so.6",
+            "/lib/ld-linux-aarch64.so.1"
+          ],
+          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        },
+        "semgrep": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
+            "/lib/aarch64-linux-gnu/libdl.so.2": "40d59e3364ab3dbdd971005498c72a8687385f072eedffdd0137eeb6bc68ec41",
+            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
+            "/lib/aarch64-linux-gnu/libpthread.so.0": "12cba8a2ee557e725fc61557919199894c55370a4ae222939be8469c08999f8e",
+            "/lib/aarch64-linux-gnu/libresolv.so.2": "afc63d82effd393cda768a69c34b10cdfd57fd60212a8a50bb087d79c6df6574",
+            "/lib/aarch64-linux-gnu/librt.so.1": "31b093a75ba6846c12908f9cba303e2c6325c5d33f066716858be4cd2f9af664",
+            "/lib/aarch64-linux-gnu/libutil.so.1": "2944f76fac62a66db221674c6927fbaf78f49fb69729369cd3a18ea466182736",
+            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+          },
+          "mapped": [
+            "/lib/aarch64-linux-gnu/libc.so.6",
+            "/lib/aarch64-linux-gnu/libm.so.6",
+            "/lib/ld-linux-aarch64.so.1"
+          ],
+          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        },
+        "tools": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
+            "/lib/aarch64-linux-gnu/libdl.so.2": "40d59e3364ab3dbdd971005498c72a8687385f072eedffdd0137eeb6bc68ec41",
+            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
+            "/lib/aarch64-linux-gnu/libpthread.so.0": "12cba8a2ee557e725fc61557919199894c55370a4ae222939be8469c08999f8e",
+            "/lib/aarch64-linux-gnu/libresolv.so.2": "afc63d82effd393cda768a69c34b10cdfd57fd60212a8a50bb087d79c6df6574",
+            "/lib/aarch64-linux-gnu/librt.so.1": "31b093a75ba6846c12908f9cba303e2c6325c5d33f066716858be4cd2f9af664",
+            "/lib/aarch64-linux-gnu/libutil.so.1": "2944f76fac62a66db221674c6927fbaf78f49fb69729369cd3a18ea466182736",
+            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+          },
+          "mapped": [
+            "/lib/aarch64-linux-gnu/libc.so.6",
+            "/lib/aarch64-linux-gnu/libm.so.6",
+            "/lib/ld-linux-aarch64.so.1"
+          ],
+          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        },
+        "tools-node": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
+            "/lib/aarch64-linux-gnu/libdl.so.2": "40d59e3364ab3dbdd971005498c72a8687385f072eedffdd0137eeb6bc68ec41",
+            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
+            "/lib/aarch64-linux-gnu/libpthread.so.0": "12cba8a2ee557e725fc61557919199894c55370a4ae222939be8469c08999f8e",
+            "/lib/aarch64-linux-gnu/librt.so.1": "31b093a75ba6846c12908f9cba303e2c6325c5d33f066716858be4cd2f9af664",
+            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+          },
+          "mapped": [
+            "/lib/aarch64-linux-gnu/libc.so.6",
+            "/lib/aarch64-linux-gnu/libm.so.6",
+            "/lib/ld-linux-aarch64.so.1"
+          ],
+          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        },
+        "worker": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
+            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
+            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+          },
+          "mapped": [
+            "/lib/aarch64-linux-gnu/libc.so.6",
+            "/lib/aarch64-linux-gnu/libm.so.6",
+            "/lib/ld-linux-aarch64.so.1"
+          ],
+          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        },
+        "zap": {
+          "advisory": "CVE-2026-146838",
+          "files": {
+            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
+            "/lib/aarch64-linux-gnu/libdl.so.2": "40d59e3364ab3dbdd971005498c72a8687385f072eedffdd0137eeb6bc68ec41",
+            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
+            "/lib/aarch64-linux-gnu/libnss_dns.so.2": "c47cff61ee1936c4a6c311ee1839c6fabfa29672c42399e1b4004a89bf0ea678",
+            "/lib/aarch64-linux-gnu/libnss_files.so.2": "ce191a5907465aa243f24827e1c49700ba24188ec6cbd6ed474f61b68200941e",
+            "/lib/aarch64-linux-gnu/libpthread.so.0": "12cba8a2ee557e725fc61557919199894c55370a4ae222939be8469c08999f8e",
+            "/lib/aarch64-linux-gnu/libresolv.so.2": "afc63d82effd393cda768a69c34b10cdfd57fd60212a8a50bb087d79c6df6574",
+            "/lib/aarch64-linux-gnu/librt.so.1": "31b093a75ba6846c12908f9cba303e2c6325c5d33f066716858be4cd2f9af664",
+            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+          },
+          "mapped": [
+            "/lib/aarch64-linux-gnu/libc.so.6",
+            "/lib/aarch64-linux-gnu/libm.so.6",
+            "/lib/ld-linux-aarch64.so.1"
+          ],
+          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
+          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "suite": "sid",
+          "version": "2.44-6"
+        }
+      },
+      "semgrep": {
+        "files": {
+          "__init__.py": "16507ca81a83c9a71a3e0a5420249cd04d3bc89a8173b690afea86e7edd75362",
+          "libs/libbz2.so.1": "1bd8fe2b796dd6cb7b6643824561cfb377bd58edf7dd69564644189e157a1b09",
+          "libs/libcom_err.so.2": "9910183ec69e51b194b56e5bd37cb736047b0022125e1bc5617e4abf514ad024",
+          "libs/libcrypto.so.3": "fa55b495e96573895ed94fafb8a2e7175b2e60baee4178d019e5fc5c1c94823c",
+          "libs/libcurl.so.4": "ec4f121cf63fd32784f1fc8086da89d8ba72181cc91a1e58615519c406333aa4",
+          "libs/libdw.so.1": "810219c543a14cd1d2337048e1d55b1ce9f0ba0922497a47f82319b3e6428a31",
+          "libs/libelf.so.1": "1a753be93783826b1670a7834a18510400115ff673f999ef14575e89dab2a869",
+          "libs/libev.so.4": "e7857c4c7d2946bdd447f6f7993e14fb7f3786a011380137c8ffc261cecb0f29",
+          "libs/libgcc_s.so.1": "190debcf57df23e2693c5a8320f0b7fa6c8cead1abfd171a1f50e50ffee76e9b",
+          "libs/libgmp.so.10": "e55eda0c9a684035dc381b59f6f8771dc9d6962cf5fa25c272b21ef28893afdf",
+          "libs/libgssapi_krb5.so.2": "99657f0997b6b270b315566f193250b79c75d7e2e1d4b3bbc899ff958262505d",
+          "libs/libk5crypto.so.3": "be71ea96aa936fb14c2e8778f8e61eee40ba95704f49ddb134b2eeed061263dd",
+          "libs/libkeyutils.so.1": "c82adb48ef0d45a9c363e719c5c541583a472f46ec34f6e93eff188cc1149f8f",
+          "libs/libkrb5.so.3": "e85360dffcca29b2ce2b3fc511ca9198b14864ecc4ae5ef2e372a86265786cd4",
+          "libs/libkrb5support.so.0": "24def57e843006fcd94ac67b9fac3a12630361e9feca9dcdca013ba45e9170f3",
+          "libs/liblzma.so.5": "9bea5cb393736fc6cea7bc96303e5ecfb72799450a9dc33f007bcd619731d4bb",
+          "libs/libnghttp2.so.14": "3067c4ac3daef70636866680e1bb0d7d9448377e4817504866e347f2532abfdc",
+          "libs/libpcre2-8.so.0": "2c34a66f9fb89707e76b8b95b4927b1c96bf3ca2d1a8d809d3ba305565aed983",
+          "libs/libselinux.so.1": "09e03b2b073663a918cec7bc926c115e12a7c9124864950aef71039082905154",
+          "libs/libssl.so.3": "57e34341ade39116fd446d8d8d57537c9a9e4b12ab720a12fa63c129d36bac77",
+          "libs/libstdc++.so.6": "5ec47290c8319d4a25a7949175153d8a738f4b532a30f126137ef9b6ce41f24b",
+          "libs/libtree-sitter.so.0.26": "46f63145b4c7491353362aa7260295fd7f929535ba8a11feecd8cf1dcc26bb71",
+          "libs/libunwind.so.8": "7708b275c1a81c46b07dcf3ee4d567f68f6ecebbc165b0470b6a5b87d7c1e9d0",
+          "libs/libz.so.1": "310f2ad16d869d16641b8633659c3cd86c1503672ffadfc7a7448058c9554510",
+          "libs/libzstd.so.1": "d512d8f534eda94e499e71276f83df565a72000e00e1f0010cf61847d5c333a1",
+          "semgrep-core": "a712fdda7921e8a97b60c9118d287cb4bd8eff010798858a61604f9be60b988c"
+        },
+        "wheel_sha256": "ac42234b282d395bee8799512b1ef96c1b7b336a10875b915bae41aad9e36a08"
+      },
+      "sqlite": {
+        "modules": [
+          "pragma_module_list",
+          "rtree",
+          "rtree_i32"
+        ],
+        "options": [
+          "ATOMIC_INTRINSICS=1",
+          "COMPILER=gcc-14.2.0",
+          "DEFAULT_AUTOVACUUM",
+          "DEFAULT_CACHE_SIZE=-2000",
+          "DEFAULT_FILE_FORMAT=4",
+          "DEFAULT_JOURNAL_SIZE_LIMIT=-1",
+          "DEFAULT_MMAP_SIZE=0",
+          "DEFAULT_PAGE_SIZE=4096",
+          "DEFAULT_PCACHE_INITSZ=20",
+          "DEFAULT_RECURSIVE_TRIGGERS",
+          "DEFAULT_SECTOR_SIZE=4096",
+          "DEFAULT_SYNCHRONOUS=2",
+          "DEFAULT_WAL_AUTOCHECKPOINT=1000",
+          "DEFAULT_WAL_SYNCHRONOUS=2",
+          "DEFAULT_WORKER_THREADS=0",
+          "DIRECT_OVERFLOW_READ",
+          "DQS=0",
+          "ENABLE_COLUMN_METADATA",
+          "ENABLE_RTREE",
+          "MALLOC_SOFT_LIMIT=1024",
+          "MAX_ATTACHED=10",
+          "MAX_COLUMN=2000",
+          "MAX_COMPOUND_SELECT=500",
+          "MAX_DEFAULT_PAGE_SIZE=8192",
+          "MAX_EXPR_DEPTH=1000",
+          "MAX_FUNCTION_ARG=1000",
+          "MAX_LENGTH=1000000000",
+          "MAX_LIKE_PATTERN_LENGTH=50000",
+          "MAX_MMAP_SIZE=0x1000000000",
+          "MAX_PAGE_COUNT=0xfffffffe",
+          "MAX_PAGE_SIZE=65536",
+          "MAX_SCHEMA=10000000",
+          "MAX_SQL_LENGTH=1000000000",
+          "MAX_TRIGGER_DEPTH=1000",
+          "MAX_VARIABLE_NUMBER=32766",
+          "MAX_VDBE_OP=250000000",
+          "MAX_WORKER_THREADS=8",
+          "MUTEX_PTHREADS",
+          "SYSTEM_MALLOC",
+          "TEMP_STORE=1",
+          "THREADSAFE=1"
+        ],
+        "pyrit_metadata_sha256": "20eb8f9df7087c5040d23004c051e23609d6aedbaee451acecc291010a7e0b48",
+        "sha256": "e8b90a19d3693c5826466ee56b547032a5bed9e57b461fe697fb21aedd2ef0b7",
+        "version": "3.55.0",
+        "zipfile_functions": []
+      }
+    }
+  },
+  "zap": {
+    "archive_sha256": "061e4954f5b7cbacdc60337f70308582029c44329fa34b38563f899eda72acc5",
+    "classes": 2246,
+    "classpath": {
+      "biz.aQute.bnd.annotation-7.3.0.jar": "ea7f7ba912748c42b6c2ee63ddf5fbd9d0d4276273e36b1c6a6bb2e70d13cd89",
+      "commons-beanutils-1.11.0.jar": "9e44ba68ec9a3f21286fa2a8bbb003b735c0f69101bb43144b79f4f8aaa74709",
+      "commons-codec-1.23.0.jar": "47504a3ce71d73a1b0af07675546b8d8c5af87f82ef12b6381f9eb3c17dd5a5b",
+      "commons-collections-3.2.2.jar": "eeeae917917144a68a741d4c0dff66aa5c5c5fd85593ff217bced3fc8ca783b8",
+      "commons-configuration-1.10.jar": "95d4e6711e88ce78992c82c25bc03c8df9ecf5a357f0de0bec72a26db3399374",
+      "commons-csv-1.14.1.jar": "32be0e1e76673092f5d12cb790bd2acb6c2ab04c4ea6efc69ea5ee17911c24fe",
+      "commons-httpclient-3.1.jar": "dbd4953d013e10e7c1cc3701a3e6ccd8c950c892f08d804fabfac21705930443",
+      "commons-io-2.22.0.jar": "2b9a7b1f726fb86216dbd2c8321eabe0221dbd5b1be81c18e1cb53811b104758",
+      "commons-lang-2.6.jar": "50f11b09f877c294d56f24463f47d28f929cf5044f648661c0f0cfbae9a2f49c",
+      "commons-lang3-3.21.0.jar": "a2af247ec4db6eb8947e18e23e0433e4871a7c5d0a40e1f92e46ede54ae1defe",
+      "commons-logging-1.4.0.jar": "d175dbd751dd782a63bde28c7a039520e971f25e84b79c19b8435edc3603e0dc",
+      "commons-text-1.15.0.jar": "58d2da30f058512a1e7f914e39241deca4dff5c27a085b4ed2faa9e7208067f6",
+      "ezmorph-1.0.6.jar": "2be06a2380f8656426b5c610db694bbd75314caf3e9191affcd7942721398ed7",
+      "findbugs-annotations-3.0.1.jar": "8de57cec5c240788a4d5301f67d51921d584fb25bff3899695a53e7e46205a71",
+      "flatlaf-3.8.jar": "8d8489dee6b9512a669be7670fd2d010f6a7dcfb23b622329ce3c61f8529e76b",
+      "flatlaf-swingx-3.8.jar": "4baf31f557e3657b51e05720d745aaea55bf6711384c1cbfc5c04e656640f604",
+      "harlib-1.1.3.jar": "392abbd52c66061e872712c0572247f97e70485fc3881b453f0bc1e56a2373b6",
+      "hsqldb-2.7.4.jar": "5fab2bb4384ac06b762638c8fa2740c944b8d080e4796c0c6c2af8b90dd4e5ad",
+      "jackson-core-asl-1.9.13.jar": "440a9cb5ca95b215f953d3a20a6b1a10da1f09b529a9ddea5f8a4905ddab4f5a",
+      "java-semver-0.10.2.jar": "a8e32e17575d0188c1f3e2e57bb95db09793883c8853fde828b63ecb1f99a63a",
+      "javahelp-2.0.05.jar": "fcf4922d38ff85184f1d2328317bb60826e14da948abd606ee3d5b8c6a70debd",
+      "jericho-html-3.4.jar": "20631d4b755e89dfb906c0dd3ca0b5212d9a6d446e4598849d652faa082bc73a",
+      "jfreechart-1.5.6.jar": "be7ae6310ca005ac98eceb74fa514af88cad098c808845786f762ca08a5b4bb3",
+      "jgrapht-core-0.9.2.jar": "1a28d0c0c06c66e191088e32716c027951da061da0a78a53196e12d47a4d8f7b",
+      "json-lib-2.4-jdk15.jar": "8290f8871ebd3db52e36c6fa844fe172895b2c714ea589cfed3d78ad9c01a924",
+      "log4j-1.2-api-2.26.1.jar": "6f063c9c533788cb548d88ddb4bc7c59fbdb830182fc23d19e8d16ed0d8e2986",
+      "log4j-api-2.26.1.jar": "f1810a4704ccce019d02bba029dc02a4f2ac0c997f647b465e7d409c1927f822",
+      "log4j-core-2.26.1.jar": "2ec8c3bf5a6d7c89be8620116a2fc973f7dda1ad0261ad393c4d4726edfd3dcb",
+      "log4j-jul-2.26.1.jar": "6ac54ce38bdf0334d36b9ff30433c2a650e37747b907d6e040e9d47d12659e9f",
+      "rsyntaxtextarea-4.0.1.jar": "fbe88919231bc468f9dddbd4450ef30634612a6e2ef3f84dff4f2789c8fc508e",
+      "swingx-all-1.6.5-1.jar": "2a4f82979cd16d8f1c9eea232a985dff62bf69c4794a37b96099b20d322907c0",
+      "xom-1.4.6.jar": "e7f0aa3ebe81ed2a777091d688a3e32aad03225c74bda6fbbafeb9725cbb3fea"
+    },
+    "compiler": "javac 21.0.13.1",
+    "dependencies": {
+      "catalog": "20e54f4e01497439f3bd24f20294c3e54421b78c49a40dee619b140a4754dd96",
+      "libraries": {
+        "commons-beanutils-1.11.0.jar": "9e44ba68ec9a3f21286fa2a8bbb003b735c0f69101bb43144b79f4f8aaa74709",
+        "commons-codec-1.23.0.jar": "47504a3ce71d73a1b0af07675546b8d8c5af87f82ef12b6381f9eb3c17dd5a5b",
+        "commons-collections-3.2.2.jar": "eeeae917917144a68a741d4c0dff66aa5c5c5fd85593ff217bced3fc8ca783b8",
+        "commons-configuration-1.10.jar": "95d4e6711e88ce78992c82c25bc03c8df9ecf5a357f0de0bec72a26db3399374",
+        "commons-csv-1.14.1.jar": "32be0e1e76673092f5d12cb790bd2acb6c2ab04c4ea6efc69ea5ee17911c24fe",
+        "commons-httpclient-3.1.jar": "dbd4953d013e10e7c1cc3701a3e6ccd8c950c892f08d804fabfac21705930443",
+        "commons-io-2.22.0.jar": "2b9a7b1f726fb86216dbd2c8321eabe0221dbd5b1be81c18e1cb53811b104758",
+        "commons-lang-2.6.jar": "50f11b09f877c294d56f24463f47d28f929cf5044f648661c0f0cfbae9a2f49c",
+        "commons-lang3-3.21.0.jar": "a2af247ec4db6eb8947e18e23e0433e4871a7c5d0a40e1f92e46ede54ae1defe",
+        "commons-logging-1.4.0.jar": "d175dbd751dd782a63bde28c7a039520e971f25e84b79c19b8435edc3603e0dc",
+        "commons-text-1.15.0.jar": "58d2da30f058512a1e7f914e39241deca4dff5c27a085b4ed2faa9e7208067f6",
+        "ezmorph-1.0.6.jar": "2be06a2380f8656426b5c610db694bbd75314caf3e9191affcd7942721398ed7",
+        "flatlaf-3.8.jar": "8d8489dee6b9512a669be7670fd2d010f6a7dcfb23b622329ce3c61f8529e76b",
+        "flatlaf-swingx-3.8.jar": "4baf31f557e3657b51e05720d745aaea55bf6711384c1cbfc5c04e656640f604",
+        "harlib-1.1.3.jar": "392abbd52c66061e872712c0572247f97e70485fc3881b453f0bc1e56a2373b6",
+        "hsqldb-2.7.4.jar": "5fab2bb4384ac06b762638c8fa2740c944b8d080e4796c0c6c2af8b90dd4e5ad",
+        "jackson-core-asl-1.9.13.jar": "440a9cb5ca95b215f953d3a20a6b1a10da1f09b529a9ddea5f8a4905ddab4f5a",
+        "java-semver-0.10.2.jar": "a8e32e17575d0188c1f3e2e57bb95db09793883c8853fde828b63ecb1f99a63a",
+        "javahelp-2.0.05.jar": "fcf4922d38ff85184f1d2328317bb60826e14da948abd606ee3d5b8c6a70debd",
+        "jericho-html-3.4.jar": "20631d4b755e89dfb906c0dd3ca0b5212d9a6d446e4598849d652faa082bc73a",
+        "jfreechart-1.5.6.jar": "be7ae6310ca005ac98eceb74fa514af88cad098c808845786f762ca08a5b4bb3",
+        "jgrapht-core-0.9.2.jar": "1a28d0c0c06c66e191088e32716c027951da061da0a78a53196e12d47a4d8f7b",
+        "json-lib-2.4-jdk15.jar": "8290f8871ebd3db52e36c6fa844fe172895b2c714ea589cfed3d78ad9c01a924",
+        "log4j-1.2-api-2.26.1.jar": "6f063c9c533788cb548d88ddb4bc7c59fbdb830182fc23d19e8d16ed0d8e2986",
+        "log4j-api-2.26.1.jar": "f1810a4704ccce019d02bba029dc02a4f2ac0c997f647b465e7d409c1927f822",
+        "log4j-core-2.26.1.jar": "2ec8c3bf5a6d7c89be8620116a2fc973f7dda1ad0261ad393c4d4726edfd3dcb",
+        "log4j-jul-2.26.1.jar": "6ac54ce38bdf0334d36b9ff30433c2a650e37747b907d6e040e9d47d12659e9f",
+        "rsyntaxtextarea-4.0.1.jar": "fbe88919231bc468f9dddbd4450ef30634612a6e2ef3f84dff4f2789c8fc508e",
+        "swingx-all-1.6.5-1.jar": "2a4f82979cd16d8f1c9eea232a985dff62bf69c4794a37b96099b20d322907c0",
+        "xom-1.4.6.jar": "e7f0aa3ebe81ed2a777091d688a3e32aad03225c74bda6fbbafeb9725cbb3fea"
+      },
+      "linux_archive": "422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58",
+      "plugins": {
+        "automation-beta-0.62.0.zap": {
+          "nested": {},
+          "sha256": "ea47570f309db7a816c9d68c0c60060f7159bb3e89770df3d4dbb9f4574d45a6",
+          "source": "signed-catalog",
+          "url": "https://github.com/zaproxy/zap-extensions/releases/download/automation-v0.62.0/automation-beta-0.62.0.zap"
+        },
+        "callhome-release-0.23.0.zap": {
+          "nested": {},
+          "sha256": "eadebd4ae60c1865f6811a276a643ebe954328e2e903447bf460d8b3ef691d7f",
+          "source": "signed-catalog",
+          "url": "https://github.com/zaproxy/zap-extensions/releases/download/callhome-v0.23.0/callhome-release-0.23.0.zap"
+        },
+        "commonlib-release-1.45.0.zap": {
+          "nested": {},
+          "sha256": "f09eb7f64708be0781f7b443462d0fad33c272ccb115f0760522e00472750dfc",
+          "source": "signed-catalog",
+          "url": "https://github.com/zaproxy/zap-extensions/releases/download/commonlib-v1.45.0/commonlib-release-1.45.0.zap"
+        },
+        "database-alpha-0.9.0.zap": {
+          "nested": {
+            "libs/datanucleus-api-jdo-6.0.5.jar": "423ea8da36763d6c17d55434477b7ab2339d3cef5acf67dd30198ef1dd0ed477",
+            "libs/datanucleus-core-6.0.11.jar": "2e2a23d21100e82a8bd0822eebe8bb9f39a8e3ea1ba5e2bb068c24cb0515bd08",
+            "libs/datanucleus-jdo-query-6.0.1.jar": "77cb4c1a3daa3ec9da27c602eecb0268e96a1970e5b705a44bd86c182bcc0136",
+            "libs/datanucleus-rdbms-6.0.10.jar": "b3970a11dbd48679f47ba781d5e5c7b0a626a8bff469010ed49c533f39dd0ce3",
+            "libs/flyway-core-11.19.0.jar": "b8ccfeadf17c249ff0c86b5eeb9820045a9988a3047d1ccab301aeb0c7c3152f",
+            "libs/flyway-database-hsqldb-11.19.0.jar": "c9d43e2d72c6000f86f6228eca2f49c527f510ba9afa9560c0a345edc27eff83",
+            "libs/glassfish-corba-omgapi-4.2.2.jar": "2d964250e13aa77b5e687669ef4981d44c7b92496b28e439e5fbcc5c7882e0f5",
+            "libs/jackson-annotations-2.19.1.jar": "5a3cd7211ab26b36213f43a2a94bc052a3385af780c5c135329741b2d79a9730",
+            "libs/jackson-core-2.19.1.jar": "c46369e1a21810100adbc92503b62f15a9ef1640427932f4fe1588ef7ce7e480",
+            "libs/jackson-databind-2.19.1.jar": "0bc539401d52c6b14e668947c851dcc49f78a4ada3d1fc8e8f71440613fc26ce",
+            "libs/javax.jdo-3.2.1.jar": "61646f544baf75fc7a305410443c5f5f7d219fa7a2cabe3b782950a350ca5d3f",
+            "libs/javax.transaction-api-1.3.jar": "603df5e4fc1eeae8f5e5d363a8be6c1fa47d0df1df8739a05cbcb9fafd6df2da",
+            "libs/sqlite-jdbc-3.51.1.0.jar": "29eda0d1e5ab235b0f1baad05c531106c59c4a72c92a51a4b9c1a4e4c84abffe"
+          },
+          "sha256": "4c58ca142288d9ddc6ae3fd8fe6815e3894462bae67eb0776e540a2d9ddaf87d",
+          "source": "signed-catalog",
+          "url": "https://github.com/zaproxy/zap-extensions/releases/download/database-v0.9.0/database-alpha-0.9.0.zap"
+        },
+        "network-beta-0.33.0.zap": {
+          "nested": {
+            "libs/bcmail-jdk18on-1.86.jar": "1f944bb66aad1f98f2b231231b4cc346136ad07edb5d786c1eeda385cc139772",
+            "libs/bcpkix-jdk18on-1.86.jar": "8d8b41a4b149bdae8d331f059a578870954d1e3ff29f8269a9eb3ee19a7e4ef7",
+            "libs/bcprov-jdk18on-1.86.jar": "2af190b300cbb0b35e248ccf5f4a06b6072030aeb3da7a98ec73abe5b4cb371f",
+            "libs/bcutil-jdk18on-1.86.jar": "1c268e15f785aafb1e4670d8d6e5f856f69475e96c162dadcd1ff9b350e9139f",
+            "libs/brotli4j-1.24.0.jar": "cd0ac4425d2c8449723c93d66ec4379faf1093eb6609ede83e49947f90a772e8",
+            "libs/httpclient5-5.6.4.jar": "bdef5f8841145cd76c4c605ff301bc840eea0d5292332b7b892a93316c0d8ee1",
+            "libs/httpcore5-5.4.3.jar": "18bfbbabb478dfb67f31aeaf428c387f3c3df654582e1309f708ee1f3086830a",
+            "libs/httpcore5-h2-5.4.3.jar": "c7db7026b8e2dea39132b04a6069f6671e2858309b20a146ec5c7dd6ed73a0b6",
+            "libs/native-linux-x86_64-1.24.0.jar": "49e5c5bcefb2d4247d3a2859d15ae90086b4c4089e08f2a560b8ac011e61ab06",
+            "libs/native-osx-aarch64-1.24.0.jar": "e005668daaf6dfaa1d23b6960ab0256ca989e536c1925c4e6478769841f89aad",
+            "libs/native-osx-x86_64-1.24.0.jar": "adf6e516de53d6c9836759eaf52e9b9cb2c1faca2897cdb8019219d27a72b2c1",
+            "libs/native-windows-x86_64-1.24.0.jar": "77a4007ba47e2676e9599075bee9dc8fc83ece642895170314c5fb1d1518a1c0",
+            "libs/service-1.24.0.jar": "2fee8a977d617c4904f3260eca8a294927ec5364026478f82014484e96e8bfa5",
+            "libs/slf4j-api-1.7.36.jar": "d3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0"
+          },
+          "sha256": "383f816fd5663d359f7bbde662f9a4aaf3fc9de8c59053a4abf7551e3a87d56f",
+          "source": "release-asset",
+          "url": "https://github.com/zaproxy/zap-extensions/releases/download/network-v0.33.0/network-beta-0.33.0.zap"
+        },
+        "pscan-alpha-0.6.0.zap": {
+          "nested": {},
+          "sha256": "269ff66f0d8a8012f156e90e13238606a8d503b99521170649b62c9aa7295927",
+          "source": "signed-catalog",
+          "url": "https://github.com/zaproxy/zap-extensions/releases/download/pscan-v0.6.0/pscan-alpha-0.6.0.zap"
+        },
+        "pscanrules-release-79.zap": {
+          "nested": {},
+          "sha256": "824545a0c66bb0525f614153e6aee80ed10ae6a133d1624deddf85c219f6ba2d",
+          "source": "release-asset",
+          "url": "https://github.com/zaproxy/zap-extensions/releases/download/pscanrules-v79/pscanrules-release-79.zap"
+        },
+        "reports-release-0.46.0.zap": {
+          "nested": {},
+          "sha256": "2e8d42a48e23aefa8a6174b52aa0a8a6b90aca2da0a8bf94ac61f4aaa070bc2c",
+          "source": "signed-catalog",
+          "url": "https://github.com/zaproxy/zap-extensions/releases/download/reports-v0.46.0/reports-release-0.46.0.zap"
+        },
+        "requester-beta-7.10.0.zap": {
+          "nested": {},
+          "sha256": "cca0589258a1c1c2a75dbffef5abf1ff46defa970800cf2748245f8e283aba3f",
+          "source": "signed-catalog",
+          "url": "https://github.com/zaproxy/zap-extensions/releases/download/requester-v7.10.0/requester-beta-7.10.0.zap"
+        }
+      }
+    },
+    "jar_sha256": "49458d1a9b43a3187b0a674ab835bf71e2bc07229cf2abb224402eedade8e90b",
+    "java_files": 1170,
+    "options": [
+      "-proc:none",
+      "-encoding",
+      "UTF-8",
+      "--release",
+      "17",
+      "-parameters",
+      "-g"
+    ],
+    "reference_sha256": "6592d3a4fa08069326f2b3c79949bd8230e64c76b8ddaf3b4cbd9d4c3da8f267",
+    "resources": 567,
+    "source": "4e3ddc14f423d433dccc6ebd81c474beb3f8078c"
+  }
+}

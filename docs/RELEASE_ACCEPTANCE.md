@@ -1,5 +1,13 @@
 # Phase 2.5 已知安全風險清理與發布驗收
 
+## Phase 2.7.5 持續驗收
+
+每日與 PR 映像稽核依 `deploy/runtime-components.lock.json` 比對八種正式映像的雙架構收據。基準來自 `9aa60fe`、`5cb9421` 兩輪稽核。更新時須重新檢查上游來源、雙主機重建結果與逐檔差異，交由獨立審查者核准。ZAP 記錄來源提交、封存檔、編譯類別路徑、30 個函式庫、9 個附加元件及 27 個內嵌 JAR。雜湊可偵測替換，無法單獨證明每位上游作者的身分。
+
+GitHub Actions 摘要分列原始與未處理的高風險數。glibc 需有修補套件及實際載入證據。SQLite 持續檢查 FTS5、zipfile 和編譯選項，仍限使用可信資料庫。公告範圍或穩定版來源異動須重新審查。v0.2.2 收據未含 Semgrep Core 逐檔清單及 SQLite 模組與 zipfile 函式欄位，無法回溯證明這些項目。
+
+在可信標籤的乾淨工作樹設定 `export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"`，執行 `python scripts/verify-release.py release sha256:<digest>`，離線核對 ZIP、11 份軟體物料清單（SBOM）、執行收據及校驗碼。每日演練使用鎖定摘要，發行使用跨主機重建的 ZAP 摘要。只有獨立核准後的發行工作能簽署，該工作只下載發行檔與獨立的 JAR，並在建立草稿前逐檔驗證來源證明。
+
 ## Phase 2.6.18 公開發行驗收
 
 [0.2.2](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.2) 於 2026-12-24（臺灣時間）發布，提交為 `20a573d8558d864b967915ffa97edff12ac7b6c9`。[發行工作流程](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51441778803) 經獨立核准後簽署。下方較早的阻擋判定僅適用當時的建置。
@@ -165,6 +173,14 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 ---
 
 # Phase 2.5 security remediation and release acceptance
+
+## Phase 2.7.5 Continuous verification
+
+Daily and PR audits compare eight runtime roles on two architectures against `deploy/runtime-components.lock.json`, derived from audits at `9aa60fe` and `5cb9421`. Review upstream sources, cross-host rebuilds and file differences before independent approval of updates. ZAP records the source commit, archives, compiler classpath, 30 libraries, nine plugins and 27 nested JARs. Hashes detect substitution but cannot authenticate each upstream author.
+
+The Actions summary separates raw and unresolved high counts. glibc requires patched package and loaded file evidence. SQLite checks cover FTS5, zipfile and compilation options. Only trusted databases are supported. Changes in advisory scope or stable repositories require review. The v0.2.2 receipts lack per-file Semgrep Core evidence and SQLite module and zipfile function lists, limiting retrospective verification.
+
+In a clean trusted tag checkout, set `export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"` and run `python scripts/verify-release.py release sha256:<digest>` to check the ZIP, 11 SBOMs, runtime receipt and checksums offline. Daily rehearsals use the locked digest. Releases use the cross-host ZAP digest. Only the independently approved release job can sign. It downloads only release assets and the separate JAR and verifies each attestation before drafting.
 
 ## Phase 2.6.18 Public release verification
 

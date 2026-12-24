@@ -121,6 +121,13 @@ def build(role, arch, directory, cache, prepared):
                                                'print(open("/zap/build.json").read())'], timeout=30)
             (directory / "build.json").write_bytes(receipt)
             result["jar_sha256"] = json.loads(receipt)["jar_sha256"]
+            jar = directory / "zap-2.17.1.jar"
+            with jar.open("wb") as stream:
+                subprocess.run([*isolated, "--entrypoint", "python3", loaded, "-I", "-c",
+                                'import sys; sys.stdout.buffer.write(open("/zap/zap-2.17.1.jar", "rb").read())'],
+                               stdout=stream, check=True, timeout=30)
+            if hashlib.sha256(jar.read_bytes()).hexdigest() != result["jar_sha256"]:
+                raise ValueError("Rebuilt JAR does not match its receipt")
         (directory / "identity.json").write_text(json.dumps(result, indent=2) + "\n")
         return result
 

@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'deploy/rebuild/**'
+      - 'deploy/runtime-components.lock.json'
       - 'deploy/worker/**'
       - 'deploy/external/**'
       - 'scripts/*-candidate.py'
@@ -74,3 +75,15 @@ jobs:
           path: ${{ runner.temp }}/evidence
       - id: compare
         run: python3 scripts/compare-candidate.py "$RUNNER_TEMP/evidence"
+      - name: Forward only the verified JAR for signing
+        env:
+          ZAP_DIGEST: ${{ steps.compare.outputs.zap_digest }}
+        run: |
+          [[ "$ZAP_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          cp "$RUNNER_TEMP/evidence/candidate-zap-ubuntu-24.04-a/first/zap-2.17.1.jar" "$RUNNER_TEMP/"
+          printf '%s  %s\n' "${ZAP_DIGEST#sha256:}" "$RUNNER_TEMP/zap-2.17.1.jar" | sha256sum --strict -c -
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-zap-${{ github.sha }}
+          path: ${{ runner.temp }}/zap-2.17.1.jar
+          if-no-files-found: error
