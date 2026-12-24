@@ -30,11 +30,15 @@ def read(path):
 
 
 def verify_receipt(folder, summary, revision):
-    expected = {name: sha(folder / name) for name in AUDIT["RECEIPT_FILES"]}
+    expected = {name: sha(folder / name) for name in AUDIT["receipt_files"](summary["role"])}
     if (summary.get("schema") != AUDIT["RECEIPT_SCHEMA"] or summary.get("commit") != revision
             or summary.get("scanner") != AUDIT["TRIVY"] or summary.get("files") != expected
             or summary.get("manifest_sha256") != sha(ROOT / "source-manifest.sha256")):
         raise ValueError("Mismatched runtime receipt")
+    if summary["role"] == "semgrep":
+        expected_osv = [{"package": "semgrep", "version": "1.190.0", "advisories": []}]
+        if read(folder / "osv.json") != expected_osv:
+            raise ValueError("Unexpected Semgrep version or unresolved advisory")
 
 
 def identity(summary, bill, scan, role, arch):
@@ -97,8 +101,6 @@ def collect(root, revision):
                     raise ValueError("Unbound Semgrep Core inventory")
                 row["core"] = core
                 row["osv"] = read(folder / "osv.json")
-                if len(row["osv"]) != 1 or row["osv"][0]["package"] != "semgrep":
-                    raise ValueError("Missing Semgrep inventory")
             elif role == "tools":
                 proof = read(folder / "sqlite.json")
                 component, = [c for c in read(folder / "measured.cdx.json")["components"] if c["name"] == "sqlite"]

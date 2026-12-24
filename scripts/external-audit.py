@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import runpy
 import subprocess
+import sys
 import tarfile
 import zipfile
 
@@ -280,6 +281,12 @@ def run(role, arch, directory, cache):
                   comparison_manifest=child, comparison_publisher_signature="unverified",
                   recipe=str(recipe.relative_to(ROOT)),
                   reference="deploy/rebuild/semgrep.txt" if role == "semgrep" else labels["org.vibeaudit.zap.jar"])
+    osv_status = 0
+    if role == "semgrep":
+        # Bind the OSV answer to the same receipt as the inventory it was queried against.
+        with (out / "osv.json").open("wb") as log:
+            osv_status = subprocess.run([sys.executable, str(ROOT / "scripts/dependency-drift.py"),
+                                         "--semgrep-sbom", str(out / "inventory.cdx.json")], stdout=log).returncode
     audit["write_runtime_summary"](out, result)
     register = risk_register(prior, result, bill)
     (out / "risk-register.json").write_text(json.dumps(register, indent=2) + "\n", encoding="utf-8")
@@ -287,7 +294,7 @@ def run(role, arch, directory, cache):
     (out / "openvex.json").write_text(json.dumps(vex, indent=2) + "\n", encoding="utf-8")
     print(arch, role, image, result["severity"])
     # Retired OCI images remain visible in the comparison and risk register.
-    return int(result["blocked"])
+    return osv_status or int(result["blocked"])
 
 
 if __name__ == "__main__":

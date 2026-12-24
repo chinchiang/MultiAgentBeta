@@ -1,8 +1,9 @@
 /** The app shell's action(kind) confirm/prompt flows: a model-case approval and a worker-cleanup attestation. */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, renderHook, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import sample from '../../docs/sample-report.json';
+import { useRunProgress } from '../src/useRunProgress';
 import App from '../src/App';
 import { api, endSession, streamEvents } from '../src/api';
 import { setLang } from '../src/i18n';
@@ -323,3 +324,37 @@ describe('App progress lifetime', () => {
     expect(serve.mock.calls.length).toBe(count);
   });
 });
+
+it('bounds reads during a burst, backs off through outages and polls for a simulated day', async () => {
+  vi.useFakeTimers();
+  const update = vi.fn();
+  const report = vi.fn();
+  serve.mockClear().mockRejectedValue(new Error('offline'));
+  const view = renderHook(() => useRunProgress('day', 'running', update, report));
+  try {
+    const [, notify, signal] = vi.mocked(streamEvents).mock.calls.at(-1)!;
+    for (let i = 0; i < 50000; i++) notify('progress');
+    expect(serve).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(0);
+    notify('progress');
+    for (const delay of [5000, 10000, 20000, 30000, 30000]) {
+      const before = serve.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(serve).toHaveBeenCalledTimes(before);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(serve).toHaveBeenCalledTimes(before + 1);
+    }
+    expect(report).toHaveBeenCalledOnce();
+    serve.mockResolvedValue(base);
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(update).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(86400000);
+    expect(update).toHaveBeenCalledTimes(34561);
+    expect(vi.getTimerCount()).toBe(1);
+    view.unmount();
+    expect(signal.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+}, 15000);

@@ -24,15 +24,25 @@ RECEIPT_SCHEMA = "vibe-audit/runtime-evidence/v1"
 RECEIPT_FILES = ("inventory.cdx.json", "vulnerabilities.json", "glibc.json")
 
 
+def receipt_files(role):
+    extra = {
+        "semgrep": ("core.json", "osv.json"),
+        "zap": ("build.json",),
+        "tools": ("sqlite.json", "measured.cdx.json", "declared.cdx.json", "origins.json"),
+        "tools-node": ("declared.cdx.json", "origins.json"),
+    }
+    return RECEIPT_FILES + extra.get(role, ())
+
+
 def write_runtime_summary(out, result):
     """Use the same source and file bindings for native and external runtimes."""
     revision = os.getenv("GITHUB_SHA")
     if os.getenv("GITHUB_ACTIONS") == "true" and not re.fullmatch("[a-f0-9]{40}", revision or ""):
         raise ValueError("Missing audit revision")
     files = {name: hashlib.sha256((out / name).read_bytes()).hexdigest()
-             for name in RECEIPT_FILES if (out / name).is_file()}
-    if "glibc.json" not in files and os.getenv("GITHUB_ACTIONS") == "true":
-        raise ValueError("Missing glibc receipt")
+             for name in receipt_files(result["role"]) if (out / name).is_file()}
+    if os.getenv("GITHUB_ACTIONS") == "true" and set(files) != set(receipt_files(result["role"])):
+        raise ValueError("Missing runtime evidence")
     result.update(schema=RECEIPT_SCHEMA, commit=revision, files=files,
                   manifest_sha256=hashlib.sha256((ROOT / "source-manifest.sha256").read_bytes()).hexdigest())
     (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
