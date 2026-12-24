@@ -8,6 +8,7 @@ import re
 import runpy
 
 ROOT = Path(__file__).resolve().parents[1]
+RISK = runpy.run_path(str(ROOT / "scripts/runtime-risk.py"))
 AUDIT = runpy.run_path(str(ROOT / "scripts/image-audit.py"))
 RECIPES = {
     "worker": "worker/Dockerfile",
@@ -108,6 +109,7 @@ def verify_runtime(data, revision, zap_digest):
                 or hit not in (None, [GLIBC["ADVISORY"], "libc6", GLIBC["VERSION"], "HIGH"])):
             raise ValueError("Inconsistent runtime findings or inputs")
         verify_components(row)
+    RISK["verify"](data["residual"], rows)
 
 
 def dashboard(data):
@@ -122,13 +124,14 @@ def dashboard(data):
     lines.extend(["", "Native watch / 原生公告追蹤", ""])
     for row in data["native_advisories"]:
         lines.append(f"- {row['advisory']} ({row['source']}, {row['status']}) — " + (row.get("scope") or row["action"]))
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n" + RISK["summary"](data["residual"])
 
 
 def collect(root, revision):
     if not re.fullmatch("[a-f0-9]{40}", revision):
         raise ValueError("Expected commit SHA")
     advisories = read(root / "native-advisories.json")
+    hits = {}
     verifier = GLIBC
     rows = []
     for runner, arch in (("ubuntu-24.04", "amd64"), ("ubuntu-24.04-arm", "arm64")):
@@ -146,6 +149,7 @@ def collect(root, revision):
             proof = read(folder / "glibc.json")
             verifier["validate_tracker"]({"releases": {"sid": proof["tracker"]}})
             raw = read(scan)
+            RISK["record"](hits, raw, role, arch)
             match = verifier["fixed_match"](raw, proof)
             counts = Counter(v["Severity"] for r in raw["Results"] for v in r.get("Vulnerabilities", []))
             unresolved = counts["HIGH"] - int(match is not None)
@@ -188,7 +192,7 @@ def collect(root, revision):
                 row["native"] = proof
             rows.append(row)
     data = dict(schema=AUDIT["RECEIPT_SCHEMA"], commit=revision, manifest_sha256=sha(ROOT / "source-manifest.sha256"),
-                native_advisories=advisories, runtimes=rows)
+                native_advisories=advisories, runtimes=rows, residual=RISK["reconcile"](hits))
     verify_runtime(data, revision, "sha256:" + LOCK["zap"]["jar_sha256"])
     return data
 

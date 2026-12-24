@@ -1,0 +1,458 @@
+{
+  "bcmail-jdk18on-1.86.jar": {
+    "artifact": "bcmail-jdk18on",
+    "group": "org.bouncycastle",
+    "issuer_key_id": "84E913A8E3A748C0",
+    "sha256": "1f944bb66aad1f98f2b231231b4cc346136ad07edb5d786c1eeda385cc139772",
+    "signature_sha256": "b85b7043cddf391c085d060b9e04cf34e72e52a8e632b303aab8877d6348685c",
+    "version": "1.86"
+  },
+  "bcpkix-jdk18on-1.86.jar": {
+    "artifact": "bcpkix-jdk18on",
+    "group": "org.bouncycastle",
+    "issuer_key_id": "84E913A8E3A748C0",
+    "sha256": "8d8b41a4b149bdae8d331f059a578870954d1e3ff29f8269a9eb3ee19a7e4ef7",
+    "signature_sha256": "b01303ed511cdf1540f546c52127f19a7db6996fb86b81c34d5f72a64fba7b48",
+    "version": "1.86"
+  },
+  "bcprov-jdk18on-1.86.jar": {
+    "artifact": "bcprov-jdk18on",
+    "group": "org.bouncycastle",
+    "issuer_key_id": "84E913A8E3A748C0",
+    "sha256": "2af190b300cbb0b35e248ccf5f4a06b6072030aeb3da7a98ec73abe5b4cb371f",
+    "signature_sha256": "ab00365421b176b5d998246c1d873de071cec89a435b90c1d951dbde3e8d6e11",
+    "version": "1.86"
+  },
+  "bcutil-jdk18on-1.86.jar": {
+    "artifact": "bcutil-jdk18on",
+    "group": "org.bouncycastle",
+    "issuer_key_id": "84E913A8E3A748C0",
+    "sha256": "1c268e15f785aafb1e4670d8d6e5f856f69475e96c162dadcd1ff9b350e9139f",
+    "signature_sha256": "9aa05b50704c406ba7ca885f8cc0cf2c23b98251aa38ce2a65f43bac5a983b09",
+    "version": "1.86"
+  },
+  "brotli4j-1.24.0.jar": {
+    "artifact": "brotli4j",
+    "group": "com.aayushatharva.brotli4j",
+    "issuer_key_id": "0AF99366B4D6DE14",
+    "sha256": "cd0ac4425d2c8449723c93d66ec4379faf1093eb6609ede83e49947f90a772e8",
+    "signature_sha256": "2555624feccf2ff9a200682aee3045b6539430bd006064b3d62167292233495a",
+    "version": "1.24.0"
+  },
+  "commons-beanutils-1.11.0.jar": {
+    "artifact": "commons-beanutils",
+    "group": "commons-beanutils",
+    "issuer_key_id": "86FDC7E2A11262CB",
+    "sha256": "9e44ba68ec9a3f21286fa2a8bbb003b735c0f69101bb43144b79f4f8aaa74709",
+    "signature_sha256": "90e65d45e54e178236c4ee9c4fdabecf5f14276574265668dd9a27777a71dd30",
+    "version": "1.11.0"
+  },
+  "commons-codec-1.23.0.jar": {
+    "artifact": "commons-codec",
+    "group": "commons-codec",
+    "issuer_key_id": "530AA5F25C25011F",
+    "sha256": "47504a3ce71d73a1b0af07675546b8d8c5af87f82ef12b6381f9eb3c17dd5a5b",
+    "signature_sha256": "6a97584c38829a32695a546215c59f84eb313f8a98aa0b16337086b5823ac271",
+    "version": "1.23.0"
+  },
+  "commons-collections-3.2.2.jar": {
+    "artifact": "commons-collections",
+    "group": "commons-collections",
+    "issuer_key_id": "A41F13C999945293",
+    "sha256": "eeeae917917144a68a741d4c0dff66aa5c5c5fd85593ff217bced3fc8ca783b8",
+    "signature_sha256": "d737e3ac97cf1e5187faff0d22c4c8ba8142c0006c7e51f07e27ef120418d5ab",
+    "version": "3.2.2"
+  },
+  "commons-configuration-1.10.jar": {
+    "artifact": "commons-configuration",
+    "group": "commons-configuration",
+    "issuer_key_id": "F202CB82961C9460",
+    "sha256": "95d4e6711e88ce78992c82c25bc03c8df9ecf5a357f0de0bec72a26db3399374",
+    "signature_sha256": "5c6022e008a42d20ac4c08d7d0a4e24f15d343772ed8115c2bc61da3fb821197",
+    "version": "1.10"
+  },
+  "commons-csv-1.14.1.jar": {
+    "artifact": "commons-csv",
+    "group": "org.apache.commons",
+    "issuer_key_id": "86FDC7E2A11262CB",
+    "sha256": "32be0e1e76673092f5d12cb790bd2acb6c2ab04c4ea6efc69ea5ee17911c24fe",
+    "signature_sha256": "edc2fd23236f19e0d2976f7d086ca711943efab7992735378a7980c0601626d1",
+    "version": "1.14.1"
+  },
+  "commons-httpclient-3.1.jar": {
+    "artifact": "commons-httpclient",
+    "group": "commons-httpclient",
+    "issuer_key_id": "7C25280EAE63EBE5",
+    "sha256": "dbd4953d013e10e7c1cc3701a3e6ccd8c950c892f08d804fabfac21705930443",
+    "signature_sha256": "855f2072be376aff1615de5a59871d65faf1ab7ade76c527706d8c427715e2ed",
+    "version": "3.1"
+  },
+  "commons-io-2.22.0.jar": {
+    "artifact": "commons-io",
+    "group": "commons-io",
+    "issuer_key_id": "530AA5F25C25011F",
+    "sha256": "2b9a7b1f726fb86216dbd2c8321eabe0221dbd5b1be81c18e1cb53811b104758",
+    "signature_sha256": "e0bf1d191e67cd5aa673b1cb3d1762433353488859c6b68f229c1fba4b158f18",
+    "version": "2.22.0"
+  },
+  "commons-lang-2.6.jar": {
+    "artifact": "commons-lang",
+    "group": "commons-lang",
+    "issuer_key_id": "1861C322C56014B2",
+    "sha256": "50f11b09f877c294d56f24463f47d28f929cf5044f648661c0f0cfbae9a2f49c",
+    "signature_sha256": "56d458d51a1f55bb7043e3ef5ab8a07598015ec9162d1cffdcec82ef5427880c",
+    "version": "2.6"
+  },
+  "commons-lang3-3.21.0.jar": {
+    "artifact": "commons-lang3",
+    "group": "org.apache.commons",
+    "issuer_key_id": "530AA5F25C25011F",
+    "sha256": "a2af247ec4db6eb8947e18e23e0433e4871a7c5d0a40e1f92e46ede54ae1defe",
+    "signature_sha256": "aa061156605cea5c78e6eb0806697dcbb75ec8542b90a87a45c64ca706c96fa1",
+    "version": "3.21.0"
+  },
+  "commons-logging-1.4.0.jar": {
+    "artifact": "commons-logging",
+    "group": "commons-logging",
+    "issuer_key_id": "530AA5F25C25011F",
+    "sha256": "d175dbd751dd782a63bde28c7a039520e971f25e84b79c19b8435edc3603e0dc",
+    "signature_sha256": "afc5bf59ac226eff51bcaeab9763dd36e88875b4054dbc05d29b59f03434339d",
+    "version": "1.4.0"
+  },
+  "commons-text-1.15.0.jar": {
+    "artifact": "commons-text",
+    "group": "org.apache.commons",
+    "issuer_key_id": "530AA5F25C25011F",
+    "sha256": "58d2da30f058512a1e7f914e39241deca4dff5c27a085b4ed2faa9e7208067f6",
+    "signature_sha256": "ec65d7c1c247b602b320132d6c6fcc95effe887d3f5b420c9ccf6c48aff46a8e",
+    "version": "1.15.0"
+  },
+  "datanucleus-api-jdo-6.0.5.jar": {
+    "artifact": "datanucleus-api-jdo",
+    "group": "org.datanucleus",
+    "issuer_key_id": "F9FAD73E40647129",
+    "sha256": "423ea8da36763d6c17d55434477b7ab2339d3cef5acf67dd30198ef1dd0ed477",
+    "signature_sha256": "34c85d1ec1a044ab22e4c1ecd4c953fea7b872ab16623f2087c7128132c7f58c",
+    "version": "6.0.5"
+  },
+  "datanucleus-core-6.0.11.jar": {
+    "artifact": "datanucleus-core",
+    "group": "org.datanucleus",
+    "issuer_key_id": "F9FAD73E40647129",
+    "sha256": "2e2a23d21100e82a8bd0822eebe8bb9f39a8e3ea1ba5e2bb068c24cb0515bd08",
+    "signature_sha256": "8d610234f619ae998ea41266bb09317b427bca4e78b817d643a8613d8e38fd38",
+    "version": "6.0.11"
+  },
+  "datanucleus-jdo-query-6.0.1.jar": {
+    "artifact": "datanucleus-jdo-query",
+    "group": "org.datanucleus",
+    "issuer_key_id": "F9FAD73E40647129",
+    "sha256": "77cb4c1a3daa3ec9da27c602eecb0268e96a1970e5b705a44bd86c182bcc0136",
+    "signature_sha256": "3098b0ded87107a7caef700bbfb3e076bf52de8e2ae520b656ebc212362578f9",
+    "version": "6.0.1"
+  },
+  "datanucleus-rdbms-6.0.10.jar": {
+    "artifact": "datanucleus-rdbms",
+    "group": "org.datanucleus",
+    "issuer_key_id": "F9FAD73E40647129",
+    "sha256": "b3970a11dbd48679f47ba781d5e5c7b0a626a8bff469010ed49c533f39dd0ce3",
+    "signature_sha256": "ef4d30e7a7366fc9600b358058a1c5f573964ea1a8e768ac9d0db548db6989b4",
+    "version": "6.0.10"
+  },
+  "ezmorph-1.0.6.jar": {
+    "artifact": "ezmorph",
+    "group": "net.sf.ezmorph",
+    "issuer_key_id": null,
+    "sha256": "2be06a2380f8656426b5c610db694bbd75314caf3e9191affcd7942721398ed7",
+    "signature_sha256": null,
+    "version": "1.0.6"
+  },
+  "flatlaf-3.8.jar": {
+    "artifact": "flatlaf",
+    "group": "com.formdev",
+    "issuer_key_id": "B7E2662A7640A051",
+    "sha256": "8d8489dee6b9512a669be7670fd2d010f6a7dcfb23b622329ce3c61f8529e76b",
+    "signature_sha256": "29777df93b3f8a698b11e8d52818de8fce1e6dd51497da6ab290bad81300e2bd",
+    "version": "3.8"
+  },
+  "flatlaf-swingx-3.8.jar": {
+    "artifact": "flatlaf-swingx",
+    "group": "com.formdev",
+    "issuer_key_id": "B7E2662A7640A051",
+    "sha256": "4baf31f557e3657b51e05720d745aaea55bf6711384c1cbfc5c04e656640f604",
+    "signature_sha256": "330365b96bc37ae92c93e09132e84ded249d4f522a67d5487ded0955b294b9e4",
+    "version": "3.8"
+  },
+  "flyway-core-11.19.0.jar": {
+    "artifact": "flyway-core",
+    "group": "org.flywaydb",
+    "issuer_key_id": "C485C5A843FADB15",
+    "sha256": "b8ccfeadf17c249ff0c86b5eeb9820045a9988a3047d1ccab301aeb0c7c3152f",
+    "signature_sha256": "65b56364f4e98ca82af75933363937fd71a6c262dc1cfec653c97fca1714b34b",
+    "version": "11.19.0"
+  },
+  "flyway-database-hsqldb-11.19.0.jar": {
+    "artifact": "flyway-database-hsqldb",
+    "group": "org.flywaydb",
+    "issuer_key_id": "C485C5A843FADB15",
+    "sha256": "c9d43e2d72c6000f86f6228eca2f49c527f510ba9afa9560c0a345edc27eff83",
+    "signature_sha256": "e94f3119e37c6eb80cda96dd9bba0b44fb346ceedd95d98a13ad275a480a8b63",
+    "version": "11.19.0"
+  },
+  "glassfish-corba-omgapi-4.2.2.jar": {
+    "artifact": "glassfish-corba-omgapi",
+    "group": "org.glassfish.corba",
+    "issuer_key_id": "0D393891A6503AC7",
+    "sha256": "2d964250e13aa77b5e687669ef4981d44c7b92496b28e439e5fbcc5c7882e0f5",
+    "signature_sha256": "70548bb79df2c7c6a473a049bb911644c55313c835158688dbecac8d0a56bdff",
+    "version": "4.2.2"
+  },
+  "harlib-1.1.3.jar": {
+    "artifact": "harlib",
+    "group": "edu.umass.cs.benchlab",
+    "issuer_key_id": "F29DBD3500548AA2",
+    "sha256": "392abbd52c66061e872712c0572247f97e70485fc3881b453f0bc1e56a2373b6",
+    "signature_sha256": "90b8dd937881375e08ec94ba6ca696e7842fc6a4facf8ddeddffff6d540b6416",
+    "version": "1.1.3"
+  },
+  "hsqldb-2.7.4.jar": {
+    "artifact": "hsqldb",
+    "group": "org.hsqldb",
+    "issuer_key_id": "AB049DF4AB24C1EF",
+    "sha256": "5fab2bb4384ac06b762638c8fa2740c944b8d080e4796c0c6c2af8b90dd4e5ad",
+    "signature_sha256": "f36d40449bb525e147ecc4bd32751f02063f79af593a63ae3d670415eeafe49b",
+    "version": "2.7.4"
+  },
+  "httpclient5-5.6.4.jar": {
+    "artifact": "httpclient5",
+    "group": "org.apache.httpcomponents.client5",
+    "issuer_key_id": "7C25280EAE63EBE5",
+    "sha256": "bdef5f8841145cd76c4c605ff301bc840eea0d5292332b7b892a93316c0d8ee1",
+    "signature_sha256": "c5818f6637a971feaacaf522342d32e98dc7ea5bc3494f64389d97c698f33789",
+    "version": "5.6.4"
+  },
+  "httpcore5-5.4.3.jar": {
+    "artifact": "httpcore5",
+    "group": "org.apache.httpcomponents.core5",
+    "issuer_key_id": "7C25280EAE63EBE5",
+    "sha256": "18bfbbabb478dfb67f31aeaf428c387f3c3df654582e1309f708ee1f3086830a",
+    "signature_sha256": "cf510b073b9c6e3a178aa410e9bd464c946b53e0dcf1c00324576dcc05801ec8",
+    "version": "5.4.3"
+  },
+  "httpcore5-h2-5.4.3.jar": {
+    "artifact": "httpcore5-h2",
+    "group": "org.apache.httpcomponents.core5",
+    "issuer_key_id": "7C25280EAE63EBE5",
+    "sha256": "c7db7026b8e2dea39132b04a6069f6671e2858309b20a146ec5c7dd6ed73a0b6",
+    "signature_sha256": "e91a0951faf0e24b19afd46fc54e30b8f5d2fab167d7581c9d955c6d4bdeeedd",
+    "version": "5.4.3"
+  },
+  "jackson-annotations-2.19.1.jar": {
+    "artifact": "jackson-annotations",
+    "group": "com.fasterxml.jackson.core",
+    "issuer_key_id": "3D12CA2AC19F3181",
+    "sha256": "5a3cd7211ab26b36213f43a2a94bc052a3385af780c5c135329741b2d79a9730",
+    "signature_sha256": "772eefbf6af8322682eab098f48ec0e921a7fcdfa78a510c99d2f022a1735941",
+    "version": "2.19.1"
+  },
+  "jackson-core-2.19.1.jar": {
+    "artifact": "jackson-core",
+    "group": "com.fasterxml.jackson.core",
+    "issuer_key_id": "3D12CA2AC19F3181",
+    "sha256": "c46369e1a21810100adbc92503b62f15a9ef1640427932f4fe1588ef7ce7e480",
+    "signature_sha256": "29b8d9d96f2cbcf3f69523744baf94f5da41cbbf7eb01417309a8ca25f92bd49",
+    "version": "2.19.1"
+  },
+  "jackson-core-asl-1.9.13.jar": {
+    "artifact": "jackson-core-asl",
+    "group": "org.codehaus.jackson",
+    "issuer_key_id": "2D1F2506C6ECEDF4",
+    "sha256": "440a9cb5ca95b215f953d3a20a6b1a10da1f09b529a9ddea5f8a4905ddab4f5a",
+    "signature_sha256": "ea406ecf90705e5d6ac70d42ebd17e4c23bbc4f83fa640c71090ba96c4c54464",
+    "version": "1.9.13"
+  },
+  "jackson-databind-2.19.1.jar": {
+    "artifact": "jackson-databind",
+    "group": "com.fasterxml.jackson.core",
+    "issuer_key_id": "3D12CA2AC19F3181",
+    "sha256": "0bc539401d52c6b14e668947c851dcc49f78a4ada3d1fc8e8f71440613fc26ce",
+    "signature_sha256": "2a8990db2e0bd7dacfdb66eac6be48f3f892370d05d7ad9ae14843a713897592",
+    "version": "2.19.1"
+  },
+  "java-semver-0.10.2.jar": {
+    "artifact": "java-semver",
+    "group": "com.github.zafarkhaja",
+    "issuer_key_id": "9C6404EBCE3E4464",
+    "sha256": "a8e32e17575d0188c1f3e2e57bb95db09793883c8853fde828b63ecb1f99a63a",
+    "signature_sha256": "f0149f228d2973339a58bb350dfed9faf723cbcd0b095c62f7f7e90143fa10ad",
+    "version": "0.10.2"
+  },
+  "javahelp-2.0.05.jar": {
+    "artifact": "javahelp",
+    "group": "javax.help",
+    "issuer_key_id": "1DDA69D94B624311",
+    "sha256": "fcf4922d38ff85184f1d2328317bb60826e14da948abd606ee3d5b8c6a70debd",
+    "signature_sha256": "90df7ef0e690055dfbcad407837b602f112e3ce33b5caf842fd62d673a35be81",
+    "version": "2.0.05"
+  },
+  "javax.jdo-3.2.1.jar": {
+    "artifact": "javax.jdo",
+    "group": "org.datanucleus",
+    "issuer_key_id": "F9FAD73E40647129",
+    "sha256": "61646f544baf75fc7a305410443c5f5f7d219fa7a2cabe3b782950a350ca5d3f",
+    "signature_sha256": "75fa53c325cff813ca2d9d597c3a8079f81494efbbfc92d80825b5f7be83fcc2",
+    "version": "3.2.1"
+  },
+  "javax.transaction-api-1.3.jar": {
+    "artifact": "javax.transaction-api",
+    "group": "javax.transaction",
+    "issuer_key_id": "A077240BC1422FB9",
+    "sha256": "603df5e4fc1eeae8f5e5d363a8be6c1fa47d0df1df8739a05cbcb9fafd6df2da",
+    "signature_sha256": "0eb771bbce955e82d571b7e54db91cb89d905afa92915a234f1af4e0bba63664",
+    "version": "1.3"
+  },
+  "jericho-html-3.4.jar": {
+    "artifact": "jericho-html",
+    "group": "net.htmlparser.jericho",
+    "issuer_key_id": "F627B2D67E904E9D",
+    "sha256": "20631d4b755e89dfb906c0dd3ca0b5212d9a6d446e4598849d652faa082bc73a",
+    "signature_sha256": "51448899e259f1d830d4ed15c1f14e63da86d8d29fadc36376eb64d5a41b81d5",
+    "version": "3.4"
+  },
+  "jfreechart-1.5.6.jar": {
+    "artifact": "jfreechart",
+    "group": "org.jfree",
+    "issuer_key_id": "9BCEE37704862F01",
+    "sha256": "be7ae6310ca005ac98eceb74fa514af88cad098c808845786f762ca08a5b4bb3",
+    "signature_sha256": "277e905194d715baa19f772620695299b6137b5e9c9e0996f798fea450363100",
+    "version": "1.5.6"
+  },
+  "jgrapht-core-0.9.2.jar": {
+    "artifact": "jgrapht-core",
+    "group": "org.jgrapht",
+    "issuer_key_id": "FDE3E4A05D18D4F5",
+    "sha256": "1a28d0c0c06c66e191088e32716c027951da061da0a78a53196e12d47a4d8f7b",
+    "signature_sha256": "0b809749d25d1844fb5284362875847102516c714da3d6c1824d3a6acace11f4",
+    "version": "0.9.2"
+  },
+  "json-lib-2.4-jdk15.jar": {
+    "artifact": "json-lib",
+    "group": "net.sf.json-lib",
+    "issuer_key_id": null,
+    "sha256": "8290f8871ebd3db52e36c6fa844fe172895b2c714ea589cfed3d78ad9c01a924",
+    "signature_sha256": null,
+    "version": "2.4"
+  },
+  "log4j-1.2-api-2.26.1.jar": {
+    "artifact": "log4j-1.2-api",
+    "group": "org.apache.logging.log4j",
+    "issuer_key_id": "56E73BA9A0B592D0",
+    "sha256": "6f063c9c533788cb548d88ddb4bc7c59fbdb830182fc23d19e8d16ed0d8e2986",
+    "signature_sha256": "4376984fc248b856824db9ea6238367af39036ec7c2b3eb640c0b5916e1f4976",
+    "version": "2.26.1"
+  },
+  "log4j-api-2.26.1.jar": {
+    "artifact": "log4j-api",
+    "group": "org.apache.logging.log4j",
+    "issuer_key_id": "56E73BA9A0B592D0",
+    "sha256": "f1810a4704ccce019d02bba029dc02a4f2ac0c997f647b465e7d409c1927f822",
+    "signature_sha256": "a1a80acd554a3f403c3d74c534938c545277fd5b4d3367104fa201e61fc7a8ad",
+    "version": "2.26.1"
+  },
+  "log4j-core-2.26.1.jar": {
+    "artifact": "log4j-core",
+    "group": "org.apache.logging.log4j",
+    "issuer_key_id": "56E73BA9A0B592D0",
+    "sha256": "2ec8c3bf5a6d7c89be8620116a2fc973f7dda1ad0261ad393c4d4726edfd3dcb",
+    "signature_sha256": "b77a0fadafa9f8531c712e308007143f94fb04af2b9d0fd86aceccc9e0c2fa1e",
+    "version": "2.26.1"
+  },
+  "log4j-jul-2.26.1.jar": {
+    "artifact": "log4j-jul",
+    "group": "org.apache.logging.log4j",
+    "issuer_key_id": "56E73BA9A0B592D0",
+    "sha256": "6ac54ce38bdf0334d36b9ff30433c2a650e37747b907d6e040e9d47d12659e9f",
+    "signature_sha256": "fe0a28dc350373794ad0880cd528c97e8ad6789e47998c1558cfb25b44068f2e",
+    "version": "2.26.1"
+  },
+  "native-linux-x86_64-1.24.0.jar": {
+    "artifact": "native-linux-x86_64",
+    "group": "com.aayushatharva.brotli4j",
+    "issuer_key_id": "0AF99366B4D6DE14",
+    "sha256": "49e5c5bcefb2d4247d3a2859d15ae90086b4c4089e08f2a560b8ac011e61ab06",
+    "signature_sha256": "e9407b0d4ba5ba85a3312b1abdf61afde6bf06bd3159987c54e9cb4e345db6d4",
+    "version": "1.24.0"
+  },
+  "native-osx-aarch64-1.24.0.jar": {
+    "artifact": "native-osx-aarch64",
+    "group": "com.aayushatharva.brotli4j",
+    "issuer_key_id": "0AF99366B4D6DE14",
+    "sha256": "e005668daaf6dfaa1d23b6960ab0256ca989e536c1925c4e6478769841f89aad",
+    "signature_sha256": "36c119c75037ca51bae5d42adbd635154d23c36796c23944ea494515e68d1c94",
+    "version": "1.24.0"
+  },
+  "native-osx-x86_64-1.24.0.jar": {
+    "artifact": "native-osx-x86_64",
+    "group": "com.aayushatharva.brotli4j",
+    "issuer_key_id": "0AF99366B4D6DE14",
+    "sha256": "adf6e516de53d6c9836759eaf52e9b9cb2c1faca2897cdb8019219d27a72b2c1",
+    "signature_sha256": "34ec9ce16ba4efbe03aeacd8b4976d1109fd31d23ecd80883aea0e79ab077f31",
+    "version": "1.24.0"
+  },
+  "native-windows-x86_64-1.24.0.jar": {
+    "artifact": "native-windows-x86_64",
+    "group": "com.aayushatharva.brotli4j",
+    "issuer_key_id": "0AF99366B4D6DE14",
+    "sha256": "77a4007ba47e2676e9599075bee9dc8fc83ece642895170314c5fb1d1518a1c0",
+    "signature_sha256": "9e04cc75015144bc59a909dc4cf5bc129e0738e58e74e4a1995e7f1b0c05e6ed",
+    "version": "1.24.0"
+  },
+  "rsyntaxtextarea-4.0.1.jar": {
+    "artifact": "rsyntaxtextarea",
+    "group": "com.fifesoft",
+    "issuer_key_id": "4C00043BEC5CB7CB",
+    "sha256": "fbe88919231bc468f9dddbd4450ef30634612a6e2ef3f84dff4f2789c8fc508e",
+    "signature_sha256": "22834b937619d1689ca6ed68e75a39bbf370df0be75b553fbb8549217cb15229",
+    "version": "4.0.1"
+  },
+  "service-1.24.0.jar": {
+    "artifact": "service",
+    "group": "com.aayushatharva.brotli4j",
+    "issuer_key_id": "0AF99366B4D6DE14",
+    "sha256": "2fee8a977d617c4904f3260eca8a294927ec5364026478f82014484e96e8bfa5",
+    "signature_sha256": "2075ef2d49acca13fed7cbb9d5e7aeb03fae29b0bbb649a42b576acd17de2542",
+    "version": "1.24.0"
+  },
+  "slf4j-api-1.7.36.jar": {
+    "artifact": "slf4j-api",
+    "group": "org.slf4j",
+    "issuer_key_id": "2C7B12F2A511E325",
+    "sha256": "d3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0",
+    "signature_sha256": "7f60e6c3dec52d947b6cf8750b8d14c5b8ccf6b66ff79ab583d62010f7e2696d",
+    "version": "1.7.36"
+  },
+  "sqlite-jdbc-3.51.1.0.jar": {
+    "artifact": "sqlite-jdbc",
+    "group": "org.xerial",
+    "issuer_key_id": "59E05CE618187ED4",
+    "sha256": "29eda0d1e5ab235b0f1baad05c531106c59c4a72c92a51a4b9c1a4e4c84abffe",
+    "signature_sha256": "ca624909815db9932145ec78dfd8cd14becc9fc726870b75ac646fd51bc24dcc",
+    "version": "3.51.1.0"
+  },
+  "swingx-all-1.6.5-1.jar": {
+    "artifact": "swingx-all",
+    "group": "org.swinglabs.swingx",
+    "issuer_key_id": "24193FC03304997D",
+    "sha256": "2a4f82979cd16d8f1c9eea232a985dff62bf69c4794a37b96099b20d322907c0",
+    "signature_sha256": "c8816f6375f8cdc07be5b480588af839703818f74b9407851ab7b52a744f7787",
+    "version": "1.6.5-1"
+  },
+  "xom-1.4.6.jar": {
+    "artifact": "xom",
+    "group": "xom",
+    "issuer_key_id": "C1E8A5CD848FD45C",
+    "sha256": "e7f0aa3ebe81ed2a777091d688a3e32aad03225c74bda6fbbafeb9725cbb3fea",
+    "signature_sha256": "b437bdc663aa252754ddd25dc7f9dee65d3aa596a6850a9c3cdbae53e6f9b7bd",
+    "version": "1.4.6"
+  }
+}

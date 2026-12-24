@@ -102,6 +102,14 @@ jobs:
           set -o pipefail
           (cd "$DRILL" && sha256sum --strict -c snapshot.sha256)
           python scripts/pitr-drill.py restore "$DRILL" | tee -a "$GITHUB_STEP_SUMMARY"
+          python scripts/verify-drill.py "$DRILL/recovery.json" "$ATTEMPT" "$GITHUB_SHA" "$(cut -d' ' -f1 "$DRILL/snapshot.sha256")"
+      - if: matrix.role == 'receiver'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: isolated-recovery-${{ env.ATTEMPT }}
+          path: ${{ env.DRILL }}/recovery.json
+          retention-days: 1
+          if-no-files-found: error
       - if: always()
         run: rm -rf -- "$RUNNER_TEMP/pitr"
 

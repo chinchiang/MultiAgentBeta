@@ -234,7 +234,7 @@ def fence(api, leases, cap):
         raise ValueError("Lost worker dispatch")
 
 
-def restore(work, receiver, run):
+def restore(work, receiver, run, state):
     api = probe()
     os.environ["PGPASSWORD"] = (work / "password").read_text()
     cut = json.loads((work / "cut").read_bytes())
@@ -297,13 +297,24 @@ def restore(work, receiver, run):
             ),
             flush=True,
         )
+        finished = time.time()
         command(
             sys.executable,
             "scripts/recovery-budget.py",
             str(cut["point"]),
             str(cut["loss"]),
-            str(time.time()),
+            str(finished),
         )
+        if run != "local":
+            verifier = runpy.run_path("scripts/verify-drill.py")
+            with (state / "snapshot.cms").open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            receipt = dict(schema=verifier["SCHEMA"], environment="synthetic", commit=os.environ["GITHUB_SHA"],
+                           source=cut["source"], receiver=receiver, run=cut["run"], ciphertext_sha256=digest,
+                           writes=cut["commits"] - 1, target="drill_cut", point=cut["point"], loss=cut["loss"],
+                           ready=finished, backup_verified=True, tables_equal=True, evidence_verified=True, lease_fenced=True)
+            verifier["verify"](receipt, run, os.environ["GITHUB_SHA"], digest)
+            (state / "recovery.json").write_text(json.dumps(receipt, sort_keys=True) + "\n")
 
 
 def keypair(state):
@@ -403,7 +414,7 @@ def execute(phase, state):
     if phase in {"restore", "local"}:
         with TemporaryDirectory() as tmp:
             unseal(state, Path(tmp))
-            restore(Path(tmp), "simulation" if local else host, run)
+            restore(Path(tmp), "simulation" if local else host, run, state)
 
 
 if __name__ == "__main__":
