@@ -109,4 +109,19 @@ describe('CreateForm', () => {
     expect(screen.getByRole('button', { name: 'Create and start' })).toBeTruthy();
     expect(document.body.textContent).not.toContain('建立並開始');
   });
+
+  it('resets bedrock models when switching back to local_only and preserves target_ca_pem', () => {
+    render(<CreateForm onCreate={vi.fn()} busy={false} connected={true} />);
+    fireEvent.click(screen.getByRole('button', { name: /實際評估/ }));
+    const policySelect = screen.getByLabelText('程式資料政策');
+    fireEvent.change(policySelect, { target: { value: 'cloud_allowed' } });
+    const providerSelects = screen.getAllByLabelText('模型供應商') as HTMLSelectElement[];
+    fireEvent.change(providerSelects[0], { target: { value: 'bedrock' } });
+    expect(providerSelects[0].value).toBe('bedrock');
+    fireEvent.change(policySelect, { target: { value: 'local_only' } });
+    expect(providerSelects[0].value).toBe('openai_compatible');
+    const caInput = screen.getByLabelText('目標自訂 CA 憑證 PEM（可選）', { exact: false }) as HTMLTextAreaElement;
+    fireEvent.change(caInput, { target: { value: '-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----' } });
+    expect(caInput.value).toContain('BEGIN CERTIFICATE');
+  });
 });

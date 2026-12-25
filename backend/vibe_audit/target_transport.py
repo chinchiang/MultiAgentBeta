@@ -148,7 +148,8 @@ def secret_forms(value: str) -> set[str]:
     """The raw secret and the escaped forms a target may reflect it in (JSON, JSON with \\/, URL encoding)."""
     escaped = json.dumps(value)[1:-1]
     quoted = quote(value, safe="")  # pragma: no mutate (letters are always unescaped by quote)
-    return {value, escaped, escaped.replace("/", "\\/"), quoted} - {""}
+    quoted_lower = re.sub(r"%[0-9A-F]{2}", lambda m: m[0].lower(), quoted)
+    return {value, escaped, escaped.replace("/", "\\/"), quoted, quoted_lower} - {""}
 
 
 def credential_env_allowed(name: object, environ: Mapping[str, str] | None = None) -> bool:
@@ -210,7 +211,7 @@ def redact_credentials(  # noqa: UP047  (kept as is: this module is mutation-tes
         if isinstance(item, list):
             return [_scrub(entry) for entry in item]
         if isinstance(item, dict):
-            return {key: _scrub(entry) for key, entry in item.items()}
+            return {_scrub(key): _scrub(entry) for key, entry in item.items()}
         return item
 
     return _scrub(value)

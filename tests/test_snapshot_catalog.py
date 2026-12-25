@@ -598,6 +598,19 @@ def test_a_catalog_file_past_the_size_limit_is_refused_even_when_its_hash_matche
     catalogs.refused(f"Catalog integrity mismatch: {source['file']}")
 
 
+def test_query_string_secrets_and_extra_credential_files_are_redacted():
+    from vibe_audit.snapshot import redact_text, secret_relative_path
+
+    url = "https://example.com/api?api_key=REAL_SECRET_123&access_token=tok999&sig=AbC%3D&foo=bar#frag"
+    assert redact_text(url) == "https://example.com/api?api_key=[REDACTED]&access_token=[REDACTED]&sig=[REDACTED]&foo=bar#frag"
+    assert redact_text(url, keep=frozenset({"REAL_SECRET_123"})) == (
+        "https://example.com/api?api_key=REAL_SECRET_123&access_token=[REDACTED]&sig=[REDACTED]&foo=bar#frag"
+    )
+    for name in (".pgpass", ".my.cnf", ".dockercfg", "kubeconfig", "terraform.tfvars", "infra/prod.auto.tfvars"):
+        assert secret_relative_path(name) is True
+    assert secret_relative_path("infra/main.tf") is False
+
+
 def test_identifier_lookups_are_bounded_and_copied():
     registry = load_catalogs()
     first = registry.entries("LLM")[0]["id"]

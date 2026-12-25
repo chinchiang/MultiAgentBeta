@@ -52,8 +52,10 @@ def test_the_pull_request_gate_runs_unless_switched_off_and_the_weekly_run_only_
 @from_checkout
 def test_a_manual_dispatch_compares_with_the_default_branch():
     # base_ref is empty outside a pull request; "origin/" alone is no revision.
-    runs = [step["run"] for step in workflow()["jobs"]["changed"]["steps"] if "mutation-test.py" in step.get("run", "")]
-    assert runs == ['python scripts/mutation-test.py --changed "origin/${{ github.base_ref || github.event.repository.default_branch }}"']
+    steps = [step for step in workflow()["jobs"]["changed"]["steps"] if "mutation-test.py" in step.get("run", "")]
+    assert len(steps) == 1
+    assert steps[0]["env"] == {"BASE_REF": "${{ github.base_ref || github.event.repository.default_branch }}"}
+    assert steps[0]["run"] == 'python scripts/mutation-test.py --changed "origin/$BASE_REF"'
 
 
 def test_every_selected_test_file_names_what_it_tests():

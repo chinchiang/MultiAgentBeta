@@ -17,7 +17,7 @@ function AuthProfilesEditor({
     onChange(profiles.map((p, i) => (i === index ? { ...p, ...patch } : p)));
   }
   return (
-    <details className="text-details" style={{ marginTop: 0, marginBottom: 23 }}>
+    <details className="text-details auth-profiles-details">
       <summary>{t("測試身分與憑證（可選）", "Test identities and credentials (optional)")}</summary>
       <p className="field-hint">
         {t(
@@ -98,8 +98,7 @@ function AuthProfilesEditor({
       ))}
       <button
         type="button"
-        className="button secondary small"
-        style={{ marginTop: 12 }}
+        className="button secondary small auth-profiles-add"
         onClick={() =>
           onChange([
             ...profiles,
@@ -195,6 +194,7 @@ export function CreateForm({
   const [notes, setNotes] = useState("");
   const [caseText, setCaseText] = useState("");
   const [literals, setLiterals] = useState("");
+  const [targetCaPem, setTargetCaPem] = useState("");
   const [budget, setBudget] = useState<Budget>(defaultBudget);
   const [models, setModels] = useState<ModelProfile[]>(demoModels);
   const [authProfiles, setAuthProfiles] = useState<AuthProfile[]>([]);
@@ -504,6 +504,7 @@ export function CreateForm({
               .map((s) => s.trim())
               .filter(Boolean)
           : [],
+      ...(mode === "live" && targetCaPem.trim() ? { target_ca_pem: targetCaPem.trim() } : {}),
     };
   }
   function loadConfiguration(input: RunInput) {
@@ -522,6 +523,7 @@ export function CreateForm({
     setNotes(input.notes);
     setCaseText(input.cases.length ? JSON.stringify(input.cases, null, 2) : "");
     setLiterals((input.unredacted_literals ?? []).join("\n"));
+    setTargetCaPem(input.target_ca_pem ?? "");
     setExtensions({
       ...defaultExtensions(),
       requirements: input.requirements ?? [],
@@ -677,6 +679,21 @@ export function CreateForm({
                   spellCheck={false}
                 />
               </Field>
+              <Field
+                label={t("目標自訂 CA 憑證 PEM（可選）", "Custom target CA PEM (optional)")}
+                hint={t(
+                  "若 HTTPS staging 目標使用自簽或內網 CA，貼上 PEM 內容以供 supervisor 驗證 TLS。",
+                  "If the HTTPS staging target uses a private or self-signed CA, paste its PEM here for supervisor TLS verification.",
+                )}
+              >
+                <textarea
+                  value={targetCaPem}
+                  onChange={(e) => setTargetCaPem(e.target.value)}
+                  rows={2}
+                  placeholder="-----BEGIN CERTIFICATE-----"
+                  spellCheck={false}
+                />
+              </Field>
             </fieldset>
             {mode === "demo" && (
               <p className="field-hint">
@@ -706,7 +723,7 @@ export function CreateForm({
                       if (value === "local_only")
                         setModels((prev) =>
                           prev.map((m) =>
-                            m.provider === "openai" || m.provider === "anthropic"
+                            m.provider === "openai" || m.provider === "anthropic" || m.provider === "bedrock"
                               ? {
                                   ...m,
                                   provider: "openai_compatible",

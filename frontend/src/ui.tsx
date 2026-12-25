@@ -223,7 +223,7 @@ export function Metric({
   );
 }
 export function Usage({ label, used = 0, max }: { label: string; used?: number; max: number }) {
-  const percentage = Math.min(100, max > 0 ? (used / max) * 100 : 0);
+  const ceiling = Math.max(max, used);
   return (
     <div className="usage">
       <div>
@@ -233,16 +233,12 @@ export function Usage({ label, used = 0, max }: { label: string; used?: number; 
           <small> / {formatNumber(max)}</small>
         </strong>
       </div>
-      <div
+      <progress
         className="usage-track"
-        role="progressbar"
         aria-label={label}
-        aria-valuenow={used}
-        aria-valuemin={0}
-        aria-valuemax={Math.max(max, used)}
-      >
-        <span style={{ width: `${percentage}%` }} />
-      </div>
+        value={Math.min(used, ceiling)}
+        max={ceiling > 0 ? ceiling : 1}
+      />
     </div>
   );
 }

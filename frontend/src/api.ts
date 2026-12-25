@@ -13,6 +13,8 @@ function readStoredCSRF() {
 }
 export function setCSRF(value: string) {
   csrfToken = value;
+  // Once a session is established and holds a CSRF token, drop the launch token from memory.
+  if (value) forgetStartupToken();
   try {
     if (typeof sessionStorage === "undefined") return;
     if (value) sessionStorage.setItem(CSRF_KEY, value);
@@ -22,8 +24,9 @@ export function setCSRF(value: string) {
   }
 }
 // The launch URL carries the startup token in its fragment, which browsers never send to the server.
-// Keep it in memory only, and drop it from the address bar and history.
+// Keep it in memory only, and drop it from the address bar and history as soon as the module loads.
 function takeStartupToken() {
+  if (typeof location === "undefined" || typeof history === "undefined") return startupToken;
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
   if (token) {
     startupToken = token;
@@ -31,6 +34,7 @@ function takeStartupToken() {
   }
   return startupToken;
 }
+takeStartupToken();
 // After logout the page must not quietly open a new session with the token it still holds.
 export function forgetStartupToken() {
   startupToken = "";

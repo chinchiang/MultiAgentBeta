@@ -14,7 +14,7 @@ type Finding = {
 };
 type Report = { schema: string; commit: string; items: Finding[] };
 const states = ["in_triage", "not_affected", "resolved"];
-const levels = ["MEDIUM", "LOW", "UNKNOWN"];
+const levels = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"];
 const validText = (s: unknown) => typeof s === "string" && /^[a-zA-Z0-9._+:~-]{1,160}$/.test(s);
 
 export function readGovernance(text: string): Report {
@@ -62,7 +62,7 @@ export function readGovernance(text: string): Report {
 }
 function state(item: Finding) {
   const hits = Object.values(item.targets);
-  return states.find((s) => hits.includes(s))!;
+  return states.find((s) => hits.includes(s)) ?? "not_affected";
 }
 const status = (s: string) =>
   s === "in_triage"
@@ -71,7 +71,15 @@ const status = (s: string) =>
       ? t("已修補", "Resolved")
       : t("不受影響", "Not affected");
 const severity = (s: string) =>
-  s === "MEDIUM" ? t("中", "Medium") : s === "LOW" ? t("低", "Low") : t("未知", "Unknown");
+  s === "CRITICAL"
+    ? t("嚴重", "Critical")
+    : s === "HIGH"
+      ? t("高", "High")
+      : s === "MEDIUM"
+        ? t("中", "Medium")
+        : s === "LOW"
+          ? t("低", "Low")
+          : t("未知", "Unknown");
 
 export function Governance() {
   const [local, setLocal] = useState<Report | null>(null);
@@ -83,7 +91,7 @@ export function Governance() {
   const report = local ?? (baseline as Report);
   const today = new Date().toISOString().slice(0, 10);
   const open = report.items.filter((r) => state(r) === "in_triage");
-  const overdue = (r: Finding) => state(r) === "in_triage" && r.review_due < today;
+  const overdue = (r: Finding) => state(r) === "in_triage" && r.review_due <= today;
   const hits = report.items.flatMap((r) => Object.values(r.targets));
   const visible = report.items
     .filter(
@@ -194,15 +202,17 @@ export function Governance() {
           </span>
         </article>
         <article>
-          {t("待查組數趨勢", "Triage trend")}
-          <strong>38 → 37 → {open.length}</strong>
-          <span>2.7.6 / 2.7.7 / {t("目前資料", "Selected report")}</span>
+          {t("風險組數總覽", "Package findings")}
+          <strong>
+            {open.length} / {report.items.length}
+          </strong>
+          <span>{t("待查 / 全部組數", "In triage / total")}</span>
         </article>
       </div>
       <p>
         {t(
-          "僅含中、低與未知嚴重度。每組依套件版本和公告彙整，任一映像待查就保留該組。展開可查看各架構判定。",
-          "Medium, low and unknown only. A package version and advisory stay in triage if any image needs review. Expand for individual targets.",
+          "每組依套件版本和公告彙整，任一映像待查就保留該組。展開可查看各架構判定。",
+          "A package version and advisory stay in triage if any image needs review. Expand for individual targets.",
         )}
       </p>
       <div className="gov-filters">
@@ -251,7 +261,7 @@ export function Governance() {
           </thead>
           <tbody>
             {visible.map((r) => (
-              <tr key={r.advisory + r.package + r.version}>
+              <tr key={[r.advisory, r.package, r.version].join("/")}>
                 <td>
                   <details>
                     <summary>

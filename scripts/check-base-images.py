@@ -40,11 +40,19 @@ def check(root=ROOT):
         "worker/Dockerfile.tools.locked": ["node", "python", "rust", "python", "scratch", "python", "scratch"],
         "scanners/Dockerfile.gitleaks": ["golang", "python", "scratch"],
         "scanners/Dockerfile.osv": ["golang", "python", "scratch"],
+        "rebuild/Dockerfile.zap": ["python", "buildpython", "scratch"],
+        "rebuild/Dockerfile.tools": ["python", "rust", "python", "python-deps", "schema-input", "python-deps", "pyrit-input", "scratch", "scratch"],
+        "rebuild/Dockerfile.glibc": ["python", "scratch"],
+        "rebuild/Dockerfile.semgrep": ["python", "build", "scratch"],
+        "rebuild/Dockerfile.sqlite": ["rust", "scratch"],
     }
     for file, names in stages.items():
         text = (root / "deploy" / file).read_text()
-        if re.findall(r"^FROM\s+(\S+)", text, re.M | re.I) != [refs[name] if name != "scratch" else name for name in names]:
+        if re.findall(r"^FROM\s+(\S+)", text, re.M | re.I) != [refs.get(name, name) for name in names]:
             raise ValueError(f"Base image drift in {file}")
+    external_zap = (root / "deploy/external/Dockerfile.zap").read_text()
+    if [ref for ref in re.findall(r"^FROM\s+(\S+)", external_zap, re.M | re.I) if ref.startswith(REGISTRY)] != [refs["python"]]:
+        raise ValueError("Base image drift in external/Dockerfile.zap")
     worker = (root / "deploy/worker/Dockerfile").read_text()
     if re.findall(r"^FROM\s+(\S+)", worker, re.M | re.I) != ["${BASE_IMAGE}", "scratch"]:
         raise ValueError("Unexpected worker base")
@@ -54,8 +62,10 @@ def check(root=ROOT):
             raise ValueError(f"Worker base drift in {file}")
     deb = json.loads((root / "deploy/debian-packages.lock.json").read_text())
     tools = (root / "deploy/worker/Dockerfile.tools.locked").read_text()
-    if re.findall(r"snapshot=(\d+T\d+Z)", tools) != [deb["snapshot"]]:
-        raise ValueError("Snapshot drift")
+    for file in ("worker/Dockerfile.tools.locked", "rebuild/Dockerfile.zap", "rebuild/Dockerfile.tools", "external/Dockerfile.zap"):
+        text = (root / "deploy" / file).read_text()
+        if re.findall(r"snapshot=(\d+T\d+Z)", text) != [deb["snapshot"]]:
+            raise ValueError(f"Snapshot drift in {file}")
     for row in deb["platforms"].values():
         if any(pin.replace("@", "=") not in tools for pin in row["tools_extra"]):
             raise ValueError("Debian tool pin drift")

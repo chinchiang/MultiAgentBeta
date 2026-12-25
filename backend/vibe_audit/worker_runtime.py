@@ -604,14 +604,20 @@ class WorkerRuntime:
                 pass
         finally:
             stop.set()
-            if beat:
-                beat.cancel()
-                await asyncio.gather(beat, return_exceptions=True)
-            if proc.stdin and not proc.stdin.is_closing(): proc.stdin.close()
-            try: await asyncio.wait_for(asyncio.shield(proc.wait()),TEARDOWN_BUDGET)
-            except TimeoutError: pass  # Independent guardian remains responsible for teardown.
-            if errors: errors.cancel();await asyncio.gather(errors,return_exceptions=True)
-            self.active.pop(cap["task_id"],None)
+            try:
+                if beat:
+                    beat.cancel()
+                    await asyncio.gather(beat, return_exceptions=True)
+                if proc.stdin and not proc.stdin.is_closing(): proc.stdin.close()
+                try: await asyncio.wait_for(asyncio.shield(proc.wait()),TEARDOWN_BUDGET)
+                except TimeoutError: pass  # Independent guardian remains responsible for teardown.
+            finally:
+                if beat and not beat.done(): beat.cancel()
+                if errors:
+                    errors.cancel()
+                    try: await asyncio.gather(errors,return_exceptions=True)
+                    except asyncio.CancelledError: pass
+                self.active.pop(cap["task_id"],None)
         return result
 
     async def _finish_tool_run(self,spec,manifest,cap,proc,private,result):

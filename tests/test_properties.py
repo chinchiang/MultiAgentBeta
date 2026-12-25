@@ -32,7 +32,7 @@ def test_secret_forms_hold_the_value_and_its_escapings(value):
     assert value in forms and quote(value, safe="") in forms
     escaped = json.dumps(value)[1:-1]
     assert escaped in forms and json.loads(f'"{escaped}"') == value
-    assert all(forms) and len(forms) <= 4
+    assert all(forms) and len(forms) <= 5
 
 
 @given(st.lists(labels, min_size=1, max_size=4), st.sampled_from(["http", "https"]), st.integers(1, 65535))

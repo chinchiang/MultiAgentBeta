@@ -929,6 +929,15 @@ function DecisionControl({ run, finding, onUpdated }: { run: Run; finding: Findi
         )}
       </p>
     );
+  if (finding.state === "resolved_in_retest")
+    return (
+      <p className="field-hint">
+        {t(
+          "已透過複測驗證修正的發現不能在此變更裁決。",
+          "A finding verified as resolved in a retest cannot be changed here.",
+        )}
+      </p>
+    );
   if (["running", "cancelling"].includes(run.status) || (!candidates.length && !finding.decisions?.length)) return null;
   async function decide() {
     setBusy(true);

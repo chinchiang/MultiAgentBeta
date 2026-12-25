@@ -25,6 +25,7 @@ ZH = {
     "Request body too large": "請求本文太大",
     "CSRF token required": "需要 CSRF token",
     "Startup token required: open the URL printed when the local service started": "需要啟動權杖：請開啟本機服務啟動時印出的網址",
+    "Too many active event streams": "同時開啟的事件串流過多",
     "Not Found": "找不到",
     "Method Not Allowed": "不允許此方法",
     # policy.py

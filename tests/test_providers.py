@@ -840,7 +840,7 @@ async def test_json_mode_asks_for_the_schema_where_a_server_accepts_only_that(pr
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("failure,code,known", [(503, "provider_http_503", True), (500, "provider_http_500", True), (429, "provider_http_429", True),
+@pytest.mark.parametrize("failure,code,known", [(503, "provider_http_503", True), (500, "provider_http_500", True), (502, "provider_http_502", False), (504, "provider_http_504", False), (429, "provider_http_429", True),
                                                 (408, "provider_http_408", False), (400, "provider_http_400", True), (409, "provider_http_409", False), ("timeout", "provider_timeout", False)])
 async def test_a_failed_model_call_names_its_status_but_never_its_body(profile, policy, fake_provider, failure, code, known):
     calls, answers = fake_provider
@@ -883,3 +883,22 @@ def test_the_schema_sent_to_an_endpoint_drops_only_maxitems():
     sent = providers._schema_for_endpoint(schema)
     assert "maxItems" not in json.dumps(sent) and "maxItems" in json.dumps(schema)
     assert json.dumps(sent).count("maxLength") == json.dumps(schema).count("maxLength")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("host", ["168.63.129.16", "[64:ff9b::169.254.169.254]", "[64:ff9b::127.0.0.1]", "[64:ff9b::10.0.0.1]"])
+async def test_model_endpoint_refuses_metadata_and_nat64_literal_and_dns_ips(host, monkeypatch):
+    import socket
+
+    with pytest.raises(providers.ProviderError) as literal_err:
+        await providers._resolve_model_ip(f"https://{host}/v1")
+    assert literal_err.value.code == "origin_denied"
+
+    raw_ip = host.strip("[]")
+    async def fake_getaddrinfo(name, port, **kwargs):
+        family = socket.AF_INET6 if ":" in raw_ip else socket.AF_INET
+        return [(family, socket.SOCK_STREAM, 6, "", (raw_ip, port, 0, 0) if family == socket.AF_INET6 else (raw_ip, port))]
+    monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", fake_getaddrinfo)
+    with pytest.raises(providers.ProviderError) as dns_err:
+        await providers._resolve_model_ip("https://model.example.test/v1")
+    assert dns_err.value.code == "origin_denied"

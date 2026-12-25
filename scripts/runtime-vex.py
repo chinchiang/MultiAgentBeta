@@ -101,5 +101,5 @@ def register(data):
 
 def pending(report, today):
     open_items = [r for r in report["items"] if "in_triage" in r["targets"].values()]
-    overdue = [r for r in open_items if date.fromisoformat(r["review_due"]) < today]
+    overdue = [r for r in open_items if date.fromisoformat(r["review_due"]) <= today]
     return open_items, overdue

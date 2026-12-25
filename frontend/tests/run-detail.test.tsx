@@ -18,7 +18,7 @@ const detail = (props: Partial<Parameters<typeof RunDetail>[0]> = {}) =>
 
 beforeEach(() => {
   setLang('zh-Hant');
-  serve.mockImplementation(async path => { if (path.endsWith('/traceability')) return { entities: [], links: [] }; throw new Error(`unexpected ${path}`); });
+  serve.mockImplementation(async path => { if (path.endsWith('/trace')) return { entities: [], links: [] }; throw new Error(`unexpected ${path}`); });
 });
 afterEach(() => { setLang('zh-Hant'); });
 
@@ -89,7 +89,7 @@ describe('RunDetail', () => {
 
   it('lists each capability limit, the engine wording in the interface language and model text as written', async () => {
     const messages = { exact: { 'Binary content omitted': '省略二進位內容' }, status: {}, patterns: [] };
-    serve.mockImplementation(async path => { if (path === '/messages') return messages; if (path.endsWith('/traceability')) return { entities: [], links: [] }; throw new Error(`unexpected ${path}`); });
+    serve.mockImplementation(async path => { if (path === '/messages') return messages; if (path.endsWith('/trace')) return { entities: [], links: [] }; throw new Error(`unexpected ${path}`); });
     await loadMessages();
     const limited = { ...run, limitations: ['Binary content omitted: blob.bin', 'reviewer-a: Deployment configuration was not supplied'] };
     const limits = () => [...screen.getByRole('heading', { name: label }).closest('section')!.querySelectorAll('pre')].map(item => item.textContent);
@@ -167,5 +167,20 @@ describe('the evidence decision', () => {
     serve.mockRejectedValueOnce(new Error('Decision rejected'));
     fireEvent.click(within(card).getByRole('button', { name: '記錄證據裁決' }));
     expect((await within(card).findByRole('alert')).textContent).toBe('Decision rejected');
+  });
+
+  it('locks evidence decisions on findings already resolved in a retest and renders trace tab safely', async () => {
+    const resolvedRun: Run = {
+      ...run,
+      findings: run.findings.map((f, idx) => (idx === 0 ? { ...f, state: 'resolved_in_retest' as const } : f)),
+    };
+    const { unmount } = detail({ run: resolvedRun, tab: 'findings' });
+    const card = screen.getAllByRole('article')[0];
+    expect(card.textContent).toContain('已透過複測驗證修正的發現不能在此變更裁決。');
+    expect(within(card).queryByRole('button', { name: '記錄證據裁決' })).toBeNull();
+    unmount();
+    serve.mockResolvedValueOnce({} as unknown);
+    detail({ tab: 'trace' });
+    expect(await screen.findByText(/0 個物件/)).toBeTruthy();
   });
 });

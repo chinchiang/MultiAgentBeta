@@ -779,8 +779,8 @@ def test_review_deadline_cannot_roll_forward_or_hide_a_second_architecture():
     vex = runpy.run_path("scripts/runtime-vex.py")
     report = dict(items=[dict(targets={"tools/amd64": "resolved", "tools/arm64": "in_triage"}, review_due="2027-01-24"),
                          dict(targets={"zap/amd64": "not_affected"}, review_due="2027-01-10")])
-    assert vex["pending"](report, date(2027, 1, 24)) == (report["items"][:1], [])
-    assert vex["pending"](report, date(2027, 1, 25))[1] == report["items"][:1]
+    assert vex["pending"](report, date(2027, 1, 23)) == (report["items"][:1], [])
+    assert vex["pending"](report, date(2027, 1, 24))[1] == report["items"][:1]
 
 
 def test_dashboard_baseline_tracks_reviewed_risk_identities_and_deadlines():
