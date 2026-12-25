@@ -199,6 +199,19 @@ def risk_register(source, runtime, bill):
                                "entrypoint_or_control_change"], records=records)
 
 
+def loaded_jars(log):
+    loaded = {}
+    for line in log.splitlines():
+        if "[class,load]" not in line or " source: file:/zap/lib/" not in line:
+            continue
+        name, jar = line.split("[class,load]", 1)[1].strip().split(" source: file:/zap/lib/", 1)
+        if jar.endswith(".jar"):
+            loaded.setdefault(jar, set()).add(name)
+    if "org.apache.commons.httpclient.HttpState" not in loaded.get("commons-httpclient-3.1.jar", set()):
+        raise ValueError("Offline ZAP fixture did not load HttpClient HttpState")
+    return {jar: sorted(names) for jar, names in loaded.items()}
+
+
 def run(role, arch, directory, cache):
     row = read(ROOT / "deploy/external-images.lock.json")[role]
     ref = row["reference"]
@@ -242,9 +255,10 @@ def run(role, arch, directory, cache):
         if json.loads(proof)["jar_sha256"] != labels["org.vibeaudit.zap.jar"]:
             raise ValueError("Unexpected ZAP JAR")
         (out / "build.json").write_bytes(proof)
-        subprocess.run([*flags, "--tmpfs", "/out:mode=1777", "-v", f"{ROOT}/deploy/external/check_zap.py:/check_zap.py:ro",
+        probe = subprocess.run([*flags, "-e", "JAVA_TOOL_OPTIONS=-Xlog:class+load=info", "--tmpfs", "/out:mode=1777", "-v", f"{ROOT}/deploy/external/check_zap.py:/check_zap.py:ro",
                         "-v", f"{ROOT}/scripts/probe-candidate.py:/probe.py:ro", "--entrypoint", "python3",
-                        image, "-I", "/probe.py", "zap"], check=True, timeout=180)
+                        image, "-I", "/probe.py", "zap"], check=True, stdout=subprocess.PIPE, text=True, timeout=180)
+        (out / "classes.json").write_text(json.dumps(loaded_jars(probe.stdout), sort_keys=True))
     else:
         if labels["org.vibeaudit.semgrep"] != "core-1.190.0":
             raise ValueError("Wrong native Semgrep runtime")

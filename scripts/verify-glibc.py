@@ -9,6 +9,32 @@ import sys
 from pathlib import Path
 
 
+def observe():
+    """Exercise local standard library calls only, without target or model traffic."""
+    calls = []
+    for name in ("bz2", "lzma", "ssl", "pyodbc"):
+        try:
+            module = __import__(name)
+        except ImportError:
+            continue
+        if name in {"bz2", "lzma"}:
+            if module.decompress(module.compress(b"offline")) != b"offline":
+                raise RuntimeError("Compression probe failed")
+            calls.append(name + ".compress/decompress")
+        elif name == "ssl":
+            module.SSLContext(module.PROTOCOL_TLS_CLIENT)
+            calls.append("ssl.SSLContext")
+        else:
+            calls.append("import pyodbc")
+    executables = ["chown", "chgrp", "sort", "uniq", "unexpand", "ldd", "bzip2recover"]
+    paths = [str(p) for base in ("/usr/bin", "/bin", "/usr/local/bin") for name in executables
+             if (p := Path(base) / name).is_file() and os.access(p, os.X_OK)]
+    names = ("libbz2.", "liblzma.", "libssl.", "libcrypto.", "libodbc.", "libc.", "libgcc_s.", "libstdc++.")
+    loaded = {line.split()[-1] for line in Path("/proc/self/maps").read_text().splitlines()
+              if "/" in line and Path(line.split()[-1]).name.startswith(names)}
+    return dict(calls=calls, executable_paths=paths, mapped=sorted(loaded))
+
+
 def verify():
     libc = ctypes.CDLL(None, use_errno=True)
     libc.gnu_get_libc_version.restype = ctypes.c_char_p
@@ -47,6 +73,7 @@ def verify():
     if not any(name.endswith("/libc.so.6") for name in receipt["mapped"]) or not any(
             "/ld-linux-" in name for name in receipt["mapped"]):
         raise RuntimeError("Missing mapped libc or interpreter")
+    receipt["paths"] = observe()
     print(json.dumps(receipt, sort_keys=True))
 
 

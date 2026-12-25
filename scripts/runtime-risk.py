@@ -31,6 +31,10 @@ def baseline():
 
 def check_tracker(feed):
     """Require a new assessment on status changes, including TEMP identifier removal."""
+    client = feed["commons-httpclient"]["CVE-2012-5783"]["releases"]["trixie"]
+    if (client["status"] != "resolved" or client["fixed_version"] != "3.1-10.1"
+            or client["repositories"]["trixie"] != "3.1-16"):
+        raise ValueError("Reassess the Debian HttpClient backport")
     for row in baseline().values():
         if row["type"] != "debian":
             continue

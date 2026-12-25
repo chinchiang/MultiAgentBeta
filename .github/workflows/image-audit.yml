@@ -182,12 +182,13 @@ jobs:
           pattern: '*-${{ github.sha }}-ubuntu-24.04*'
           path: ${{ runner.temp }}/native
       - name: Compare embedded JARs and detached signature files with Maven Central
-        run: python3 scripts/verify-maven.py
+        run: python3 scripts/verify-maven.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
       - name: Reassess stable glibc and the self-built SQLite before accepting runtime evidence
         run: |
           python3 scripts/check-debian-security.py --native > native-advisories.json
           cp native-advisories.json "$RUNNER_TEMP/native/"
-      - run: python3 scripts/runtime-provenance.py "$RUNNER_TEMP/native" "$GITHUB_SHA" --summary "$GITHUB_STEP_SUMMARY" > runtime-evidence.json
+      - run: python3 scripts/runtime-provenance.py "$RUNNER_TEMP/native" "$GITHUB_SHA" --summary "$GITHUB_STEP_SUMMARY" --vex vex > runtime-evidence.json
       - name: Rehearse offline release checks without signing permissions
         run: |
           export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
@@ -205,6 +206,7 @@ jobs:
           name: runtime-evidence-${{ github.sha }}
           path: |
             runtime-evidence.json
+            vex/*.cdx.json
             native-advisories.json
           if-no-files-found: error
 

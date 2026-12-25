@@ -52,6 +52,21 @@ def dependencies(zap, catalog):
     return {"libraries": jars, "plugins": plugins, "catalog": digest(catalog)}
 
 
+def replace_httpclient(root, zap):
+    name = "commons-httpclient-3.1.jar"
+    target = zap / "lib" / name
+    deb = root / "httpclient/libcommons-httpclient-java_3.1-16_all.deb"
+    patched = root / "httpclient/usr/share/java/commons-httpclient.jar"
+    if (digest(target) != "dbd4953d013e10e7c1cc3701a3e6ccd8c950c892f08d804fabfac21705930443"
+            or digest(deb) != "302566fba3d59da280849842a46a55724fa8d3f221827e446ec1293e424177d7"
+            or digest(patched) != "3ab7a6fb2b5de6b86c83b0b8c11a8e5c8d9d8965441d039ff6451395b0b96ead"):
+        raise ValueError("Unexpected HttpClient input")
+    receipt = dict(name=name, package="libcommons-httpclient-java", version="3.1-16",
+                   original=digest(target), package_sha256=digest(deb), sha256=digest(patched))
+    target.write_bytes(patched.read_bytes())
+    return receipt
+
+
 def build(root):
     archive = root / "zap.tar.gz"
     if digest(archive) != SOURCE:
@@ -68,6 +83,7 @@ def build(root):
     sources = work / "sources"
     sources.write_text("".join(str(f) + "\n" for f in files))
     zap = root / "zap"
+    replacement = replace_httpclient(root, zap)
     libs = sorted((zap / "lib").glob("*.jar"))
     annotations = sorted((root / "compile").glob("*.jar"))
     if len(libs) != 30 or len(annotations) != 2:
@@ -95,6 +111,7 @@ def build(root):
         result.writestr(zipfile.ZipInfo("META-INF/MANIFEST.MF"), manifest)
         for name, path in sorted((classes | payload).items()):
             result.writestr(zipfile.ZipInfo(name), path.read_bytes())
+    receipt["httpclient"] = replacement
     receipt["dependencies"] = dependencies(zap, root / "catalog.xml")
     receipt["dependencies"]["linux_archive"] = digest(root / "linux.tar.gz")
     receipt["jar_sha256"] = digest(jar)

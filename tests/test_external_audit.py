@@ -585,6 +585,8 @@ def test_release_matrix_binds_architecture_commit_digest_and_unresolved_high():
                              osv=[dict(package="semgrep", version="1.190.0", advisories=[])]))
     data = dict(commit=revision, schema=v["AUDIT"]["RECEIPT_SCHEMA"], runtimes=rows, residual=v["RISK"]["reconcile"]({}),
                 manifest_sha256=v["sha"](ROOT / "source-manifest.sha256"), native_advisories=lock["native_advisories"])
+    for row in rows:
+        row["vex"] = v["VEX"]["document"](row, [])
     verify = v["verify_runtime"]
     verify(data, revision, digest)
     assert v["dashboard"](data).count("| amd64 |") == 8
@@ -626,7 +628,8 @@ def test_runtime_risk_baseline_preserves_severity_and_target_multiplicity():
 
 def test_supplemental_glibc_status_is_specific_to_sid():
     risk = runpy.run_path("scripts/runtime-risk.py")
-    feed = {}
+    client = dict(status="resolved", fixed_version="3.1-10.1", repositories={"trixie": "3.1-16"})
+    feed = {"commons-httpclient": {"CVE-2012-5783": {"releases": {"trixie": client}}}}
     for key in risk["baseline"]():
         if key[0] == "debian":
             source = risk["SOURCES"][key[1]]
@@ -635,6 +638,10 @@ def test_supplemental_glibc_status_is_specific_to_sid():
                        fixed_version="2.43-10" if fixed else None)
             feed.setdefault(source, {})[key[3]] = dict(releases=dict(sid=sid, trixie=dict(status="open")))
     risk["check_tracker"](feed)
+    client["status"] = "open"
+    with pytest.raises(ValueError):
+        risk["check_tracker"](feed)
+    client["status"] = "resolved"
     entry = feed["glibc"]["CVE-2026-145112"]["releases"]
     for suite, field, value in (("sid", "status", "open"), ("sid", "fixed_version", "2.44-7"),
                                 ("trixie", "status", "resolved")):
@@ -694,3 +701,52 @@ def test_offline_verification_binds_both_bundles_and_rebuilt_jar(tmp_path, monke
     jar.write_bytes(b"tampered")
     with pytest.raises(ValueError, match="JAR"):
         verify(*args)
+
+
+def test_httpclient_backport_requires_pinned_jar_and_actual_fixture_class():
+    vex = runpy.run_path("scripts/runtime-vex.py")
+    risk = runpy.run_path("scripts/runtime-risk.py")
+    row, = [r for r in risk["baseline"]().values() if r["advisory"] == "CVE-2012-5783"]
+    row["targets"] = row["targets"].split("|")
+    proof = json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["zap"]
+    log = "[class,load] org.apache.commons.httpclient.HttpState source: file:/zap/lib/commons-httpclient-3.1.jar"
+    with pytest.raises(ValueError):
+        EXTERNAL["loaded_jars"](log.replace("lib/commons-httpclient-3.1.jar", "zap-2.17.1.jar"))
+    runtime = dict(role="zap", architecture="arm64", glibc={"paths": {}}, image="abc", inventory_sha256="a"*64,
+                   build=proof, classes=EXTERNAL["loaded_jars"](log))
+    doc = vex["document"](runtime, [row])
+    assert doc["vulnerabilities"][0]["analysis"]["state"] == "resolved"
+    vex["bind"](doc, doc)
+    with pytest.raises(ValueError):
+        vex["bind"](doc, {"components": []})
+    for field in (proof["classpath"], proof["dependencies"]["libraries"]):
+        original = field[vex["CLIENT"]]
+        field[vex["CLIENT"]] = proof["httpclient"]["original"]
+        with pytest.raises(ValueError):
+            vex["document"](runtime, [row])
+        field[vex["CLIENT"]] = original
+
+
+def test_native_and_java_presence_only_never_close_the_remaining_paths():
+    risk = runpy.run_path("scripts/runtime-risk.py")
+    vex = runpy.run_path("scripts/runtime-vex.py")
+    runtime = dict(glibc=dict(paths=dict(mapped=["/lib/libssl.so.3"], executable_paths=["/bin/sort"])), classes={})
+    rows = [r for r in risk["baseline"]().values() if r["disposition"] not in {"patched-sid", "debian-backport"}]
+    assert len(rows) == 37
+    assert all(vex["analysis"](r, runtime)["state"] == "in_triage" for r in rows)
+
+
+def test_openpgp_requires_primary_and_signing_fingerprints_and_current_key():
+    maven = runpy.run_path("scripts/verify-maven.py")
+    signers = json.loads((ROOT / "deploy/maven-signers.lock.json").read_bytes())
+    entries = json.loads(maven["LOCK"].read_bytes())
+    assert maven["coverage"](entries, signers) == dict(verified=17, legacy_sha1=4, unbound=34, missing=2)
+    signer = dict(signing="A"*40, primary="B"*40, hash_algorithm=10)
+    packet = f"[GNUPG:] VALIDSIG {signer['signing']} 2025-01-01 0 0 4 0 22 10 00 {signer['primary']}"
+    check = maven["check_status"]
+    check(packet, signer)
+    for change in ("", packet.replace(" 10 ", " 2 "), packet.replace("A"*40, "F"*40),
+                   packet.replace("B"*40, "F"*40), packet+"\n"+packet,
+                   packet+"\n[GNUPG:] REVKEYSIG key", packet+"\n[GNUPG:] EXPKEYSIG key"):
+        with pytest.raises(ValueError):
+            check(change, signer)

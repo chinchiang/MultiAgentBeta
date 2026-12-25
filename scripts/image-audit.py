@@ -27,7 +27,7 @@ RECEIPT_FILES = ("inventory.cdx.json", "vulnerabilities.json", "glibc.json")
 def receipt_files(role):
     extra = {
         "semgrep": ("core.json", "osv.json"),
-        "zap": ("build.json",),
+        "zap": ("build.json", "classes.json"),
         "tools": ("sqlite.json", "measured.cdx.json", "declared.cdx.json", "origins.json"),
         "tools-node": ("declared.cdx.json", "origins.json"),
     }

@@ -32,6 +32,12 @@ RUN apt-get -o Acquire::Retries=3 install -y --no-install-recommends openjdk-21-
 ADD --checksum=sha256:061e4954f5b7cbacdc60337f70308582029c44329fa34b38563f899eda72acc5 https://codeload.github.com/zaproxy/zaproxy/tar.gz/4e3ddc14f423d433dccc6ebd81c474beb3f8078c /zap.tar.gz
 ADD --checksum=sha256:ea7f7ba912748c42b6c2ee63ddf5fbd9d0d4276273e36b1c6a6bb2e70d13cd89 https://repo.maven.apache.org/maven2/biz/aQute/bnd/biz.aQute.bnd.annotation/7.3.0/biz.aQute.bnd.annotation-7.3.0.jar /compile/
 ADD --checksum=sha256:8de57cec5c240788a4d5301f67d51921d584fb25bff3899695a53e7e46205a71 https://repo.maven.apache.org/maven2/com/google/code/findbugs/findbugs-annotations/3.0.1/findbugs-annotations-3.0.1.jar /compile/
+# Obtain the ABI-compatible security backport from the signed trixie snapshot.
+RUN mkdir /httpclient && cd /httpclient && chown _apt . \
+ && apt-get -o Acquire::Retries=3 download libcommons-httpclient-java=3.1-16
+RUN --network=none cd /httpclient \
+ && echo '302566fba3d59da280849842a46a55724fa8d3f221827e446ec1293e424177d7  libcommons-httpclient-java_3.1-16_all.deb' | sha256sum --strict -c - \
+ && dpkg-deb -x libcommons-httpclient-java_3.1-16_all.deb .
 COPY rebuild/build_zap.py /
 
 
@@ -54,6 +60,7 @@ COPY --from=verified /rootfs/ /
 COPY --from=verified /zap/zap-2.17.1.jar /zap/
 COPY --from=verified /zap/lib/ /zap/lib/
 COPY --from=verified /zap/license/ /zap/license/
+COPY --from=verified /httpclient/usr/share/doc/libcommons-httpclient-java/copyright /zap/license/httpclient-debian.txt
 COPY --from=verified /zap/db/ /zap/db/
 COPY --from=verified /zap/lang/ /zap/lang/
 COPY --from=verified /zap/xml/ /zap/xml/

@@ -1,0 +1,128 @@
+{
+  "commons-beanutils-1.11.0.jar": {
+    "hash_algorithm": 10,
+    "primary": "2DB4F1EF0FA761ECC4EA935C86FDC7E2A11262CB",
+    "project": "commons",
+    "signing": "2DB4F1EF0FA761ECC4EA935C86FDC7E2A11262CB"
+  },
+  "commons-codec-1.23.0.jar": {
+    "hash_algorithm": 10,
+    "primary": "F4DD59C90148BDC52BEB90A4530AA5F25C25011F",
+    "project": "commons",
+    "signing": "F4DD59C90148BDC52BEB90A4530AA5F25C25011F"
+  },
+  "commons-collections-3.2.2.jar": {
+    "hash_algorithm": 2,
+    "primary": "0CC641C3A62453AB390066C4A41F13C999945293",
+    "project": "commons",
+    "signing": "0CC641C3A62453AB390066C4A41F13C999945293"
+  },
+  "commons-configuration-1.10.jar": {
+    "hash_algorithm": 2,
+    "primary": "B6D7E70520C14104A03DDEBAF202CB82961C9460",
+    "project": "commons",
+    "signing": "B6D7E70520C14104A03DDEBAF202CB82961C9460"
+  },
+  "commons-csv-1.14.1.jar": {
+    "hash_algorithm": 10,
+    "primary": "2DB4F1EF0FA761ECC4EA935C86FDC7E2A11262CB",
+    "project": "commons",
+    "signing": "2DB4F1EF0FA761ECC4EA935C86FDC7E2A11262CB"
+  },
+  "commons-httpclient-3.1.jar": {
+    "hash_algorithm": 2,
+    "primary": "0785B3EFF60B1B1BEA94E0BB7C25280EAE63EBE5",
+    "project": "httpcomponents",
+    "signing": "0785B3EFF60B1B1BEA94E0BB7C25280EAE63EBE5"
+  },
+  "commons-io-2.22.0.jar": {
+    "hash_algorithm": 10,
+    "primary": "F4DD59C90148BDC52BEB90A4530AA5F25C25011F",
+    "project": "commons",
+    "signing": "F4DD59C90148BDC52BEB90A4530AA5F25C25011F"
+  },
+  "commons-lang-2.6.jar": {
+    "hash_algorithm": 2,
+    "primary": "D196A5E3E70732EEB2E5007F1861C322C56014B2",
+    "project": "commons",
+    "signing": "D196A5E3E70732EEB2E5007F1861C322C56014B2"
+  },
+  "commons-lang3-3.21.0.jar": {
+    "hash_algorithm": 10,
+    "primary": "F4DD59C90148BDC52BEB90A4530AA5F25C25011F",
+    "project": "commons",
+    "signing": "F4DD59C90148BDC52BEB90A4530AA5F25C25011F"
+  },
+  "commons-logging-1.4.0.jar": {
+    "hash_algorithm": 10,
+    "primary": "F4DD59C90148BDC52BEB90A4530AA5F25C25011F",
+    "project": "commons",
+    "signing": "F4DD59C90148BDC52BEB90A4530AA5F25C25011F"
+  },
+  "commons-text-1.15.0.jar": {
+    "hash_algorithm": 10,
+    "primary": "F4DD59C90148BDC52BEB90A4530AA5F25C25011F",
+    "project": "commons",
+    "signing": "F4DD59C90148BDC52BEB90A4530AA5F25C25011F"
+  },
+  "httpclient5-5.6.4.jar": {
+    "hash_algorithm": 10,
+    "primary": "0785B3EFF60B1B1BEA94E0BB7C25280EAE63EBE5",
+    "project": "httpcomponents",
+    "signing": "0785B3EFF60B1B1BEA94E0BB7C25280EAE63EBE5"
+  },
+  "httpcore5-5.4.3.jar": {
+    "hash_algorithm": 10,
+    "primary": "0785B3EFF60B1B1BEA94E0BB7C25280EAE63EBE5",
+    "project": "httpcomponents",
+    "signing": "0785B3EFF60B1B1BEA94E0BB7C25280EAE63EBE5"
+  },
+  "httpcore5-h2-5.4.3.jar": {
+    "hash_algorithm": 10,
+    "primary": "0785B3EFF60B1B1BEA94E0BB7C25280EAE63EBE5",
+    "project": "httpcomponents",
+    "signing": "0785B3EFF60B1B1BEA94E0BB7C25280EAE63EBE5"
+  },
+  "jackson-annotations-2.19.1.jar": {
+    "hash_algorithm": 8,
+    "primary": "28118C070CB22A0175A2E8D43D12CA2AC19F3181",
+    "project": "jackson",
+    "signing": "28118C070CB22A0175A2E8D43D12CA2AC19F3181"
+  },
+  "jackson-core-2.19.1.jar": {
+    "hash_algorithm": 8,
+    "primary": "28118C070CB22A0175A2E8D43D12CA2AC19F3181",
+    "project": "jackson",
+    "signing": "28118C070CB22A0175A2E8D43D12CA2AC19F3181"
+  },
+  "jackson-databind-2.19.1.jar": {
+    "hash_algorithm": 8,
+    "primary": "28118C070CB22A0175A2E8D43D12CA2AC19F3181",
+    "project": "jackson",
+    "signing": "28118C070CB22A0175A2E8D43D12CA2AC19F3181"
+  },
+  "log4j-1.2-api-2.26.1.jar": {
+    "hash_algorithm": 10,
+    "primary": "077E8893A6DCC33DD4A4D5B256E73BA9A0B592D0",
+    "project": "logging",
+    "signing": "077E8893A6DCC33DD4A4D5B256E73BA9A0B592D0"
+  },
+  "log4j-api-2.26.1.jar": {
+    "hash_algorithm": 10,
+    "primary": "077E8893A6DCC33DD4A4D5B256E73BA9A0B592D0",
+    "project": "logging",
+    "signing": "077E8893A6DCC33DD4A4D5B256E73BA9A0B592D0"
+  },
+  "log4j-core-2.26.1.jar": {
+    "hash_algorithm": 10,
+    "primary": "077E8893A6DCC33DD4A4D5B256E73BA9A0B592D0",
+    "project": "logging",
+    "signing": "077E8893A6DCC33DD4A4D5B256E73BA9A0B592D0"
+  },
+  "log4j-jul-2.26.1.jar": {
+    "hash_algorithm": 10,
+    "primary": "077E8893A6DCC33DD4A4D5B256E73BA9A0B592D0",
+    "project": "logging",
+    "signing": "077E8893A6DCC33DD4A4D5B256E73BA9A0B592D0"
+  }
+}
