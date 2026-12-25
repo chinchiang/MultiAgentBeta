@@ -304,14 +304,14 @@ threats:
     category: STRIDE-I
     target: c-console
     description: >-
-      POST /api/models/probe 與建立 run 都由請求本文決定模型端點與 allowed_model_origins（api.py:476）；若金鑰跟著端點走，
+      POST /api/models/probe 與建立 run 都由請求本文決定模型端點與 allowed_model_origins（api.py:480）；若金鑰跟著端點走，
       持有 session 的人可把任一 VIBEAUDIT_* 金鑰送到自己的主機，或本機其他使用者監聽的 loopback 埠。
     mitigation: >-
       只監聽 127.0.0.1；啟動權杖、CSRF、Host／Origin、Sec-Fetch-Site 檢查；CSP script-src 'self'；憑證引用拒絕工具自身設定。
       模型金鑰只會送到操作者在環境變數 VIBEAUDIT_MODEL_CREDENTIAL_ORIGINS 綁定的 origin，loopback 也不例外，請求本文無法改變
       （providers.py:91-103、153-155）；VIBEAUDIT_OPENAI_API_KEY 與 VIBEAUDIT_ANTHROPIC_API_KEY 預設綁定官方端點；該變數列為保留
       設定，不能被當成憑證引用（target_transport.py:28-35）。目標測試身分的路徑也一樣：凡是環境綁定為模型金鑰的變數（不論本 run 的模型是否
-      引用），以及與它同值的變數，都不能當測試身分的憑證；預檢、supervisor 環境與送出前都會拒絕（target_transport.py:169-174；adapters.py:79-93、273-274）。
+      引用），以及與它同值的變數，都不能當測試身分的憑證；預檢、supervisor 環境與送出前都會拒絕（target_transport.py:170-175；adapters.py:79-93、273-274）。
       測試身分的憑證也比照辦理：run 自己指定 target_url，所以憑證只送往操作者在 VIBEAUDIT_TARGET_CREDENTIAL_ORIGINS 綁定的
       origin，預設不綁定；預檢列出未綁定的變數並拒絕（preflight.py:91-99），supervisor 環境不帶未綁定的值、只帶綁定設定本身
       （worker_runtime.py:96-115），送出前再以環境的綁定核對一次（adapters.py:40-66、276-277）；該變數也列為保留設定（target_transport.py:28-35）。
@@ -323,12 +323,12 @@ threats:
     category: STRIDE-I
     target: a-model-keys
     description: >-
-      credential_env_allowed 只擋工具自身設定與其別名（target_transport.py:155-166）；測試身分若引用模型金鑰（同名或同值的變數），設定錯誤時
+      credential_env_allowed 只擋工具自身設定與其別名（target_transport.py:156-167）；測試身分若引用模型金鑰（同名或同值的變數），設定錯誤時
       模型金鑰會被當成目標憑證送到目標，或目標憑證被送到模型供應商。
     mitigation: >-
       只能引用 VIBEAUDIT_* 名稱；拒絕 URL 值與工具設定的別名。建立 run 時拒絕模型與測試身分引用同名變數（domain.py:235-237）；
       live 預檢拒絕同名或同值（preflight.py:57-71，shared_credentials 見 adapters.py:79-93）；環境綁定為模型金鑰的變數一律算模型
-      憑證，不論本 run 的模型是否引用（target_transport.py:169-174）。送出前再擋（adapters.py:273-274）：supervisor 收到的 manifest 帶有模型
+      憑證，不論本 run 的模型是否引用（target_transport.py:170-175）。送出前再擋（adapters.py:273-274）：supervisor 收到的 manifest 帶有模型
       憑證的名稱（不含值），所以這一層在送到目標前的最後一個受信任節點也有效（worker_runtime.py:66-74）；supervisor 的環境也不帶
       與模型金鑰同值的目標憑證（worker_runtime.py:96-115）。
     status: mitigated
@@ -343,7 +343,7 @@ threats:
       目標須是單一 origin 加操作者明列的 literal IP；DNS 結果須是其子集；連線用釘選的 IP 並驗證 TLS SNI 與 X.509（系統 CA 外，
       另信任操作者在 manifest 的 target_ca_pem 列出的私有 CA；憑證沒有任何受信任 CA 簽署或主機名稱不符時拒絕為 tls_untrusted）；method/path 精確白名單。
       雲端 metadata（169.254.169.254、fd00:ec2::254、GCP fd20:ce::254、100.100.100.200、Azure WireServer 168.63.129.16、Oracle 192.0.0.192，含 IPv4-mapped、IPv4 相容、6to4、Teredo 與 NAT64 寫法）、link-local、unspecified、multicast 與 IPv4 保留位址一律拒絕，
-      建立 run 時與每次連線前都檢查（target_transport.py:109-144、241-248；domain.py:193-203）；live 預檢拒絕會連到控制台 origin、
+      建立 run 時與每次連線前都檢查（target_transport.py:110-145、242-249；domain.py:193-203）；live 預檢拒絕會連到控制台 origin、
       VIBEAUDIT_DATABASE_URL 或 lease 資料庫 host:port 的目標（adapters.py:170-213、preflight.py:81-90、api.py:106）。帶測試身分的
       請求只送往環境綁定給該憑證的 origin（見 t-probe-key-exfil）。
       殘留：loopback 與私有位址仍允許（本機與內部 staging 需要），本機其他服務、經主機 LAN IP 連到資料庫的情況不在比對範圍；
@@ -356,7 +356,7 @@ threats:
     description: cookie 不依 port 隔離，操作者在同一瀏覽器開的 staging 服務會收到 session cookie（docs/ARCHITECTURE.md）。
     mitigation: >-
       每個 /api 請求（含讀取）都須帶 CSRF token；CSRF token 只在工作台分頁的 sessionStorage，/api/session 不回給只有 cookie
-      的呼叫者（api.py:139-158、240-272）；Sec-Fetch-Site 為 cross-site／same-site 一律拒絕。設定了 VIBEAUDIT_UI_ORIGINS 時（啟動器會加入實際監聽的埠），:8000 的預設 origin 不再被信任（settings.py:89-105、api.py:102-106）。
+      的呼叫者（api.py:139-158、240-273）；Sec-Fetch-Site 為 cross-site／same-site 一律拒絕。設定了 VIBEAUDIT_UI_ORIGINS 時（啟動器會加入實際監聽的埠），:8000 的預設 origin 不再被信任（settings.py:89-105、api.py:102-106）。
     status: mitigated
     gate: G5
   - id: t-token-in-logs
@@ -365,8 +365,8 @@ threats:
     description: 啟動權杖印在 stdout（__main__.py:27-28），由服務管理器或 scripts/verify-linux.sh 擷取 stdout 時會留在日誌。
     mitigation: >-
       只監聽 loopback；前端以 history.replaceState 移除網址列的 token。同時最多 8 個 session（滿了淘汰最久未用者）、閒置 1 小時或
-      滿 8 小時失效、可登出本 session 或全部 session，事件串流在 session 結束後停止（api.py:44-46、110-121、240-272、412-416）。
-      登出全部 session 時，自動產生的啟動權杖一併換新並重新印出（api.py:279-286、__main__.py:27）。一分鐘內每多一次錯誤權杖，
+      滿 8 小時失效、可登出本 session 或全部 session，事件串流在 session 結束後停止（api.py:44-46、110-121、240-273、413-417）。
+      登出全部 session 時，自動產生的啟動權杖一併換新並重新印出（api.py:280-287、__main__.py:27）。一分鐘內每多一次錯誤權杖，
       下一次錯誤回應就多等 0.25 秒（上限 5 秒），正確的權杖不受影響，其他本機處理程序無法藉此讓操作者登不進來；錯誤的嘗試依序等待，平行請求不能共用同一段延遲（api.py:56、251-256）。
       自訂的 VIBEAUDIT_SESSION_TOKEN 須至少 96 bits、8 種字元且非重複樣式（settings.py:27-34）。殘留：以 VIBEAUDIT_SESSION_TOKEN
       固定的權杖要由操作者換值並重啟才會失效；錯誤權杖的延遲不限制並行請求，抗猜測靠權杖本身的熵（自動產生的權杖 256 bits）；
@@ -437,8 +437,8 @@ threats:
       把 router 掛到沒有這個 middleware 的 app 時會 fail-open。
     mitigation: >-
       所有 /api 路由（/api/session 除外）與 workspace_router 都另外依賴 require_session，自行驗證 session cookie 與 CSRF token
-      （api.py:171-537、workspace_api.py:43-46）；workspace_router 不帶這個相依性就無法建立。API schema（/api/openapi.json）
-      也改由同一個 router 提供，不用 FastAPI 自己不套 router 相依性的路由（api.py:527-528、296-298）。操作者決策（反駁發現、清理證明、核准案例）
+      （api.py:171-542、workspace_api.py:43-46）；workspace_router 不帶這個相依性就無法建立。API schema（/api/openapi.json）
+      也改由同一個 router 提供，不用 FastAPI 自己不套 router 相依性的路由（api.py:532-533、297-299）。操作者決策（反駁發現、清理證明、核准案例）
       記錄做出決策的 session 指紋（api.py:180、workspace_api.py:181、192）。
     status: mitigated
     gate: G4
@@ -450,7 +450,7 @@ threats:
       含 ".." 且前面經過 symlink 的路徑，建立時落在根目錄內；之後把那個 symlink 換成實體目錄，preflight 照字面讀到的就是根目錄外的
       目錄，內容進入快照證據與模型輸入。
     mitigation: >-
-      建立 run 與 retest 時改存 resolve() 之後、通過根目錄檢查的那個路徑（api.py:343-349、workspace_api.py:123-127）；staging 拒絕
+      建立 run 與 retest 時改存 resolve() 之後、通過根目錄檢查的那個路徑（api.py:344-350、workspace_api.py:123-127）；staging 拒絕
       含 ".." 的路徑，並逐層拒絕 symlink 祖先，讀檔時每一層以 O_NOFOLLOW 開啟（staging.py:34-43、18-31）。2026-10-06 第 6 次
       G4 identity 審查指出，已修正。殘留：根目錄本身與其下的內容由操作者與主機管理者負責；持有 session 的人可選根目錄下的任何目錄。
     status: mitigated
@@ -589,7 +589,7 @@ threats:
     category: MAESTRO-L5
     target: c-console
     description: 模型呼叫次數或 token 用量失控。
-    mitigation: 每個 run 與 probe 都有明確預算（max_model_calls、max_tokens、max_seconds；api.py:473-481、policy.authorize）。
+    mitigation: 每個 run 與 probe 都有明確預算（max_model_calls、max_tokens、max_seconds；api.py:474-485、policy.authorize）。
     status: mitigated
     gate: null
   - id: t-ci-fork
