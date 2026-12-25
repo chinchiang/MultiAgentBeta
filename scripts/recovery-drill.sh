@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 old=1711fa0a5fa0ba7ab7b269fc9b16fcb5ada87eb9
-image=public.ecr.aws/docker/library/postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
+image=$(python3 scripts/postgres-image.py --selected)
 clock() { python -c 'import time; print(time.monotonic())'; }
 # Local rehearsal and CI use identical phases. Only the encrypted file leaves the runner.
 if [[ $# == 0 ]]; then

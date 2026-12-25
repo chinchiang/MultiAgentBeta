@@ -1,5 +1,17 @@
 # Phase 2.5 已知安全風險清理與發布驗收
 
+## Phase 2.7.8 供應鏈治理與審查期限
+
+PostgreSQL 的測試與復原工作使用 `scripts/postgres-image.py`。只有暫時性網路錯誤或限流才在 ECR 與 Docker Hub 之間切換，兩者使用相同索引摘要。驗證本機倉庫摘要後以 `--pull=never` 啟動。來源驗證失敗直接停止。歷史 Semgrep、ZAP 映像保留既有來源。故障演練在 `tests/test_recovery_drill.py`，涵蓋限流、服務不可用、逾時、摘要錯誤與兩端中斷。
+
+Maven 的 57 個原始輸入中，23 個有專案金鑰及 SHA-2 證據，其中 6 個對應 [Brotli4j](https://github.com/hyperxpro/Brotli4j) 擁有者的公開金鑰。另 21 個僅確認同一把金鑰簽署，10 個使用 SHA-1，1 個使用到期金鑰，2 個缺簽章。SHA-1 分類優先。執行 `python scripts/verify-maven.py --cache DIR --continuity-keys KEYDIR` 可離線重驗。DIR 的 keys 另需 brotli4j，KEYDIR 的金鑰檔名為原始簽章上的 16 位金鑰 ID。驗證使用完整指紋，公開金鑰伺服器不作為身分認證。
+
+隔離測試逐一用空 JAR 取代舊相依，對照組通過。移除 Commons Configuration 或 Commons Lang 後缺少必要類別，移除 json-lib 後自動化失敗，移除 HttpClient 或 ezmorph 後超過 90 秒。升級前須先改寫使用端並重驗報告與逾時行為。
+
+每次稽核重新檢查映像完整檔案清單。只有確認指定獨立工具及多功能替代工具均缺席，才將相應 coreutils 及 bzip2recover 公告標為不受影響。檔案重現即撤銷判定。中風險與未知的初次審查期限為 2027-01-24，低風險為 2027-03-25。以 UTC 日界計算，逾期仍待查的項目阻擋正式發行。更新日期需審查 `deploy/runtime-risks.csv` 的差異。
+
+控制台「供應鏈治理」內建第 231 號 PR 的基準及本版期限。從映像稽核產物載入 `governance.json` 可篩選最新資料。匯入只在瀏覽器內操作，未驗證來源證明，不能取代發行驗收。
+
 ## Phase 2.7.7 元件替換與漏洞適用性
 
 ZAP 仍需 Commons HttpClient 3.1 的介面。建置先驗證原始封存檔，再以固定日期的 Debian 簽署索引下載 `libcommons-httpclient-java=3.1-16`。編譯及執行均使用[回移修補版](https://security-tracker.debian.org/tracker/CVE-2012-5783)。驗收比對套件、JAR、編譯類別路徑和實際載入的 HttpState，並執行離線自動化。保留掃描器依版本產生的原始命中。此變更未遷移至 HttpClient 5。
@@ -195,6 +207,18 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 ---
 
 # Phase 2.5 security remediation and release acceptance
+
+## Phase 2.7.8 Supply chain governance and review deadlines
+
+PostgreSQL tests and recovery jobs use `scripts/postgres-image.py`. Transient network failures or throttling trigger retries between ECR and Docker Hub with the identical index digest. Validate the local repository digest before launching with `--pull=never`. Trust failures stop the job. Historical Semgrep and ZAP images retain their existing sources. Drills in `tests/test_recovery_drill.py` cover throttling, unavailable services, timeouts, digest drift and dual outages.
+
+Of 57 original Maven inputs, 23 have project key and SHA-2 evidence including six signed by the [Brotli4j](https://github.com/hyperxpro/Brotli4j) owner's key. Another 21 have signing continuity only, ten use SHA-1, one has an expired key and two lack signatures. SHA-1 takes classification precedence. Run `python scripts/verify-maven.py --cache DIR --continuity-keys KEYDIR` offline. Include brotli4j under DIR/keys. Name KEYDIR files by the 16-digit issuer key ID. Verification requires full fingerprints. Public key servers cannot establish identity.
+
+An isolated test substituted one empty JAR at a time. The control passed. Removing Commons Configuration or Commons Lang caused missing classes, removing json-lib failed automation, and removing HttpClient or ezmorph exceeded 90 seconds. Migrate callers and retest reporting and timeouts before removal.
+
+Each audit rechecks the entire merged filesystem. Mark coreutils and bzip2recover findings as unaffected only when their standalone tools and multicall alternatives are absent. Reappearance revokes that finding. Initial medium and unknown reviews are due 2027-01-24 and low reviews 2027-03-25, inclusive in UTC. Overdue open items block official releases. Review any deadline changes in `deploy/runtime-risks.csv`.
+
+The console's Supply chain view includes the PR 231 baseline with current review dates. Load `governance.json` from the image audit to filter newer findings. Browser-only imports do not authenticate provenance and cannot authorize releases.
 
 ## Phase 2.7.7 Component replacement and applicability
 

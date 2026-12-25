@@ -1,4 +1,10 @@
 {
+  "brotli4j-1.24.0.jar": {
+    "hash_algorithm": 9,
+    "primary": "5B51871EA3910573DCD83A1B0AF99366B4D6DE14",
+    "project": "brotli4j",
+    "signing": "5B51871EA3910573DCD83A1B0AF99366B4D6DE14"
+  },
   "commons-beanutils-1.11.0.jar": {
     "hash_algorithm": 10,
     "primary": "2DB4F1EF0FA761ECC4EA935C86FDC7E2A11262CB",
@@ -124,5 +130,35 @@
     "primary": "077E8893A6DCC33DD4A4D5B256E73BA9A0B592D0",
     "project": "logging",
     "signing": "077E8893A6DCC33DD4A4D5B256E73BA9A0B592D0"
+  },
+  "native-linux-x86_64-1.24.0.jar": {
+    "hash_algorithm": 9,
+    "primary": "5B51871EA3910573DCD83A1B0AF99366B4D6DE14",
+    "project": "brotli4j",
+    "signing": "5B51871EA3910573DCD83A1B0AF99366B4D6DE14"
+  },
+  "native-osx-aarch64-1.24.0.jar": {
+    "hash_algorithm": 9,
+    "primary": "5B51871EA3910573DCD83A1B0AF99366B4D6DE14",
+    "project": "brotli4j",
+    "signing": "5B51871EA3910573DCD83A1B0AF99366B4D6DE14"
+  },
+  "native-osx-x86_64-1.24.0.jar": {
+    "hash_algorithm": 9,
+    "primary": "5B51871EA3910573DCD83A1B0AF99366B4D6DE14",
+    "project": "brotli4j",
+    "signing": "5B51871EA3910573DCD83A1B0AF99366B4D6DE14"
+  },
+  "native-windows-x86_64-1.24.0.jar": {
+    "hash_algorithm": 9,
+    "primary": "5B51871EA3910573DCD83A1B0AF99366B4D6DE14",
+    "project": "brotli4j",
+    "signing": "5B51871EA3910573DCD83A1B0AF99366B4D6DE14"
+  },
+  "service-1.24.0.jar": {
+    "hash_algorithm": 9,
+    "primary": "5B51871EA3910573DCD83A1B0AF99366B4D6DE14",
+    "project": "brotli4j",
+    "signing": "5B51871EA3910573DCD83A1B0AF99366B4D6DE14"
   }
 }

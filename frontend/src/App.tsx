@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SessionEnded, api, forgetStartupToken, onSessionEnded, setCSRF } from "./api";
 import { useRunProgress } from "./useRunProgress";
+import { Governance } from "./governance";
 import { CapabilitiesView } from "./capabilities";
 import { CreateForm } from "./create-form";
 import { setLang, t, useLang } from "./i18n";
@@ -9,7 +10,7 @@ import { RunDetail, type RunAction, type RunActionOptions } from "./run-detail";
 import type { Capabilities, Run, RunInput, RunSummary, Session } from "./types";
 import { Icon, STATUS, date } from "./ui";
 
-// The shell: session, run list, navigation between the three views, and the live refresh of the selected run.
+// The shell: session, run list, navigation between views, and the live refresh of the selected run.
 // confirm/prompt are injectable so tests can drive the action() dialogs; they default to the browser's own.
 export default function App({
   confirm = (message: string) => window.confirm(message),
@@ -23,7 +24,7 @@ export default function App({
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [selected, setSelected] = useState<Run | null>(null);
-  const [view, setView] = useState<"runs" | "create" | "capabilities">("runs");
+  const [view, setView] = useState<"runs" | "create" | "capabilities" | "governance">("runs");
   const [tab, setTab] = useState("overview");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -229,6 +230,14 @@ export default function App({
             <Icon name="chip" />
             {t("工具與執行環境", "Tools and runtime")}
           </button>
+          <button
+            className={view === "governance" ? "nav active" : "nav"}
+            aria-current={view === "governance" ? "page" : undefined}
+            onClick={() => setView("governance")}
+          >
+            <Icon name="shield" />
+            {t("供應鏈治理", "Supply chain")}
+          </button>
         </nav>
         <div className="sidebar-label">{t("最近的評估", "Recent assessments")}</div>
         <div className="recent-list">
@@ -273,7 +282,9 @@ export default function App({
                 ? t("新建評估", "New assessment")
                 : view === "capabilities"
                   ? t("工具與執行環境", "Tools and runtime")
-                  : t("評估工作台", "Assessments")}
+                  : view === "governance"
+                    ? t("供應鏈治理", "Supply chain")
+                    : t("評估工作台", "Assessments")}
             </strong>
           </div>
           <div className="topbar-status">
@@ -352,6 +363,8 @@ export default function App({
                   : window.location.host || t("本機服務", "Local service")}
               </code>
             </div>
+          ) : view === "governance" ? (
+            <Governance />
           ) : view === "create" ? (
             <CreateForm onCreate={createRun} busy={busy === "create"} connected={!!session} />
           ) : view === "capabilities" ? (

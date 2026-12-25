@@ -66,6 +66,9 @@ KEYS = {project: f"https://downloads.apache.org/{project}/KEYS"
 KEYS["jackson"] = "https://raw.githubusercontent.com/FasterXML/jackson/main/KEYS"
 
 
+KEYS["brotli4j"] = "https://github.com/hyperxpro.gpg"
+
+
 def check_status(status, signer):
     packets = [line.split() for line in status.splitlines() if line.startswith("[GNUPG:] ")]
     valid = [p for p in packets if p[1] == "VALIDSIG"]
@@ -78,7 +81,7 @@ def check_status(status, signer):
 
 def authenticate(artifacts, signers, read_keys):
     with tempfile.TemporaryDirectory() as tmp:
-        for project in KEYS:
+        for project in sorted({s["project"] for s in signers.values()}):
             home = Path(tmp) / project
             home.mkdir(mode=0o700)
             gpg = ["gpg", "--no-options", "--no-autostart", "--homedir", str(home), "--batch", "--no-auto-key-retrieve"]
@@ -95,8 +98,22 @@ def authenticate(artifacts, signers, read_keys):
                 check_status(status.stdout.decode("utf-8", "replace"), signer)
 
 
+def continuity(entries, signers):
+    # Keyserver lookups can corroborate a signature, never establish project membership.
+    ledger = json.loads((ROOT / "deploy/maven-continuity.lock.json").read_bytes())
+    if set(ledger) != set(entries) - set(signers) - MISSING:
+        raise ValueError("Incomplete Maven review register")
+    for name, row in ledger.items():
+        if (row["review"] not in {"expired", "legacy", "unbound"}
+                or not all(re.fullmatch("[0-9A-F]{40}", row[field]) for field in ("primary", "signing"))
+                or row["signing"][-16:] != entries[name]["issuer_key_id"]
+                or (row["hash_algorithm"] == 2) != (row["review"] == "legacy")):
+            raise ValueError("Invalid fallback key record")
+    return ledger
+
+
 def coverage(entries, signers):
-    if (len(signers) != 21 or any(row["project"] not in KEYS
+    if (len(signers) != 27 or any(row["project"] not in KEYS
             or row["hash_algorithm"] not in (2, 8, 9, 10)
             or not all(re.fullmatch("[0-9A-F]{40}", row[field]) for field in ("signing", "primary"))
             or row["signing"][-16:] != entries[name]["issuer_key_id"] for name, row in signers.items())):
@@ -104,8 +121,11 @@ def coverage(entries, signers):
     legacy = sum(row["hash_algorithm"] == 2 for row in signers.values())
     if legacy != 4:
         raise ValueError("Review signature algorithm changes")
-    return dict(verified=len(signers) - legacy, legacy_sha1=legacy,
-                unbound=len(entries) - len(signers) - len(MISSING), missing=len(MISSING))
+    ledger = continuity(entries, signers)
+    return dict(verified=len(signers) - legacy, missing=len(MISSING),
+                legacy_sha1=legacy + sum(s["review"] == "legacy" for s in ledger.values()),
+                expired=sum(s["review"] == "expired" for s in ledger.values()),
+                unbound=sum(s["review"] == "unbound" for s in ledger.values()))
 
 
 def verify(items, read):
@@ -121,6 +141,8 @@ def verify(items, read):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, help="Check offline copies instead of downloading")
+    parser.add_argument("--continuity-keys", type=Path,
+                        help="Additionally check unbound SHA-2 signatures using local public keys named by key ID")
     args = parser.parse_args()
     dependencies = json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["zap"]["dependencies"]
     entries = json.loads(LOCK.read_bytes())
@@ -138,4 +160,9 @@ if __name__ == "__main__":
         return (args.cache / "keys" / project).read_bytes() if args.cache else fetch(KEYS[project])
 
     authenticate(artifacts, signers, read_keys)
+    if args.continuity_keys:
+        candidates = {name: dict(row, project=entries[name]["issuer_key_id"])
+                      for name, row in continuity(entries, signers).items() if row["review"] == "unbound"}
+        authenticate(artifacts, candidates, lambda key: (args.continuity_keys / key).read_bytes())
+        print(f"Continuity only: {len(candidates)} signatures. Publisher identity unconfirmed.")
     print(json.dumps(report, sort_keys=True))

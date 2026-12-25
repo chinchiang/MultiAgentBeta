@@ -740,7 +740,7 @@ def test_openpgp_requires_primary_and_signing_fingerprints_and_current_key():
     maven = runpy.run_path("scripts/verify-maven.py")
     signers = json.loads((ROOT / "deploy/maven-signers.lock.json").read_bytes())
     entries = json.loads(maven["LOCK"].read_bytes())
-    assert maven["coverage"](entries, signers) == dict(verified=17, legacy_sha1=4, unbound=34, missing=2)
+    assert maven["coverage"](entries, signers) == dict(verified=23, legacy_sha1=10, unbound=21, expired=1, missing=2)
     signer = dict(signing="A"*40, primary="B"*40, hash_algorithm=10)
     packet = f"[GNUPG:] VALIDSIG {signer['signing']} 2025-01-01 0 0 4 0 22 10 00 {signer['primary']}"
     check = maven["check_status"]
@@ -750,3 +750,45 @@ def test_openpgp_requires_primary_and_signing_fingerprints_and_current_key():
                    packet+"\n[GNUPG:] REVKEYSIG key", packet+"\n[GNUPG:] EXPKEYSIG key"):
         with pytest.raises(ValueError):
             check(change, signer)
+
+
+def test_program_absence_requires_complete_merged_image_and_reopens_on_drift():
+    vex = runpy.run_path("scripts/runtime-vex.py")
+    risk = runpy.run_path("scripts/runtime-risk.py")
+    checked = runpy.run_path("scripts/glibc-proof.py")["CHECKED"]
+    inventory = dict(checked=sorted(checked), image="current", matches=[])
+    runtime = dict(image="current", glibc=dict(paths=dict(executable_paths=[]), program_inventory=inventory))
+    rows = [row for row in risk["baseline"]().values() if row["advisory"] in vex["PROGRAMS"]]
+    assert len(rows) == 6
+    for row in rows:
+        cve = row["advisory"]
+        if cve == "CVE-2019-1010023":
+            assert vex["analysis"](row, runtime)["state"] == "in_triage"
+            continue
+        assert vex["analysis"](row, runtime)["state"] == "not_affected"
+        for change in (dict(checked=[]), dict(image="stale"), dict(matches=["opt/busybox"]),
+                       dict(matches=["tmp/" + next(iter(vex["PROGRAMS"][cve]))])):
+            runtime["glibc"]["program_inventory"] = dict(inventory, **change)
+            assert vex["analysis"](row, runtime)["state"] == "in_triage"
+        runtime["glibc"]["program_inventory"] = inventory
+
+
+def test_review_deadline_cannot_roll_forward_or_hide_a_second_architecture():
+    from datetime import date
+
+    vex = runpy.run_path("scripts/runtime-vex.py")
+    report = dict(items=[dict(targets={"tools/amd64": "resolved", "tools/arm64": "in_triage"}, review_due="2027-01-24"),
+                         dict(targets={"zap/amd64": "not_affected"}, review_due="2027-01-10")])
+    assert vex["pending"](report, date(2027, 1, 24)) == (report["items"][:1], [])
+    assert vex["pending"](report, date(2027, 1, 25))[1] == report["items"][:1]
+
+
+def test_dashboard_baseline_tracks_reviewed_risk_identities_and_deadlines():
+    risk = runpy.run_path("scripts/runtime-risk.py")
+    baseline = json.loads((ROOT / "frontend/src/governance-baseline.json").read_bytes())
+    approved = {(r["advisory"], r["package"], r["version"]): r for r in risk["baseline"]().values()}
+    assert len(baseline["items"]) == len(approved)
+    for item in baseline["items"]:
+        row = approved[item["advisory"], item["package"], item["version"]]
+        assert all(row[key] == item[key] for key in ("severity", "owner", "review_due"))
+        assert sorted(item["targets"]) == row["targets"].split("|")

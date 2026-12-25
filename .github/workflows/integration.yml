@@ -44,7 +44,8 @@ jobs:
           mkdir -m 700 "$RUNNER_TEMP/pitr"
           echo "DRILL=$RUNNER_TEMP/pitr" >> "$GITHUB_ENV"
           python -m pip install --require-hashes -r requirements.lock.txt
-          bash scripts/retry-rate-limited.sh docker pull public.ecr.aws/docker/library/postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
+          image="$(python scripts/postgres-image.py)"
+          echo "VIBEAUDIT_POSTGRES_IMAGE=$image" >> "$GITHUB_ENV"
       - if: matrix.role == 'receiver'
         run: python scripts/pitr-drill.py key "$DRILL"
       - if: matrix.role == 'receiver'
@@ -160,10 +161,8 @@ jobs:
           docker version
       - name: PostgreSQL 18.6 (the same digest as ci.yml)
         run: |
-          bash scripts/retry-rate-limited.sh docker pull public.ecr.aws/docker/library/postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
-          docker run -d --name va-postgres -p 127.0.0.1:5432:5432 -e POSTGRES_USER=vibeaudit_test -e POSTGRES_PASSWORD=ci-only-throwaway -e POSTGRES_DB=vibeaudit_test public.ecr.aws/docker/library/postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
-          for _ in $(seq 60); do docker exec va-postgres pg_isready -U vibeaudit_test -d vibeaudit_test -h 127.0.0.1 && exit 0; sleep 2; done
-          docker logs va-postgres; exit 1
+          image="$(python scripts/postgres-image.py --start)"
+          echo "VIBEAUDIT_POSTGRES_IMAGE=$image" >> "$GITHUB_ENV"
       - name: Race six lease connections across PostgreSQL interruptions
         run: python scripts/lease-soak.py
       - name: Encrypt the synthetic PostgreSQL and evidence snapshot

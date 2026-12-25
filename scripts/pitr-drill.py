@@ -18,7 +18,7 @@ import time
 
 import psycopg
 
-IMAGE = "public.ecr.aws/docker/library/postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722"
+IMAGE = runpy.run_path(str(Path(__file__).with_name("postgres-image.py")))["selected"]()
 HOST = "127.0.0.1"
 
 

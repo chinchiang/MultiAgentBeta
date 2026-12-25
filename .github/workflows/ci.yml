@@ -33,14 +33,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Start isolated PostgreSQL with rate-limit retries
         run: |
-          image=public.ecr.aws/docker/library/postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
-          bash scripts/retry-rate-limited.sh docker pull "$image"
-          docker run -d --name va-postgres -p 127.0.0.1:5432:5432 -e POSTGRES_USER=vibeaudit_test -e POSTGRES_PASSWORD=ci-only-throwaway -e POSTGRES_DB=vibeaudit_test "$image"
-          for attempt in {1..30}; do
-            docker exec va-postgres pg_isready -h 127.0.0.1 -U vibeaudit_test -d vibeaudit_test && exit 0
-            sleep 2
-          done
-          exit 1
+          python scripts/postgres-image.py --start
       # Node 24 runs the TypeScript Web fixture with built-in type stripping.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

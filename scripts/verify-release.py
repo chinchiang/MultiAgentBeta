@@ -1,5 +1,6 @@
 """Offline verification from the trusted tag checkout before signing."""
 import argparse
+from datetime import UTC, datetime
 import hashlib
 from pathlib import Path
 import runpy
@@ -23,12 +24,18 @@ def bills():
             yield "-" + key, key, PACKAGE["scanner_sbom"](ROOT, role, arch)
 
 
-def verify(directory, revision, zap_digest):
+def verify(directory, revision, zap_digest, *, enforce_deadlines=False):
     if PACKAGE["check"]():
         raise ValueError("Source manifest mismatch")
     base = "vibe-audit-" + PACKAGE["VERSION"]
     proof = directory / (base + "-runtime.json")
-    RUNTIME["verify_runtime"](RUNTIME["read"](proof), revision, zap_digest)
+    data = RUNTIME["read"](proof)
+    RUNTIME["verify_runtime"](data, revision, zap_digest)
+    if enforce_deadlines:
+        vex = RUNTIME["VEX"]
+        _, overdue = vex["pending"](vex["register"](data), datetime.now(UTC).date())
+        if overdue:
+            raise ValueError("Overdue risk reviews: " + ", ".join(sorted({row["advisory"] for row in overdue})))
     archive = directory / (base + ".zip")
     sums = directory / (base + ".SHA256SUMS")
     assets = [archive, proof]
@@ -57,6 +64,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("zap_digest")
+    parser.add_argument("--enforce-deadlines", action="store_true")
     args = parser.parse_args()
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    verify(args.directory, commit, args.zap_digest)
+    verify(args.directory, commit, args.zap_digest, enforce_deadlines=args.enforce_deadlines)

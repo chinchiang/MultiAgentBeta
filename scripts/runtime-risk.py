@@ -1,6 +1,7 @@
 """Reconcile non-blocking Trivy hits with reviewed, versioned runtime exposures."""
 from collections import Counter, defaultdict
 import csv
+from datetime import date
 import hashlib
 from pathlib import Path
 
@@ -19,6 +20,8 @@ def baseline():
     result = {}
     with BASE.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
+            if date.fromisoformat(row["review_due"]).isoformat() != row["review_due"]:
+                raise ValueError("Invalid review deadline")
             key = tuple(row[k] for k in KEY)
             patched = row["advisory"] in PATCHED
             if (key in result or not row["owner"] or not row["condition"] or row["severity"] not in LEVELS
