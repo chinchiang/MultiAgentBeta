@@ -88,7 +88,7 @@ assets:
   - id: a-evidence
     name: 證據、發現、威脅模型與報告匯出（JSON／Markdown／SARIF）
     sensitivity: confidential
-    store: PostgreSQL + data_dir；SHA-256 存於同一資料庫（store.py:737-753），非防竄改
+    store: PostgreSQL + data_dir；SHA-256 存於同一資料庫（store.py:741-757），非防竄改
   - id: a-config
     name: 執行設定（runtime.json、manifest 的 allowed_requests／allowed_target_ips／allowed_model_origins／target_ca_pem、image ID）
     sensitivity: internal
@@ -244,12 +244,12 @@ threats:
       （request_rules.py:57-66）。2026-10-07 起再收窄：模型設計的請求只能用操作者在 allowed_requests[].model_headers 為該 method
       與 path 明列的值，清單只能是上述詞彙的子集（request_rules.py:69-97；RunInput 驗證 domain.py:134-137）；沒有清單的端點，
       模型設計的請求不能帶任何 header，所以預設沒有 header 選擇。清單由 case_gate 與 supervisor 依請求的 method 與 path 檢查；不受信任的 worker 拿到的 manifest 不含 allowed_requests，只檢查固定詞彙，不是這道控制的一環。supervisor 為本文補上的 Content-Type 屬傳輸層，不算模型選擇
-      （adapters.py:220-283；worker_entry.py:415-423）。header 名稱只有一種拼法（Accept、Accept-Language…），大小寫不同的重複名稱在設計階段即拒絕，
+      （adapters.py:232-295；worker_entry.py:415-423）。header 名稱只有一種拼法（Accept、Accept-Language…），大小寫不同的重複名稱在設計階段即拒絕，
       依名稱排序送出（request_rules.py:34-35、100-114；case_design.py:159-169）：大小寫、重複與順序都不再是模型的選擇。
       case_gate 先擋（request_rules.py:302-306）；目標前最後一個受信任的節點 supervisor 依請求計畫裡這一步的來源，再以模型詞彙與操作者清單重驗
       （worker_entry.py:410-429），不只靠不受信任容器內的檢查。fixture 路徑上，模型撰寫的本文只送往操作者在 allowed_requests
       標 model_body 的端點（規則只在 request_rules.py:285-290，記進請求計畫每一步的 body_permitted；blackbox.py:114-165 依案例那一步擋下；supervisor 再擋一次，worker_entry.py:411-415）。整組封存案例須經操作者
-      核准（核准綁定案例雜湊收據），之後才發出第一個請求（service.py:331-360、blackbox.py:20-27）；執行 capability 本身也要求這份核准
+      核准（核准綁定案例雜湊收據），之後才發出第一個請求（service.py:344-373、blackbox.py:20-27）；執行 capability 本身也要求這份核准
       （policy.py:202-204），不只靠 black-box 階段的順序。身分只能是 model_selectable 的測試身分
       （見 t-model-identity）。
       殘留：(1) 操作者標 model_body 的端點上，JSON 本文仍由模型決定，操作者在核准前可看到完整本文；(2) 低頻寬的選擇通道：模型
@@ -266,7 +266,7 @@ threats:
     category: STRIDE-E
     target: c-test-designer
     description: >-
-      case.identity 會讓 supervisor 附上對應 auth profile 的憑證（adapters.py:249-271）；若模型可任選已設定的身分，注入或誤判
+      case.identity 會讓 supervisor 附上對應 auth profile 的憑證（adapters.py:261-283）；若模型可任選已設定的身分，注入或誤判
       就能讓案例以高權限身分送出。
     mitigation: >-
       測試身分新增 model_selectable，預設 false（domain.py:91-93）；case_gate 拒絕模型設計的案例（含 positive control、retest
@@ -310,11 +310,11 @@ threats:
       只監聽 127.0.0.1；啟動權杖、CSRF、Host／Origin、Sec-Fetch-Site 檢查；CSP script-src 'self'；憑證引用拒絕工具自身設定。
       模型金鑰只會送到操作者在環境變數 VIBEAUDIT_MODEL_CREDENTIAL_ORIGINS 綁定的 origin，loopback 也不例外，請求本文無法改變
       （providers.py:91-103、153-155）；VIBEAUDIT_OPENAI_API_KEY 與 VIBEAUDIT_ANTHROPIC_API_KEY 預設綁定官方端點；該變數列為保留
-      設定，不能被當成憑證引用（target_transport.py:28-34）。目標測試身分的路徑也一樣：凡是環境綁定為模型金鑰的變數（不論本 run 的模型是否
-      引用），以及與它同值的變數，都不能當測試身分的憑證；預檢、supervisor 環境與送出前都會拒絕（target_transport.py:169-174；adapters.py:78-92、261-262）。
+      設定，不能被當成憑證引用（target_transport.py:28-35）。目標測試身分的路徑也一樣：凡是環境綁定為模型金鑰的變數（不論本 run 的模型是否
+      引用），以及與它同值的變數，都不能當測試身分的憑證；預檢、supervisor 環境與送出前都會拒絕（target_transport.py:169-174；adapters.py:79-93、273-274）。
       測試身分的憑證也比照辦理：run 自己指定 target_url，所以憑證只送往操作者在 VIBEAUDIT_TARGET_CREDENTIAL_ORIGINS 綁定的
       origin，預設不綁定；預檢列出未綁定的變數並拒絕（preflight.py:91-99），supervisor 環境不帶未綁定的值、只帶綁定設定本身
-      （worker_runtime.py:96-115），送出前再以環境的綁定核對一次（adapters.py:39-65、264-265）；該變數也列為保留設定（target_transport.py:28-34）。
+      （worker_runtime.py:96-115），送出前再以環境的綁定核對一次（adapters.py:40-66、276-277）；該變數也列為保留設定（target_transport.py:28-35）。
       2026-10-06 第 6 次 G4 identity 審查指出原本只綁定模型金鑰，已補上（行為變更，2026-10-06 @chinchiang 確認保留）。
       殘留：持有 session 的人仍可在已綁定的 origin 使用金鑰（耗用額度），也可用已綁定的測試身分對該 origin 送出 allowed_requests 內的請求。
     status: mitigated
@@ -327,8 +327,8 @@ threats:
       模型金鑰會被當成目標憑證送到目標，或目標憑證被送到模型供應商。
     mitigation: >-
       只能引用 VIBEAUDIT_* 名稱；拒絕 URL 值與工具設定的別名。建立 run 時拒絕模型與測試身分引用同名變數（domain.py:235-237）；
-      live 預檢拒絕同名或同值（preflight.py:57-71，shared_credentials 見 adapters.py:78-92）；環境綁定為模型金鑰的變數一律算模型
-      憑證，不論本 run 的模型是否引用（target_transport.py:169-174）。送出前再擋（adapters.py:261-262）：supervisor 收到的 manifest 帶有模型
+      live 預檢拒絕同名或同值（preflight.py:57-71，shared_credentials 見 adapters.py:79-93）；環境綁定為模型金鑰的變數一律算模型
+      憑證，不論本 run 的模型是否引用（target_transport.py:169-174）。送出前再擋（adapters.py:273-274）：supervisor 收到的 manifest 帶有模型
       憑證的名稱（不含值），所以這一層在送到目標前的最後一個受信任節點也有效（worker_runtime.py:66-74）；supervisor 的環境也不帶
       與模型金鑰同值的目標憑證（worker_runtime.py:96-115）。
     status: mitigated
@@ -344,7 +344,7 @@ threats:
       另信任操作者在 manifest 的 target_ca_pem 列出的私有 CA；憑證沒有任何受信任 CA 簽署或主機名稱不符時拒絕為 tls_untrusted）；method/path 精確白名單。
       雲端 metadata（169.254.169.254、fd00:ec2::254、GCP fd20:ce::254、100.100.100.200、Azure WireServer 168.63.129.16、Oracle 192.0.0.192，含 IPv4-mapped、IPv4 相容、6to4、Teredo 與 NAT64 寫法）、link-local、unspecified、multicast 與 IPv4 保留位址一律拒絕，
       建立 run 時與每次連線前都檢查（target_transport.py:109-144、241-248；domain.py:193-203）；live 預檢拒絕會連到控制台 origin、
-      VIBEAUDIT_DATABASE_URL 或 lease 資料庫 host:port 的目標（adapters.py:169-201、preflight.py:81-90、api.py:106）。帶測試身分的
+      VIBEAUDIT_DATABASE_URL 或 lease 資料庫 host:port 的目標（adapters.py:170-213、preflight.py:81-90、api.py:106）。帶測試身分的
       請求只送往環境綁定給該憑證的 origin（見 t-probe-key-exfil）。
       殘留：loopback 與私有位址仍允許（本機與內部 staging 需要），本機其他服務、經主機 LAN IP 連到資料庫的情況不在比對範圍；
       不帶身分的請求，目標是否已授權仍依操作者宣告。
@@ -510,10 +510,10 @@ threats:
       會把發現改成 resolved_in_retest，SARIF 也跟著加上 suppression，所以弱 oracle 可以把真的弱點標成已修正。
     mitigation: >-
       evaluate_oracle 本來就要求 positive control 確認每個 canary 存在，且回應的狀態碼在 allowed_statuses 內才判 pass
-      （adapters.py:342-364）。2026-12-18 起，模型設計的 deny_sensitive 案例的 allowed_statuses 只能是 401、403、404
+      （adapters.py:354-376）。2026-12-18 起，模型設計的 deny_sensitive 案例的 allowed_statuses 只能是 401、403、404
       （policy.py:24、150-154）：洩漏只要以 200 送出就只會是 inconclusive，挑哪個 canary 都一樣。canary_absent（AI 案例）的
       正常回應就是 200，不套用這條規則。操作者核准封存案例時可逐案確認模型設計的 oracle（approve-cases 的 oracle_checked，只接受
-      這組案例中模型設計的案例，記進 case_approval 與核准證據；service.py:336-359）；複測的案例中只要有模型設計、未經確認的
+      這組案例中模型設計的案例，記進 case_approval 與核准證據；service.py:349-372）；複測的案例中只要有模型設計、未經確認的
       oracle，全部 pass 也不改發現狀態，紀錄寫明未確認的案例，SARIF 只引用確認過的 pass（closeout.py:104-112；
       reporting.py:101-104、307）。殘留：canary_absent 與已確認的 oracle 仍靠操作者判斷；單一 run 內的 pass 仍計入 run 是否
       completed，也可在操作者駁回發現時引用。
@@ -525,7 +525,7 @@ threats:
     description: 目標回應的文字偽造受信任來源或 collector 綁定；或有資料庫權限者竄改證據。
     mitigation: >-
       collector 綁定需操作者另外註冊，目標文字無法註冊或偽造來源（docs/ARCHITECTURE.md）；匯出前驗證證據雜湊。
-      殘留：雜湊與證據存在同一資料庫（store.py:737-753），不是防竄改。
+      殘留：雜湊與證據存在同一資料庫（store.py:741-757），不是防竄改。
     status: accepted
     gate: G5
   - id: t-sarif-injection
@@ -573,8 +573,8 @@ threats:
     target: a-target-source
     description: raw staging 副本保留受測 repo 的機密檔；處理程序被強制終止後到下次啟動之間仍留在磁碟。
     mitigation: >-
-      whitebox 結束、每次 attempt 結束（finally）與啟動時都會刪除（service.py:83-106、lifecycle.py:118；workflow.py:44）；父目錄 0700；resume 須與凍結摘要相符。
-      data_dir 與 artifacts 目錄設為 0700、evidence 檔 0600；POSIX 上無法設成只有擁有者可存取時拒絕啟動（store.py:40-55、262-265、742）。
+      whitebox 結束、每次 attempt 結束（finally）與啟動時都會刪除（service.py:84-107、lifecycle.py:118；workflow.py:44）；父目錄 0700；resume 須與凍結摘要相符。
+      data_dir 與 artifacts 目錄設為 0700、evidence 檔 0600；POSIX 上無法設成只有擁有者可存取時拒絕啟動（store.py:40-55、262-265、746）。
       殘留：只在 POSIX 強制；Windows 只支援 demo（live 需要 Linux Docker runtime），資料為合成資料，目錄權限依上層目錄的 ACL 繼承。
     status: mitigated
     gate: G2

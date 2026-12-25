@@ -264,7 +264,8 @@ def _session_routes(app,api,console):
         console.sessions[sid]={"csrf":secrets.token_urlsafe(32),"expires":moment+SESSION_SECONDS,"last_seen":moment,
                        "fingerprint":hashlib.sha256(sid.encode()).hexdigest()[:12]}
         response=JSONResponse({"csrf_token":console.sessions[sid]["csrf"],"mode":"local","limitations":LIMITATIONS,"limitations_zh":LIMITATIONS_ZH})
-        response.set_cookie("vibeaudit_session",sid,httponly=True,samesite="strict",max_age=SESSION_SECONDS)
+        secure_cookie=request.url.scheme=="https" or all(o.startswith("https://") for o in console.allowed_origins)
+        response.set_cookie("vibeaudit_session",sid,httponly=True,samesite="strict",secure=secure_cookie,max_age=SESSION_SECONDS)
         return response
 
     @api.post("/session/logout")
@@ -472,7 +473,10 @@ def _probe_route(api,console):
             budget=Budget.model_validate(body["budget"]).model_dump()
         except (KeyError,TypeError,ValueError):
             raise HTTPException(422,"A valid profile and explicit probe budget are required") from None
-        policy={"data_policy":body.get("data_policy"),"allowed_model_origins":body.get("allowed_model_origins",[])}
+        origins=body.get("allowed_model_origins",[])
+        if not isinstance(origins,list) or not all(isinstance(item,str) for item in origins):
+            raise HTTPException(422,"allowed_model_origins must list origin strings")
+        policy={"data_policy":body.get("data_policy"),"allowed_model_origins":origins}
         try:
             return await ModelAnswers.for_probe(profile,budget,policy,console.engine.model_port).probe(profile)
         except ProviderError as exc:
@@ -520,6 +524,7 @@ def create_app(data_dir=None, database_url=None, testing=False, session_token=No
             await asyncio.gather(*pending,return_exceptions=True)
         # A finished attempt whose last save failed is saved now, or a restart would close it as interrupted.
         await asyncio.to_thread(console.engine.flush_unsaved)
+        console.engine.close_runtimes()
         console.store.close()
 
     # The schema is served behind the session; a Swagger page could not load its assets under this CSP.

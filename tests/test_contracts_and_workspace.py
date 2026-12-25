@@ -731,6 +731,38 @@ def test_store_sql_table_holds_only_bound_placeholders_and_differs_by_dialect_al
     sqlite_store.close()
 
 
+def test_probe_rejects_non_string_model_origins_and_https_session_sets_secure_cookie(tmp_path):
+    from fastapi.testclient import TestClient
+    from vibe_audit.api import create_app
+    from vibe_audit.settings import Settings
+
+    app = create_app(data_dir=tmp_path / "http", testing=True)
+    with TestClient(app) as client:
+        token = app.state.session_token
+        session = client.get("/api/session", headers={"X-VibeAudit-Token": token})
+        assert session.status_code == 200
+        csrf = session.json()["csrf_token"]
+        bad = client.post(
+            "/api/models/probe",
+            headers={"X-CSRF-Token": csrf},
+            json={
+                "profile": {"id": "m1", "role": "commander", "provider": "openai_compatible", "model_id": "x", "family": "x", "endpoint": "http://127.0.0.1:11434/v1"},
+                "budget": {"max_seconds": 30, "max_requests": 1, "max_model_calls": 1, "max_tokens": 1000},
+                "data_policy": "cloud_allowed",
+                "allowed_model_origins": [123],
+            },
+        )
+        assert bad.status_code == 422
+        assert bad.json()["detail"] == "allowed_model_origins must list origin strings"
+
+    https_settings = Settings.from_environ({"VIBEAUDIT_UI_ORIGINS": "https://console.local:8443"}, data_dir=tmp_path / "https")
+    https_app = create_app(settings=https_settings, testing=False)
+    with TestClient(https_app, base_url="https://console.local:8443") as client:
+        session = client.get("/api/session", headers={"X-VibeAudit-Token": https_app.state.session_token, "Host": "console.local:8443"})
+        assert session.status_code == 200
+        assert "secure" in session.headers.get("set-cookie", "").lower()
+
+
 @pytest.mark.skipif(os.name != "posix" or (hasattr(os, "geteuid") and os.geteuid() == 0), reason="Needs POSIX permissions that apply to this user")
 def test_unreadable_entries_are_recorded_as_omitted_not_silently_dropped(tmp_path):
     source = tmp_path / "repo"

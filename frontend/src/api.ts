@@ -183,22 +183,34 @@ export async function streamEvents(path: string, onEvent: (name: string) => void
   // Only event names are used. Stop a malformed stream and let polling continue.
   const limit = 65536;
   let buffer = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done || signal.aborted) return;
-    buffer += value;
-    for (let end = buffer.indexOf("\n\n"); end >= 0; end = buffer.indexOf("\n\n")) {
-      if (end > limit) return reader.cancel();
-      const name = buffer
-        .slice(0, end)
-        .split("\n")
-        .find((line) => line.startsWith("event:"))
-        ?.slice(6)
-        .trim();
-      buffer = buffer.slice(end + 2);
-      if (signal.aborted) return;
-      if (name) onEvent(name);
+  const nextBoundary = (text: string) => {
+    const lf = text.indexOf("\n\n");
+    const crlf = text.indexOf("\r\n\r\n");
+    if (lf < 0) return crlf < 0 ? null : { index: crlf, size: 4 };
+    if (crlf < 0 || lf < crlf) return { index: lf, size: 2 };
+    return { index: crlf, size: 4 };
+  };
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done || signal.aborted) return;
+      buffer += value;
+      for (let cut = nextBoundary(buffer); cut; cut = nextBoundary(buffer)) {
+        if (cut.index > limit) return;
+        const name = buffer
+          .slice(0, cut.index)
+          .split(/\r?\n/)
+          .find((line) => line.startsWith("event:"))
+          ?.slice(6)
+          .trim();
+        buffer = buffer.slice(cut.index + cut.size);
+        if (signal.aborted) return;
+        if (name) onEvent(name);
+      }
+      if (buffer.length > limit) return;
     }
-    if (buffer.length > limit) return reader.cancel();
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 }

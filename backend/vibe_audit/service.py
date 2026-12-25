@@ -64,6 +64,7 @@ class Engine:
         # Off unless the operator set a retention window: completed runs past it go before recovery lists and
         # rewrites what is left. Their lease journals go once a runtime opens their lease database (forget_leases).
         self.pruned: set[str]=set()
+        self.pruned_for: dict[str,set[str]]={}
         if run_retention_days > 0:
             self.pruned.update(store.prune_runs((datetime.now(UTC)-timedelta(days=run_retention_days)).isoformat()))
         for run in store.list():
@@ -321,12 +322,24 @@ class Engine:
     def forget_leases(self):
         """Drop the lease journals of deleted runs from every lease database a runtime has opened. A run whose lease
         database is not open yet stays listed until a runtime opens it; a failure is logged and tried again then."""
-        for runtime in list(self.runtimes.values()):
-            for run_id in sorted(self.pruned):
+        for checksum,runtime in list(self.runtimes.items()):
+            done=self.pruned_for.setdefault(checksum,set())
+            for run_id in sorted(self.pruned-done):
                 try:
                     runtime.leases.forget_run(run_id)
                 except Exception as exc:
                     note_failure(f"lease journal of deleted run {run_id}",exc)
+                else:
+                    done.add(run_id)
+
+    def close_runtimes(self):
+        for runtime in list(self.runtimes.values()):
+            leases=getattr(runtime,"leases",None)
+            if leases is not None:
+                try:
+                    leases.close()
+                except Exception:
+                    pass
 
     def approve_cases(self,run_id,receipt,actor,oracle_checked=()):
         """Record the operator's approval of the exact sealed case set, then resume into black-box execution. The API

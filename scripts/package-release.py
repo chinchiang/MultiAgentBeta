@@ -395,7 +395,7 @@ def _tool_image_components(root):
     if dockerfile.count(native_copy) != 1 or "ADD --checksum=sha256:1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8 https://sqlite.org/2026/sqlite-autoconf-3550000.tar.gz /sqlite.tar.gz" not in dockerfile:
         raise ValueError("Missing locked SQLite build")
     dockerfile = dockerfile.replace(native_copy, "")
-    projection = "FROM scratch AS tools-node\nCOPY --from=5 /rootfs/ /\n"
+    projection = "FROM scratch AS tools-node\nCOPY --from=node-deps /rootfs/ /\n"
     if dockerfile.count(projection) != 1:
         raise ValueError("Missing locked Node runtime projection")
     dockerfile = dockerfile.replace(projection, "")

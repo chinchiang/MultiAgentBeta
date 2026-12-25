@@ -544,6 +544,17 @@ class ToolCapabilityTests(unittest.TestCase):
             self.assertRegex(capability["detail"], "[\u4e00-\u9fff]")
             self.assertTrue(capability["detail_en"].isascii() and capability["detail_en"].strip())
 
+    def test_control_plane_target_resolves_hostname_endpoints_against_allowed_ips(self):
+        manifest = {"target_url": "http://10.0.0.5:5432", "allowed_target_ips": ["10.0.0.5"]}
+        with patch.object(
+            adapters.socket,
+            "getaddrinfo",
+            return_value=[(adapters.socket.AF_INET, adapters.socket.SOCK_STREAM, 6, "", ("10.0.0.5", 5432))],
+        ):
+            self.assertEqual(adapters.control_plane_target(manifest, ["postgresql://u:p@db.internal:5432/app"]), "db.internal:5432")
+        with patch.object(adapters.socket, "getaddrinfo", side_effect=OSError("no dns")):
+            self.assertIsNone(adapters.control_plane_target(manifest, ["postgresql://u:p@db.internal:5432/app"]))
+
 
 if __name__ == "__main__":
     unittest.main()

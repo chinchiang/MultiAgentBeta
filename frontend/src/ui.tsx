@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Component, type ReactNode } from "react";
 import { labels, locale, t } from "./i18n";
 import type { Provider } from "./types";
 
@@ -250,4 +250,28 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
       {hint && <small>{hint}</small>}
     </label>
   );
+}
+
+export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+  override render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="connection-card" role="alert">
+        <h1>{t("介面發生非預期錯誤", "The interface encountered an unexpected error")}</h1>
+        <p>
+          {t(
+            "這個畫面暫時無法顯示。請重新載入工作台；已保存的評估與證據不受影響。",
+            "This view could not be rendered. Reload the workbench; saved assessments and evidence are unaffected.",
+          )}
+        </p>
+        <button type="button" className="button primary" onClick={() => window.location.reload()}>
+          {t("重新載入", "Reload")}
+        </button>
+      </div>
+    );
+  }
 }
