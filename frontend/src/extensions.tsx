@@ -491,7 +491,11 @@ export function TraceRegister({ run }: { run: Run }) {
       links: unknown[];
     }>(`/runs/${encodeURIComponent(run.id)}/trace`)
       .then((value) => {
-        if (alive) setData(value);
+        if (alive)
+          setData({
+            entities: Array.isArray(value?.entities) ? value.entities : [],
+            links: Array.isArray(value?.links) ? value.links : [],
+          });
       })
       .catch((e) => {
         if (alive) setError(errorText(e));

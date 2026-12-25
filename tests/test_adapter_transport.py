@@ -365,7 +365,7 @@ def test_parse_origin_is_the_one_reading_every_origin_check_shares():
 
 
 def test_secret_forms_cover_the_escapings_a_target_may_reflect():
-    assert secret_forms('a/b"c') == {'a/b"c', 'a/b\\"c', 'a\\/b\\"c', "a%2Fb%22c"}
+    assert secret_forms('a/b"c') == {'a/b"c', 'a/b\\"c', 'a\\/b\\"c', "a%2Fb%22c", "a%2fb%22c"}
     assert secret_forms("x y") == {"x y", "x%20y"}
     assert secret_forms("") == set()
 

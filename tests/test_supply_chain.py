@@ -1185,6 +1185,19 @@ def test_base_image_sources_and_platform_evidence(tmp_path):
     file.write_text(file.read_text().replace(lock["golang"]["index"], "latest"))
     with pytest.raises(ValueError, match="Base image drift"):
         bases.check(tmp_path)
+    shutil.copyfile(ROOT / "deploy/scanners/Dockerfile.osv", file)
+    rebuild_zap = tmp_path / "deploy/rebuild/Dockerfile.zap"
+    rebuild_zap.write_text(rebuild_zap.read_text().replace(lock["python"]["index"], "latest"))
+    with pytest.raises(ValueError, match="Base image drift in rebuild/Dockerfile.zap"):
+        bases.check(tmp_path)
+    shutil.copyfile(ROOT / "deploy/rebuild/Dockerfile.zap", rebuild_zap)
+    for rel in (".github/workflows/image-audit.yml", ".github/workflows/integration.yml", "docs/LINUX_SETUP.md"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / rel, tmp_path / rel)
+    deb = json.loads((ROOT / "deploy/debian-packages.lock.json").read_text())
+    rebuild_zap.write_text(rebuild_zap.read_text().replace(deb["snapshot"], "20200101T000000Z"))
+    with pytest.raises(ValueError, match="Snapshot drift in rebuild/Dockerfile.zap"):
+        bases.check(tmp_path)
 
 
 def test_debian_status_requires_complete_evidence_and_manual_reassessment():

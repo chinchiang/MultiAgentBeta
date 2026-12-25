@@ -25,22 +25,27 @@ beforeEach(() => {
 afterEach(() => { sessionStorage.clear(); });
 
 describe('the startup token', () => {
-  it('is read from the fragment for /session only, then dropped from the address bar', async () => {
+  it('is read from the fragment on module load and dropped from the address bar immediately', async () => {
     history.replaceState(null, '', '/?x=1#token=abc%20def');
-    const { api } = await fresh();
+    const { api, setCSRF } = await fresh();
+    expect(location.hash).toBe('');
+    expect(location.search).toBe('?x=1');
     fetchMock.mockResolvedValueOnce(json({ csrf_token: 'c1' }));
     await api('/session');
     expect(lastRequest().url).toBe('/api/session');
     expect(lastRequest().headers).toEqual({ 'X-VibeAudit-Token': 'abc def' });
-    expect(location.hash).toBe('');
-    expect(location.search).toBe('?x=1');
-    // A second session exchange still has the token in memory; any other path never sends it.
+    // Before a session succeeds and calls setCSRF, a retry can still use the token; other paths never send it.
     fetchMock.mockResolvedValueOnce(json({ csrf_token: 'c1' }));
     await api('/session');
     expect(lastRequest().headers).toEqual({ 'X-VibeAudit-Token': 'abc def' });
     fetchMock.mockResolvedValueOnce(json({ runs: [] }));
     await api('/runs');
     expect(lastRequest().headers).toEqual({});
+    // Once setCSRF records the established session, the launch token is cleared so reconnect uses X-CSRF-Token.
+    setCSRF('c1');
+    fetchMock.mockResolvedValueOnce(json({ csrf_token: 'c1' }));
+    await api('/session');
+    expect(lastRequest().headers).toEqual({ 'X-CSRF-Token': 'c1' });
   });
 
   it('is forgotten after logout, so the page cannot quietly open a new session', async () => {

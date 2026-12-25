@@ -286,3 +286,27 @@ async def test_an_idle_follower_reads_nothing_after_its_first_read(tmp_path,monk
             await pending
     finally:
         store.close()
+
+
+def test_console_enforces_event_stream_limits_and_releases_slots(tmp_path):
+    from vibe_audit.api import MAX_STREAMS_PER_SESSION, MAX_STREAMS_TOTAL, _Console
+    from vibe_audit.settings import Settings
+
+    store = Store(tmp_path)
+    try:
+        console = _Console(Settings.from_environ({}, data_dir=tmp_path), store, Attempts(), testing=True)
+        for _ in range(MAX_STREAMS_PER_SESSION):
+            assert console.acquire_stream("s1") is True
+        assert console.acquire_stream("s1") is False
+        console.release_stream("s1")
+        assert console.acquire_stream("s1") is True
+        for i in range(2, 6):
+            for _ in range(MAX_STREAMS_PER_SESSION):
+                if console.active_streams < MAX_STREAMS_TOTAL:
+                    assert console.acquire_stream(f"s{i}") is True
+        assert console.active_streams == MAX_STREAMS_TOTAL
+        assert console.acquire_stream("s-extra") is False
+        console.release_stream("s1")
+        assert console.acquire_stream("s-extra") is True
+    finally:
+        store.close()

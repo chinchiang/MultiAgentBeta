@@ -200,7 +200,7 @@ jobs:
           cp runtime-evidence.json "release/$base-runtime.json"
           (cd release && sha256sum "$base-runtime.json" >> "$base.SHA256SUMS")
           digest="$(jq -er '.zap.jar_sha256' deploy/runtime-components.lock.json)"
-          python3 scripts/verify-release.py release "sha256:$digest"
+          python3 scripts/verify-release.py release "sha256:$digest" --enforce-deadlines
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: runtime-evidence-${{ github.sha }}

@@ -200,7 +200,7 @@ def test_credential_helpers_enforce_prefix_reserved_names_url_values_and_bound_m
         "VIBEAUDIT_CUSTOM_MODEL",
         "VIBEAUDIT_SECOND",
     }
-    assert secret_forms('a/b"c') == {'a/b"c', 'a/b\\"c', 'a\\/b\\"c', "a%2Fb%22c"}
+    assert secret_forms('a/b"c') == {'a/b"c', 'a/b\\"c', 'a\\/b\\"c', "a%2Fb%22c", "a%2fb%22c"}
     assert secret_forms("") == set()
 
     # Default environ=None reads os.environ directly.
@@ -248,6 +248,8 @@ def test_redact_credentials_recursively_scrubs_longest_first_and_skips_reserved_
         "longest_first": 'prefix aa-zz-short/with"quote and zz-short suffix',
         "escaped_json": 'aa-zz-short\\/with\\"quote',
         "url_encoded": "aa-zz-short%2Fwith%22quote",
+        "url_encoded_lower": "aa-zz-short%2fwith%22quote",
+        "key_aa-zz-short%2fwith%22quote": "zz-short",
         "bound_models": ["sk-default-bound", b"raw nim-bound-key bytes"],
         "transient": "session/tok+1 and session%2Ftok%2B1",
         "untouched_settings": "/var/lib/vibeaudit and secret-db-setting and https://internal.example/key",
@@ -258,6 +260,8 @@ def test_redact_credentials_recursively_scrubs_longest_first_and_skips_reserved_
         "longest_first": "prefix [REDACTED_CREDENTIAL] and [REDACTED_CREDENTIAL] suffix",
         "escaped_json": "[REDACTED_CREDENTIAL]",
         "url_encoded": "[REDACTED_CREDENTIAL]",
+        "url_encoded_lower": "[REDACTED_CREDENTIAL]",
+        "key_[REDACTED_CREDENTIAL]": "[REDACTED_CREDENTIAL]",
         "bound_models": ["[REDACTED_CREDENTIAL]", b"raw [REDACTED_CREDENTIAL] bytes"],
         "transient": "[REDACTED_CREDENTIAL] and [REDACTED_CREDENTIAL]",
         "untouched_settings": "/var/lib/vibeaudit and secret-db-setting and https://internal.example/key",

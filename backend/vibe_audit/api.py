@@ -44,6 +44,8 @@ LIMITATIONS_ZH=[
 SESSION_SECONDS=28800
 SESSION_IDLE_SECONDS=3600
 MAX_SESSIONS=8
+MAX_STREAMS_PER_SESSION=8
+MAX_STREAMS_TOTAL=32
 # An open progress stream with nothing new still wakes this often: to send a heartbeat, notice its session ended, and
 # read once in case a write told no one.
 HEARTBEAT_SECONDS=15
@@ -52,7 +54,7 @@ MAX_EVENT_CURSOR=2**31-1
 # Each wrong startup token in the last window slows the next wrong answer; the right token is never held back,
 # so another local process cannot lock the operator out. Guessing resistance comes from the token's entropy.
 TOKEN_FAILURE_WINDOW,TOKEN_FAILURE_DELAY,TOKEN_FAILURE_DELAY_MAX=60,0.25,5.0
-SECURITY_HEADERS={"X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}
+SECURITY_HEADERS={"X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}
 
 
 def problem(detail,status_code,headers=None,detail_zh=None):
@@ -91,6 +93,8 @@ class _Console:
         self.engine=engine
         self.progress=ProgressFeed(store,engine)
         self.sessions={}
+        self.active_streams=0
+        self.session_streams:dict[str,int]={}
         self.token_failures=deque()
         # Wrong guesses wait in turn, so parallel requests cannot share one delay.
         self.token_gate=asyncio.Lock()
@@ -116,6 +120,21 @@ class _Console:
 
     def csrf_matches(self,request,session):
         return secrets.compare_digest(request.headers.get("x-csrf-token","").encode(),session["csrf"].encode())
+
+    def acquire_stream(self,sid:str)->bool:
+        if self.active_streams>=MAX_STREAMS_TOTAL or self.session_streams.get(sid,0)>=MAX_STREAMS_PER_SESSION:
+            return False
+        self.active_streams+=1
+        self.session_streams[sid]=self.session_streams.get(sid,0)+1
+        return True
+
+    def release_stream(self,sid:str)->None:
+        self.active_streams=max(0,self.active_streams-1)
+        remaining=self.session_streams.get(sid,0)-1
+        if remaining>0:
+            self.session_streams[sid]=remaining
+        else:
+            self.session_streams.pop(sid,None)
 
     async def guard(self,request):
         if request.headers.get("host","") not in self.allowed_hosts:
@@ -382,22 +401,28 @@ def _run_routes(api,console):
             cursor=min(max(0,int(request.headers.get("last-event-id","0"))),MAX_EVENT_CURSOR)
         except ValueError:
             cursor=0
+        sid=request.cookies.get("vibeaudit_session","")
+        if not console.acquire_stream(sid):
+            raise HTTPException(429,"Too many active event streams")
         async def stream():
-            async with aclosing(console.progress.follow(run_id,cursor,HEARTBEAT_SECONDS)) as updates:
-                async for update in updates:
-                    # Recheck the session before sending each batch, including an idle heartbeat.
-                    if console.current_session(request) is None:
-                        yield "event: expired\ndata: {}\n\n"
-                        return
-                    if await request.is_disconnected():
-                        return
-                    for event in update.events:
-                        yield f"id: {event['seq']}\nevent: progress\ndata: {json.dumps(event,ensure_ascii=False)}\n\n"
-                    if update.ended:
-                        yield "event: done\ndata: {}\n\n"
-                        return
-                    if not update.events:
-                        yield ": heartbeat\n\n"
+            try:
+                async with aclosing(console.progress.follow(run_id,cursor,HEARTBEAT_SECONDS)) as updates:
+                    async for update in updates:
+                        # Recheck the session before sending each batch, including an idle heartbeat.
+                        if console.current_session(request) is None:
+                            yield "event: expired\ndata: {}\n\n"
+                            return
+                        if await request.is_disconnected():
+                            return
+                        for event in update.events:
+                            yield f"id: {event['seq']}\nevent: progress\ndata: {json.dumps(event,ensure_ascii=False)}\n\n"
+                        if update.ended:
+                            yield "event: done\ndata: {}\n\n"
+                            return
+                        if not update.events:
+                            yield ": heartbeat\n\n"
+            finally:
+                console.release_stream(sid)
         return StreamingResponse(stream(),media_type="text/event-stream")
 
     @api.get("/runs/{run_id}/evidence/{artifact_id}")

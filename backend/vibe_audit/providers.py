@@ -23,7 +23,13 @@ from urllib.parse import urlsplit
 import httpx
 
 from .adapters import format_origin, parse_bindings, parse_origin
-from .target_transport import CREDENTIAL_ORIGINS_ENV, DEFAULT_CREDENTIAL_ORIGINS, credential_env_allowed
+from .target_transport import (
+    CREDENTIAL_ORIGINS_ENV,
+    DEFAULT_CREDENTIAL_ORIGINS,
+    credential_env_allowed,
+    target_ip_refused,
+    unmapped_ip,
+)
 
 MAX_ATTEMPTS = 2
 MAX_RESPONSE_BYTES = 512 * 1024
@@ -33,7 +39,8 @@ _PROVIDERS = {"openai", "anthropic", "nvidia_nim", "openai_compatible", "bedrock
 _BEDROCK_ENDPOINT = re.compile(r"https://bedrock-runtime(?:-fips)?\.((?:[a-z]{2}(?:-gov)?-[a-z]+-\d))\.amazonaws\.com/?")
 BEDROCK_PROFILES_ENV = "VIBEAUDIT_BEDROCK_PROFILES"
 # HTTP statuses that answer without serving the request: rejected before it ran, rate limited, or a server error.
-UNSERVED_STATUSES = frozenset({400, 401, 403, 404, 413, 422, 429, *range(500, 600)})
+# 502 Bad Gateway and 504 Gateway Timeout stay out: an upstream provider may still have billed before the gateway timed out.
+UNSERVED_STATUSES = frozenset({400, 401, 403, 404, 413, 422, 429, *(s for s in range(500, 600) if s not in {502, 504})})
 _TOKENIZERS = {
     "https://openaipublic.blob.core.windows.net/encodings/cl100k_base.tiktoken": "223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7",
     "https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken": "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d",
@@ -322,7 +329,8 @@ async def _resolve_model_ip(endpoint: str) -> str:
     _, host, port = parse_origin(endpoint, allow_path=True)
     try:
         literal = ipaddress.ip_address(host)
-        if not literal.is_global and not literal.is_loopback:
+        unmapped = unmapped_ip(literal)
+        if target_ip_refused(literal) or (not unmapped.is_global and not literal.is_loopback):
             raise ProviderError("Model endpoint IP must be global or explicit loopback", code="origin_denied")
         return str(literal)
     except ValueError:
@@ -331,7 +339,7 @@ async def _resolve_model_ip(endpoint: str) -> str:
         addresses = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
         # IPv4 first, in numeric order, like target pinning: many hosts (WSL2 NAT among them) lack IPv6 routes.
         ips = sorted({ipaddress.ip_address(item[4][0]) for item in addresses}, key=lambda ip: (ip.version, int(ip)))
-        if not ips or any(not ip.is_global for ip in ips):
+        if not ips or any(target_ip_refused(ip) or not unmapped_ip(ip).is_global for ip in ips):
             raise ProviderError("Model DNS resolved outside globally routable addresses", code="origin_denied")
         return str(ips[0])
     except (OSError, ValueError):

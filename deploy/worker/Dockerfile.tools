@@ -24,7 +24,7 @@ RUN pip install --require-hashes --only-binary=:all: -r /opt/build.lock \
  && pip freeze > /opt/python-tool-versions.lock.txt
 WORKDIR /opt/vibe-tools
 RUN npm init -y \
- && npm install --save-exact --no-audit --no-fund playwright@1.63.0 promptfoo@0.126.0 \
+ && npm install --ignore-scripts --save-exact --no-audit --no-fund playwright@1.63.0 promptfoo@0.126.0 \
  && ln -s /opt/vibe-tools/node_modules/.bin/promptfoo /usr/local/bin/promptfoo \
  && npm cache clean --force
 RUN mkdir -p /node_modules \

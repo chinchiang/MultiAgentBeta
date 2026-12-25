@@ -67,7 +67,7 @@ jobs:
           echo "### Backend coverage (Python 3.12, Docker-only tests skipped)" >> "$GITHUB_STEP_SUMMARY"
           python -m coverage report --format=markdown --skip-covered >> "$GITHUB_STEP_SUMMARY"
       # The console's SSR/API contract smoke against a real backend on loopback, as scripts/verify-linux.sh runs it.
-      - run: npm ci
+      - run: npm ci --ignore-scripts --no-audit
         working-directory: frontend
       - run: VIBEAUDIT_PYTHON="$(command -v python)" sh scripts/contract-smoke.sh
 
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: npm ci
+      - run: npm ci --ignore-scripts --no-audit
         working-directory: frontend
       - run: npm run typecheck
         working-directory: frontend

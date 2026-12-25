@@ -33,7 +33,7 @@ BOUNDED = "Snapshot is bounded; route extraction and secret redaction are heuris
 UNREDACTED = "Operator-declared test literals left unredacted"
 _TEXT_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".yaml", ".yml", ".toml", ".md", ".html", ".css", ".sql", ".txt", ".go", ".rs", ".java", ".cs", ".php", ".rb", ".tf", ".sh", ".ps1"}
 _SECRET_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx", ".crt", ".cer"}
-_SECRET_NAMES = {"credentials", "credentials.json", "credential.json", "secrets.json", "secrets.yaml", "secrets.yml", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", ".npmrc", ".pypirc", ".netrc", "service-account.json", "service_account.json"}
+_SECRET_NAMES = {"credentials", "credentials.json", "credential.json", "secrets.json", "secrets.yaml", "secrets.yml", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", ".npmrc", ".pypirc", ".netrc", ".pgpass", ".my.cnf", ".dockercfg", "kubeconfig", "terraform.tfvars", "service-account.json", "service_account.json"}
 _PRIVATE_KEY = re.compile(r"-----BEGIN [^-\r\n]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [^-\r\n]*PRIVATE KEY(?: BLOCK)?-----|\Z)", re.S)
 # Short forms count only as a whole name segment (DB_PASS, smtp-pwd), so bypass or compass stay readable.
 _SECRET_WORDS = (r"api[_-]?key|password|passwd|secret|access[_-]?token|auth[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key"  # noqa: S105  (a pattern of secret names to redact, not a secret)
@@ -99,6 +99,8 @@ _AUTH_DIGEST = re.compile(r"""(?i)((?<![A-Za-z0-9_-])(?:proxy[_-]|x[_-]|http_)?a
 # Any scheme: postgres://, mongodb+srv://, redis://:password@ and so on. The bounded scheme
 # keeps runs like a.a.a.a from being rescanned after every dot.
 _URL_AUTH = re.compile(r"(?i)\b([a-z][a-z0-9+.-]{0,63}://)[^/\s:@]*:[^/\s@]+@")
+# Query-string credentials (?api_key=..., &access_token=..., &sig=...) without backtracking.
+_URL_QUERY_SECRET = re.compile(rf"(?i)([?&](?:{_SECRET_WORDS}|token|key|sig)=)([^&#\s\"'`]+)")
 # A Kubernetes Secret keeps every value under data: (base64) or stringData: (plain), whatever the key is named
 # (tls.key, .dockerconfigjson, config.yaml). Only a YAML document whose top-level kind is Secret is touched, so a
 # ConfigMap's data stays readable. Group 1 is the section's name line, group 2 its indented block.
@@ -165,6 +167,7 @@ def redact_text(text: str, keep: frozenset[str] = frozenset()) -> str:
     text = _BEARER.sub(lambda m: kept(m[0][len(m[1]):], m[1] + "[REDACTED]", m[0]), text)
     text = _AUTH_HEADER.sub(lambda m: kept(m[0][len(m[1]):], m[1] + "[REDACTED]", m[0]), text)
     text = _AUTH_DIGEST.sub(lambda m: kept(m[3], m[1] + "[REDACTED]", m[0]), text)
+    text = _URL_QUERY_SECRET.sub(lambda m: kept(m[2], m[1] + "[REDACTED]", m[0]), text)
     return _URL_AUTH.sub(lambda m: m[1] + "[REDACTED]@", text)
 
 
@@ -240,6 +243,7 @@ def _secret_path(path: Path) -> bool:
     name = path.name.lower()
     return (name.startswith(".env") or name in _SECRET_NAMES
             or path.suffix.lower() in _SECRET_SUFFIXES
+            or name.endswith(".auto.tfvars")
             or any(word in name for word in ("credentials", "service-account", "service_account", "private-key", "private_key"))
             or name.startswith(("secret.", "secrets.")))
 

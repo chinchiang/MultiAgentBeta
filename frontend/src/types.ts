@@ -101,6 +101,7 @@ export interface RunInput {
   deployment_header?: string | null;
   parent_finding_ids?: string[];
   unredacted_literals?: string[];
+  target_ca_pem?: string;
 }
 export interface AuditEvent {
   seq: number;
