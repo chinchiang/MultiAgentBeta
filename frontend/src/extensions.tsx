@@ -144,6 +144,9 @@ export function ProjectControls({
 
 // Every agent's preset picker shows the same list, so one request serves all of them until a preset is saved.
 let presetRequest: Promise<{ models: ModelProfile[] }> | null = null;
+export function clearModelPresetCache() {
+  presetRequest = null;
+}
 function loadPresets() {
   presetRequest ??= api<{ models: ModelProfile[] }>("/models").catch((error) => {
     presetRequest = null;

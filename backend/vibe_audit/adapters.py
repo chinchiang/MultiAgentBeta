@@ -13,6 +13,7 @@ import ipaddress
 import json
 import os
 import shutil
+import socket
 from urllib.parse import urlsplit
 
 # The transport holds each request to the request rules (request_rules) and pinned target transport (target_transport).
@@ -193,8 +194,19 @@ def control_plane_target(manifest, endpoints):
             address = None
         if other == "localhost" or (address is not None and address.is_loopback):
             hit = any(item.is_loopback for item in ips)
+        elif address is not None:
+            hit = address in ips
         else:
-            hit = address in ips if address is not None else other == host
+            hit = other == host
+            if not hit:
+                try:
+                    resolved = {
+                        _target_transport.unmapped_ip(ipaddress.ip_address(entry[4][0]))
+                        for entry in socket.getaddrinfo(other, port, type=socket.SOCK_STREAM)
+                    }
+                    hit = bool(resolved & ips)
+                except (OSError, ValueError):
+                    pass
         if hit:
             # Never echo the URL itself: a database URL can carry its password.
             return f"[{other}]:{port}" if ":" in other else f"{other}:{port}"

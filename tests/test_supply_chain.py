@@ -562,7 +562,7 @@ def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
         tool_sbom_with(tmp_path, lambda text: text.replace(NODE_COPY, NODE_COPY.replace("--from=node", "--from=busybox:1")))
     # A FROM or a COPY --from it cannot read is refused rather than skipped, so no stage passes for the image unseen.
     with pytest.raises(ValueError, match="cannot read the FROM"):
-        tool_sbom_with(tmp_path, lambda text: re.sub(r"^(FROM \S+python@\S+)$", r"\1 AS", text, flags=re.M))
+        tool_sbom_with(tmp_path, lambda text: re.sub(r"^(FROM \S+python@\S+) AS node-deps$", r"\1 AS", text, flags=re.M))
     with pytest.raises(ValueError, match="JSON form"):
         tool_sbom_with(tmp_path, lambda text: text.replace(NODE_COPY, 'COPY --from=node ["/usr/local/bin/node", "/usr/local/bin/node"]\n'))
     with pytest.raises(ValueError, match="stage 0"):
@@ -570,7 +570,7 @@ def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
     # A FROM by tag would let the SBOM take another stage for the image, or name an image that a rebuild can change.
     # A FROM that builds on an earlier stage is no image of its own; the error says so instead of calling it unpinned.
     with pytest.raises(ValueError, match="FROM node builds on the earlier stage node"):
-        tool_sbom_with(tmp_path, lambda text: re.sub(r"^FROM \S+python@\S+$", "FROM node AS again", text, flags=re.M))
+        tool_sbom_with(tmp_path, lambda text: re.sub(r"^FROM \S+python@\S+ AS node-deps$", "FROM node AS again", text, flags=re.M))
     # A version that is not one, whatever form of ARG wrote it, would put a wrong version in the SBOM.
     for value in ("${V}", '"1.2.3 x"', "latest"):
         with pytest.raises(ValueError, match=r"not a version such as 1\.2\.3"):
@@ -583,7 +583,7 @@ def test_the_tool_image_sbom_says_what_its_dockerfile_lacks(tmp_path):
     # A comment that mentions from= is no instruction.
     assert tool_sbom_with(tmp_path, lambda text: text.replace(NODE_COPY, NODE_COPY + "# see COPY --from=node above\n")) == release().tools_sbom()
     with pytest.raises(ValueError, match="python:3.12-slim is not pinned by digest"):
-        tool_sbom_with(tmp_path, lambda text: re.sub(r"^FROM \S+python@\S+$", "FROM python:3.12-slim", text, flags=re.M))
+        tool_sbom_with(tmp_path, lambda text: re.sub(r"^FROM \S+python@\S+ AS node-deps$", "FROM python:3.12-slim AS node-deps", text, flags=re.M))
 
 
 @pytest.mark.parametrize("allowed,value,installs", [
@@ -764,9 +764,9 @@ def test_the_tool_image_recipe_builds_from_the_images_its_locked_build_does():
     # Two files that both read as no FROM at all would otherwise compare equal.
     assert locked
     # The native build stages do not participate in the amd64 lock refresh.
-    assert [alias for _, _, alias in locked] == ["node", "buildpython", "base2048", "python-deps", ""]
+    assert [alias for _, _, alias in locked] == ["node", "buildpython", "base2048", "python-deps", "node-deps"]
     assert locked[1][1] == locked[-2][1] == locked[-1][1]
-    assert pinned_froms("Dockerfile.tools") == [locked[0], locked[-1]]
+    assert [(flags, image) for flags, image, _ in pinned_froms("Dockerfile.tools")] == [locked[0][:2], locked[-1][:2]]
 
 
 def test_build_checks_both_node_and_build_only_npm_versions():

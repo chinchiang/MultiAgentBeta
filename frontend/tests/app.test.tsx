@@ -359,9 +359,41 @@ it('bounds reads during a burst, backs off through outages and polls for a simul
   }
 }, 15000);
 
-it('opens the supply-chain dashboard in the authenticated console', async () => {
+it('opens the supply-chain dashboard in the authenticated console and when offline', async () => {
   serveWith(base as unknown as Run, []);
+  const { unmount } = render(<App />);
+  fireEvent.click(await screen.findByRole('button', {name: '供應鏈治理'}));
+  expect(await screen.findByRole('heading', {name: '供應鏈風險'})).toBeTruthy();
+  unmount();
+  serve.mockRejectedValue(new Error('offline'));
   render(<App />);
   fireEvent.click(await screen.findByRole('button', {name: '供應鏈治理'}));
   expect(await screen.findByRole('heading', {name: '供應鏈風險'})).toBeTruthy();
+});
+
+it('expands sidebar beyond 8 assessments and catches render errors in ErrorBoundary', async () => {
+  const many = Array.from({ length: 10 }, (_, i) => named(`run-${i}`, `Run ${i}`));
+  serveRuns(many);
+  const { unmount } = render(<App />);
+  expect(await screen.findByRole('button', { name: '顯示全部 (10)' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Run 9/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '顯示全部 (10)' }));
+  expect(screen.getByRole('button', { name: /Run 9/ })).toBeTruthy();
+  unmount();
+
+  const { ErrorBoundary } = await import('../src/ui');
+  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  function Boom(): never {
+    throw new Error('boom');
+  }
+  try {
+    render(
+      <ErrorBoundary>
+        <Boom />
+      </ErrorBoundary>,
+    );
+    expect(screen.getByRole('alert').textContent).toContain('介面發生非預期錯誤');
+  } finally {
+    errSpy.mockRestore();
+  }
 });

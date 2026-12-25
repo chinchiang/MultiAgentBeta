@@ -140,6 +140,12 @@ button {
   align-items: center;
   gap: 11px;
   padding: 0 9px;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
   font-size: 21px;
   font-weight: 650;
   letter-spacing: -0.6px;

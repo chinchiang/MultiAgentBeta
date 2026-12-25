@@ -177,7 +177,7 @@ describe('download', () => {
 describe('streamEvents', () => {
   it('reports each event name as it arrives, across chunk boundaries, and stops at the end of the stream', async () => {
     const { streamEvents } = await fresh();
-    const chunks = ['event: progress\ndata: {}\n\nevent: prog', 'ress\ndata: {}\n\n: comment\n\nevent: done\n\n'];
+    const chunks = ['event: progress\r\ndata: {}\r\n\r\nevent: prog', 'ress\ndata: {}\n\n: comment\n\nevent: done\n\n'];
     const body = new ReadableStream({ start(controller) { for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk)); controller.close(); } });
     fetchMock.mockResolvedValueOnce(new Response(body, { status: 200 }));
     const names: string[] = [];

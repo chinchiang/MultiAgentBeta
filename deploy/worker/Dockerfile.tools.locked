@@ -54,7 +54,7 @@ WORKDIR /tmp
 USER 65533:65533
 ENTRYPOINT ["python3"]
 
-FROM public.ecr.aws/docker/library/python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+FROM public.ecr.aws/docker/library/python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS node-deps
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 # Node ships in the image. npm is mounted only while installing the pinned closure.
 ARG NODE_VERSION=24.24.0
@@ -76,7 +76,7 @@ RUN --network=none python3 -I /runtime.py --node
 RUN --network=none python3 -I /glibc.py project
 
 FROM scratch AS tools-node
-COPY --from=5 /rootfs/ /
+COPY --from=node-deps /rootfs/ /
 ENV PATH=/usr/local/bin
 ENV HOME=/tmp DO_NOT_TRACK=1 PROMPTFOO_DISABLE_TELEMETRY=1
 WORKDIR /tmp

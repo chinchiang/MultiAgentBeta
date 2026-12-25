@@ -358,6 +358,10 @@ class Store:
             # connection; inside one the statements before it are lost with the connection, so the error stands.
             if self.transacting:
                 raise
+            try:
+                self.conn.close()
+            except Exception:
+                pass
             self.conn = self._connect()
             # Whatever dropped this connection most likely ended the lock's session too.
             self.confirm_controller()

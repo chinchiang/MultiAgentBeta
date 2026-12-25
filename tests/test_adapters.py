@@ -544,6 +544,37 @@ class ToolCapabilityTests(unittest.TestCase):
             self.assertRegex(capability["detail"], "[\u4e00-\u9fff]")
             self.assertTrue(capability["detail_en"].isascii() and capability["detail_en"].strip())
 
+    def test_control_plane_target_resolves_hostname_endpoints_against_allowed_ips(self):
+        manifest = {"target_url": "http://10.0.0.5:5432", "allowed_target_ips": ["10.0.0.5"]}
+        with patch.object(
+            adapters.socket,
+            "getaddrinfo",
+            return_value=[
+                (adapters.socket.AF_INET, adapters.socket.SOCK_STREAM, 6, "", ("10.0.0.9", 5432)),
+                (adapters.socket.AF_INET6, adapters.socket.SOCK_STREAM, 6, "", ("::ffff:10.0.0.5", 5432, 0, 0)),
+            ],
+        ) as resolve:
+            self.assertEqual(adapters.control_plane_target(manifest, ["postgresql://u:p@db.internal:5432/app"]), "db.internal:5432")
+            resolve.assert_called_once_with("db.internal", 5432, type=adapters.socket.SOCK_STREAM)
+        with patch.object(
+            adapters.socket,
+            "getaddrinfo",
+            return_value=[(adapters.socket.AF_INET, adapters.socket.SOCK_STREAM, 6, "", ("10.0.0.9", 5432))],
+        ):
+            self.assertIsNone(adapters.control_plane_target(manifest, ["postgresql://u:p@db.internal:5432/app"]))
+        with patch.object(adapters.socket, "getaddrinfo", side_effect=OSError("no dns")):
+            self.assertIsNone(adapters.control_plane_target(manifest, ["postgresql://u:p@db.internal:5432/app"]))
+        with patch.object(
+            adapters.socket,
+            "getaddrinfo",
+            return_value=[(adapters.socket.AF_INET, adapters.socket.SOCK_STREAM, 6, "", ("not-an-ip", 5432))],
+        ):
+            self.assertIsNone(adapters.control_plane_target(manifest, ["postgresql://u:p@db.internal:5432/app"]))
+        same_host = {"target_url": "http://db.internal:5432", "allowed_target_ips": ["10.0.0.9"]}
+        with patch.object(adapters.socket, "getaddrinfo", side_effect=AssertionError("should not resolve")) as resolve:
+            self.assertEqual(adapters.control_plane_target(same_host, ["postgresql://u:p@db.internal:5432/app"]), "db.internal:5432")
+            resolve.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { SessionEnded, api, forgetStartupToken, onSessionEnded, setCSRF } from "./api";
 import { useRunProgress } from "./useRunProgress";
-import { Governance } from "./governance";
 import { CapabilitiesView } from "./capabilities";
 import { CreateForm } from "./create-form";
+import { clearModelPresetCache } from "./extensions";
 import { setLang, t, useLang } from "./i18n";
 import { loadMessages } from "./messages";
 import { RunDetail, type RunAction, type RunActionOptions } from "./run-detail";
 import type { Capabilities, Run, RunInput, RunSummary, Session } from "./types";
 import { Icon, STATUS, date } from "./ui";
+
+const Governance = lazy(() => import("./governance").then((m) => ({ default: m.Governance })));
 
 // The shell: session, run list, navigation between views, and the live refresh of the selected run.
 // confirm/prompt are injectable so tests can drive the action() dialogs; they default to the browser's own.
@@ -29,6 +31,7 @@ export default function App({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [connecting, setConnecting] = useState(true);
+  const [showAllRuns, setShowAllRuns] = useState(false);
   // The run the operator last chose: a reply about any other run updates only the sidebar.
   const wanted = useRef<string | null>(null);
   const syncRun = useCallback((run: Run) => {
@@ -69,6 +72,7 @@ export default function App({
   }, [syncRun]);
   // A logout and a session the service ended leave the same screen: nothing loaded, and the startup-URL card.
   const signedOut = useCallback((message: string) => {
+    clearModelPresetCache();
     setSession(null);
     setRuns([]);
     wanted.current = null;
@@ -185,14 +189,7 @@ export default function App({
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <a
-          className="brand"
-          href="#"
-          onClick={(e) => {
-            e.preventDefault();
-            setView("runs");
-          }}
-        >
+        <button type="button" className="brand" onClick={() => setView("runs")}>
           <span className="brand-mark">
             <Icon name="shield" size={25} />
           </span>
@@ -200,7 +197,7 @@ export default function App({
             Vibe Audit<small>{t("安全驗證工作台", "Security Workbench")}</small>
           </span>
           <span className="version">0.2.2</span>
-        </a>
+        </button>
         <div className="workspace-tag">
           <span className="live-dot" /> LOCAL WORKSPACE
         </div>
@@ -241,7 +238,7 @@ export default function App({
         </nav>
         <div className="sidebar-label">{t("最近的評估", "Recent assessments")}</div>
         <div className="recent-list">
-          {runs.slice(0, 8).map((run) => (
+          {(showAllRuns ? runs : runs.slice(0, 8)).map((run) => (
             <button
               key={run.id}
               className={`recent ${selected?.id === run.id && view === "runs" ? "selected" : ""}`}
@@ -257,6 +254,13 @@ export default function App({
               </span>
             </button>
           ))}
+          {runs.length > 8 && (
+            <button type="button" className="button secondary small" onClick={() => setShowAllRuns((prev) => !prev)}>
+              {showAllRuns
+                ? t("只顯示前 8 筆", "Show top 8")
+                : t(`顯示全部 (${runs.length})`, `Show all (${runs.length})`)}
+            </button>
+          )}
           {!runs.length && (
             <p className="sidebar-empty">
               {t("每一次評估，都留下", "Every assessment leaves")}
@@ -339,7 +343,13 @@ export default function App({
               </button>
             </div>
           )}
-          {!session && !connecting ? (
+          {view === "governance" ? (
+            <Suspense
+              fallback={<p className="panel-copy">{t("載入供應鏈風險中…", "Loading supply chain risks...")}</p>}
+            >
+              <Governance />
+            </Suspense>
+          ) : !session && !connecting ? (
             <div className="connection-card">
               <Icon name="pulse" size={38} />
               <h1>{t("等待本地服務", "Waiting for the local service")}</h1>
@@ -363,8 +373,6 @@ export default function App({
                   : window.location.host || t("本機服務", "Local service")}
               </code>
             </div>
-          ) : view === "governance" ? (
-            <Governance />
           ) : view === "create" ? (
             <CreateForm onCreate={createRun} busy={busy === "create"} connected={!!session} />
           ) : view === "capabilities" ? (

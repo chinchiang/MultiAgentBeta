@@ -120,6 +120,10 @@ class LeaseStore:
             # Outside a transaction the statement is repeated once on a new connection; inside one prior statements were lost.
             if self.transacting:
                 raise
+            try:
+                self.conn.close()
+            except Exception:
+                pass
             self.conn = self._connect()
             return self.conn.execute(query, args)
 
