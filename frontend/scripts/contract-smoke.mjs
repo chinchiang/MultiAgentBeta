@@ -120,6 +120,10 @@ const ui = compile(await readFile(resolve(root, 'src/ui.tsx'), 'utf8'), 'ui.tsx'
 const screens = { './api': api, './extensions': extensions, './i18n': i18n, './messages': messages, './ui': ui };
 const runDetail = compile(await readFile(resolve(root, 'src/run-detail.tsx'), 'utf8'), 'run-detail.tsx', screens);
 const createForm = compile(await readFile(resolve(root, 'src/create-form.tsx'), 'utf8'), 'create-form.tsx', screens);
+const governance = compile(await readFile(resolve(root, 'src/governance.tsx'), 'utf8'), 'governance.tsx', {
+  './i18n': i18n, './governance.css': {},
+  './governance-baseline.json': JSON.parse(await readFile(resolve(root, 'src/governance-baseline.json'), 'utf8')),
+});
 const capabilitiesView = compile(await readFile(resolve(root, 'src/capabilities.tsx'), 'utf8'), 'capabilities.tsx', screens);
 const components = { ...ui, ...runDetail, ...createForm, ...capabilitiesView };
 const source = await readFile(resolve(root, 'src/App.tsx'), 'utf8');
@@ -128,7 +132,7 @@ const source = await readFile(resolve(root, 'src/App.tsx'), 'utf8');
 // smoke applies the same substitution before compiling. The shell is compiled
 // so that a broken import there fails the smoke too.
 const progress = compile(await readFile(resolve(root, 'src/useRunProgress.ts'), 'utf8'), 'useRunProgress.ts', { './api': api, './i18n': i18n });
-const app = compile(source.replace(/import\.meta\.env\.\w+/g, 'false'), 'App.tsx', { ...screens, './useRunProgress': progress, './capabilities': capabilitiesView, './create-form': createForm, './run-detail': runDetail });
+const app = compile(source.replace(/import\.meta\.env\.\w+/g, 'false'), 'App.tsx', { ...screens, './governance': governance, './useRunProgress': progress, './capabilities': capabilitiesView, './create-form': createForm, './run-detail': runDetail });
 assert.equal(typeof app.default, 'function', 'App.tsx must export the shell component.');
 const noop = () => {};
 const render = (component, props) => renderToStaticMarkup(React.createElement(component, props));
@@ -146,7 +150,9 @@ assert(render(components.CreateForm, { onCreate: async () => {}, busy: false, co
 assert(render(components.CapabilitiesView, { capabilities, session }).includes('已知限制'));
 assert(render(components.CapabilitiesView, { capabilities, session }).includes(capabilities.limitations_zh[0]));
 // The same components in the English interface: interface labels switch, and none of the Chinese ones remain.
+assert(render(governance.Governance, {}).includes('供應鏈風險'));
 i18n.setLang('en');
+assert(render(governance.Governance, {}).includes('Supply chain risks'));
 for (const tab of tabs) {
   const html = render(components.RunDetail, { run, tab, setTab: noop, action: async () => {}, busy: '' });
   assert(html.includes('Synthetic demo · not a real security assessment'), `Missing English synthetic banner in ${tab}`);
