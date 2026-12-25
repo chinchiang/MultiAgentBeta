@@ -85,7 +85,7 @@ flowchart TB
 | 證據寫入與 job 帳本 | `store.py`、`traceability.py`；`api.py` 匯出時核對證據，失敗回傳 409。`reporting.py` 分別呈現流程、涵蓋程度與證據完整性 |
 | raw 私密 staging／脫敏快照 | `staging.py` 建立兩份副本。Gitleaks 讀完整副本，Semgrep、OSV 讀排除機密檔的副本。`snapshot.py` 從完整副本產生脫敏快照 |
 | 唯讀白箱掃描 worker | `sandbox.py`、`worker_runtime.py` 的 `run_scanner`、`deploy/scanners/`；掃描器輸入與 provisioning 資源的釘選在 `resource_manifest.py` |
-| Docker 黑箱 worker | `worker_entry.py`、`tool_runners.py`、`fixture_steps.py`、`deploy/worker/` |
+| Docker 黑箱 worker | `container_worker.py`、`worker_entry.py`、`tool_runners.py`、`fixture_steps.py`、`deploy/worker/` |
 | 核准的 staging 目標 | 操作者提供；合成目標在 `fixtures/` |
 | 圖外的支援模組 | `settings.py`（後端程序的 VIBEAUDIT_* 設定）、`messages.py`（固定英文訊息的中文）、`diagnostics.py`（只寫在本機的失敗原因）、`benchmark.py`（預算對齊的比較基準）、`benchmark_matching.py`（benchmark 發現的盲審比對） |
 
@@ -226,7 +226,7 @@ Each node above maps to code in `backend/vibe_audit/` (or the named directory). 
 | Evidence writer and job ledger | `store.py`, `traceability.py`; `api.py` rechecks evidence on export and returns 409 on failure. `reporting.py` separates workflow, coverage and evidence integrity |
 | Raw private staging / redacted snapshot | `staging.py` builds a full copy for Gitleaks and a second copy excluding secret files for Semgrep and OSV. `snapshot.py` redacts the full copy for models |
 | Read-only whitebox scanner worker | `sandbox.py`, `run_scanner` in `worker_runtime.py`, `deploy/scanners/`; scanner inputs and provisioning resources pinned in `resource_manifest.py` |
-| Docker blackbox worker | `worker_entry.py`, `tool_runners.py`, `fixture_steps.py`, `deploy/worker/` |
+| Docker blackbox worker | `container_worker.py`, `worker_entry.py`, `tool_runners.py`, `fixture_steps.py`, `deploy/worker/` |
 | Approved staging target | Supplied by the operator; synthetic targets in `fixtures/` |
 | Supporting modules outside the diagram | `settings.py` (the backend process's VIBEAUDIT_* settings), `messages.py` (Chinese wording of the fixed English messages), `diagnostics.py` (failure reasons kept only on this machine), `benchmark.py` (the budget-matched benchmark), `benchmark_matching.py` (blind-review matching of benchmark findings) |
 

@@ -147,7 +147,8 @@ MultiAgentBeta/
 │   ├── fixture_steps.py           #   共用的請求序列與觀察結果
 │   ├── effect_collector.py        #   獨立事件序列與 sink 收據
 │   ├── worker_runtime.py          #   controller ＋ 獨立 supervisor、run_scanner、run_case
-│   ├── worker_entry.py            #   supervisor 與 Docker worker 的進入點、Unix socket relay
+│   ├── worker_entry.py            #   主機端 supervisor、Docker API 與 Unix socket broker
+│   ├── container_worker.py        #   容器內最小執行進入點與 loopback HTTP relay
 │   ├── tool_runners.py            #   黑箱工具固定執行：ZAP／Schemathesis／Playwright／promptfoo／PyRIT
 │   ├── lease.py                   #   capability／lease 帳本、續約與撤銷
 │   ├── store.py / traceability.py #   PostgreSQL／SQLite 儲存、版本化實體與證據連結
@@ -378,7 +379,8 @@ MultiAgentBeta/
 │   ├── fixture_steps.py           #   Shared request sequences and observations
 │   ├── effect_collector.py        #   independent event sequence and sink receipts
 │   ├── worker_runtime.py          #   controller + independent supervisor, run_scanner, run_case
-│   ├── worker_entry.py            #   supervisor and Docker worker entry points, Unix socket relay
+│   ├── worker_entry.py            #   host supervisor, Docker API and Unix socket broker
+│   ├── container_worker.py        #   minimal in-container worker entry point and loopback HTTP relay
 │   ├── tool_runners.py            #   fixed black-box tool runs: ZAP/Schemathesis/Playwright/promptfoo/PyRIT
 │   ├── lease.py                   #   capability/lease ledger, renewal and revocation
 │   ├── store.py / traceability.py #   PostgreSQL/SQLite storage, versioned entities and evidence links

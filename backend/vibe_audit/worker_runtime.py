@@ -294,7 +294,7 @@ def docker_command(*,prefix,image,name,phase,inputs,broker,runtime=HERE,source_d
         db=_safe_path(offline_db_dir);_check_source(db,max_bytes=2*1024*1024*1024)
         if not (db/"osv-scalibr").is_dir(): raise WorkerBlocked("OSV database layout is invalid")
         argv += ["--mount",f"type=bind,source={db},target=/opt/osv-db,readonly,bind-propagation=rprivate,bind-recursive=readonly"]
-    return [*argv,"--entrypoint","python3",image,"-I","/runtime/worker_entry.py","worker","/inputs/_worker_task.json"]
+    return [*argv,"--entrypoint","python3",image,"-I","/runtime/container_worker.py","/inputs/_worker_task.json"]
 
 
 class WorkerRuntime:
@@ -489,20 +489,23 @@ class WorkerRuntime:
         return cap,None
 
     def _work_dir(self,files):
-        """A private work tree: read-only inputs, the output and broker directories, owner-only."""
+        """A private work tree: read-only inputs, minimal container runtime, output and broker directories, owner-only."""
         private=Path(tempfile.mkdtemp(prefix="w-",dir=self.root));os.chmod(private,0o700)
-        inputs=private/"inputs";out=private/"out";broker=private/"broker"
-        for directory,mode in [(inputs,0o755),(out,0o700),(broker,0o711)]: directory.mkdir();os.chmod(directory,mode)
+        inputs=private/"inputs";out=private/"out";broker=private/"broker";runtime=private/"runtime"
+        for directory,mode in [(inputs,0o755),(out,0o700),(broker,0o711),(runtime,0o755)]: directory.mkdir();os.chmod(directory,mode)
         for name,data in files.items():
             path=inputs/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data);os.chmod(path,0o444)
+        # Mount only the minimal container execution files into /runtime, never host supervisor or control-plane code.
+        for mod in ("container_worker.py","adapters.py","request_rules.py","target_transport.py"):
+            dest=runtime/mod;dest.write_bytes((HERE/mod).read_bytes());os.chmod(dest,0o444)
         return private
 
     async def _launch_supervisor(self,spec,manifest,image,cap,private):
         """Start the independent supervisor process for this task; (process, its initial message, a sender for later messages)."""
-        inputs=private/"inputs";broker=private/"broker"
+        inputs=private/"inputs";broker=private/"broker";runtime=private/"runtime"
         worker_id=uuid.uuid4().hex;name="vibeaudit-worker-"+worker_id
         prefix=[self.docker,"--host","unix:///var/run/docker.sock"] if self.backend=="docker" else []
-        argv=docker_command(prefix=prefix,image=image,name=name,phase=spec["phase"],inputs=inputs,broker=broker,source_dir=spec.get("source_dir"),offline_db_dir=spec.get("offline_db_dir")) if self.backend=="docker" else [sys.executable,"-I",str(HERE/"worker_entry.py"),"worker",str(inputs/"_worker_task.json")]
+        argv=docker_command(prefix=prefix,image=image,name=name,phase=spec["phase"],inputs=inputs,broker=broker,runtime=runtime,source_dir=spec.get("source_dir"),offline_db_dir=spec.get("offline_db_dir")) if self.backend=="docker" else [sys.executable,"-I",str(HERE/"container_worker.py"),str(inputs/"_worker_task.json")]
         # Only the supervisor receives target credential references; the
         # worker task file contains cases/specification and relay access.
         scope=phase_scope(manifest,spec["phase"])
