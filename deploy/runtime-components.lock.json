@@ -75,162 +75,162 @@
         "gitleaks": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
-            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
-            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+            "/lib/x86_64-linux-gnu/libc.so.6": "2311468410f8c98a818be74222fc893648db6ae825ed49d2274a860841ec61f1",
+            "/lib/x86_64-linux-gnu/libm.so.6": "089acf99a9924b69be0855f8028a4cfd4e4e44a24cb7a3ffe2d22c4ac21a6115",
+            "/lib64/ld-linux-x86-64.so.2": "33af27da19d36125faed7e4e9b531d5d1571c9bef6a34206e49225b84b3c50fd"
           },
           "mapped": [
             "/lib/x86_64-linux-gnu/libc.so.6",
             "/lib/x86_64-linux-gnu/libm.so.6",
             "/lib64/ld-linux-x86-64.so.2"
           ],
-          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "package_sha256": "cc840db481ca03b3f9f124e099248c39ffc77355b81fffc194f9a8333badc0a0",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_amd64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         },
         "osv": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
-            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
-            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+            "/lib/x86_64-linux-gnu/libc.so.6": "2311468410f8c98a818be74222fc893648db6ae825ed49d2274a860841ec61f1",
+            "/lib/x86_64-linux-gnu/libm.so.6": "089acf99a9924b69be0855f8028a4cfd4e4e44a24cb7a3ffe2d22c4ac21a6115",
+            "/lib64/ld-linux-x86-64.so.2": "33af27da19d36125faed7e4e9b531d5d1571c9bef6a34206e49225b84b3c50fd"
           },
           "mapped": [
             "/lib/x86_64-linux-gnu/libc.so.6",
             "/lib/x86_64-linux-gnu/libm.so.6",
             "/lib64/ld-linux-x86-64.so.2"
           ],
-          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "package_sha256": "cc840db481ca03b3f9f124e099248c39ffc77355b81fffc194f9a8333badc0a0",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_amd64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         },
         "schemathesis": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
-            "/lib/x86_64-linux-gnu/libdl.so.2": "d72d891c75e2b5a48b56467ab34277aa8b4154cc1f6a88ce3fae88c09915b9be",
-            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
-            "/lib/x86_64-linux-gnu/libpthread.so.0": "6bc84a0522c05089b69942eb0fb1bfc1928dc88f5c94fac5952ee58a0ffa1f87",
-            "/lib/x86_64-linux-gnu/libresolv.so.2": "09bdcfbb751452348a32c986c2ddfc9a879c0993a3bd9f5e8dae3d312c974e66",
-            "/lib/x86_64-linux-gnu/librt.so.1": "bacea642b81a5ac8bba59f2301b305c5b3d0bf380b3d043cc4c4342105c8c6e3",
-            "/lib/x86_64-linux-gnu/libutil.so.1": "7ec3339157ea1e4bc36fa800a0b0d224f1b6c1331e6d19d99f826a10667d7ac1",
-            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+            "/lib/x86_64-linux-gnu/libc.so.6": "2311468410f8c98a818be74222fc893648db6ae825ed49d2274a860841ec61f1",
+            "/lib/x86_64-linux-gnu/libdl.so.2": "7ca18b581a1673a6ac3ba0d2bf9175e3841f98fbbb6335101fd0042e9a3d7bdc",
+            "/lib/x86_64-linux-gnu/libm.so.6": "089acf99a9924b69be0855f8028a4cfd4e4e44a24cb7a3ffe2d22c4ac21a6115",
+            "/lib/x86_64-linux-gnu/libpthread.so.0": "c221b895cc67b9df17dea580922d58bd5c1b1f440b985da72d8af142914bd33f",
+            "/lib/x86_64-linux-gnu/libresolv.so.2": "857ee17a27d41327e6be56675607e053f2cb0574c9ae1d8bed070b40d1791199",
+            "/lib/x86_64-linux-gnu/librt.so.1": "b753bbe918bd5c521d5df9fa902811e941406d98f066ccbde60668f535cdbf14",
+            "/lib/x86_64-linux-gnu/libutil.so.1": "93530ed90f49d965bd5a27d788a7152ee4cd93000806ca5aae07faed4ff63506",
+            "/lib64/ld-linux-x86-64.so.2": "33af27da19d36125faed7e4e9b531d5d1571c9bef6a34206e49225b84b3c50fd"
           },
           "mapped": [
             "/lib/x86_64-linux-gnu/libc.so.6",
             "/lib/x86_64-linux-gnu/libm.so.6",
             "/lib64/ld-linux-x86-64.so.2"
           ],
-          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "package_sha256": "cc840db481ca03b3f9f124e099248c39ffc77355b81fffc194f9a8333badc0a0",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_amd64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         },
         "semgrep": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
-            "/lib/x86_64-linux-gnu/libdl.so.2": "d72d891c75e2b5a48b56467ab34277aa8b4154cc1f6a88ce3fae88c09915b9be",
-            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
-            "/lib/x86_64-linux-gnu/libpthread.so.0": "6bc84a0522c05089b69942eb0fb1bfc1928dc88f5c94fac5952ee58a0ffa1f87",
-            "/lib/x86_64-linux-gnu/libresolv.so.2": "09bdcfbb751452348a32c986c2ddfc9a879c0993a3bd9f5e8dae3d312c974e66",
-            "/lib/x86_64-linux-gnu/librt.so.1": "bacea642b81a5ac8bba59f2301b305c5b3d0bf380b3d043cc4c4342105c8c6e3",
-            "/lib/x86_64-linux-gnu/libutil.so.1": "7ec3339157ea1e4bc36fa800a0b0d224f1b6c1331e6d19d99f826a10667d7ac1",
-            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+            "/lib/x86_64-linux-gnu/libc.so.6": "2311468410f8c98a818be74222fc893648db6ae825ed49d2274a860841ec61f1",
+            "/lib/x86_64-linux-gnu/libdl.so.2": "7ca18b581a1673a6ac3ba0d2bf9175e3841f98fbbb6335101fd0042e9a3d7bdc",
+            "/lib/x86_64-linux-gnu/libm.so.6": "089acf99a9924b69be0855f8028a4cfd4e4e44a24cb7a3ffe2d22c4ac21a6115",
+            "/lib/x86_64-linux-gnu/libpthread.so.0": "c221b895cc67b9df17dea580922d58bd5c1b1f440b985da72d8af142914bd33f",
+            "/lib/x86_64-linux-gnu/libresolv.so.2": "857ee17a27d41327e6be56675607e053f2cb0574c9ae1d8bed070b40d1791199",
+            "/lib/x86_64-linux-gnu/librt.so.1": "b753bbe918bd5c521d5df9fa902811e941406d98f066ccbde60668f535cdbf14",
+            "/lib/x86_64-linux-gnu/libutil.so.1": "93530ed90f49d965bd5a27d788a7152ee4cd93000806ca5aae07faed4ff63506",
+            "/lib64/ld-linux-x86-64.so.2": "33af27da19d36125faed7e4e9b531d5d1571c9bef6a34206e49225b84b3c50fd"
           },
           "mapped": [
             "/lib/x86_64-linux-gnu/libc.so.6",
             "/lib/x86_64-linux-gnu/libm.so.6",
             "/lib64/ld-linux-x86-64.so.2"
           ],
-          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "package_sha256": "cc840db481ca03b3f9f124e099248c39ffc77355b81fffc194f9a8333badc0a0",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_amd64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         },
         "tools": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
-            "/lib/x86_64-linux-gnu/libdl.so.2": "d72d891c75e2b5a48b56467ab34277aa8b4154cc1f6a88ce3fae88c09915b9be",
-            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
-            "/lib/x86_64-linux-gnu/libpthread.so.0": "6bc84a0522c05089b69942eb0fb1bfc1928dc88f5c94fac5952ee58a0ffa1f87",
-            "/lib/x86_64-linux-gnu/libresolv.so.2": "09bdcfbb751452348a32c986c2ddfc9a879c0993a3bd9f5e8dae3d312c974e66",
-            "/lib/x86_64-linux-gnu/librt.so.1": "bacea642b81a5ac8bba59f2301b305c5b3d0bf380b3d043cc4c4342105c8c6e3",
-            "/lib/x86_64-linux-gnu/libutil.so.1": "7ec3339157ea1e4bc36fa800a0b0d224f1b6c1331e6d19d99f826a10667d7ac1",
-            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+            "/lib/x86_64-linux-gnu/libc.so.6": "2311468410f8c98a818be74222fc893648db6ae825ed49d2274a860841ec61f1",
+            "/lib/x86_64-linux-gnu/libdl.so.2": "7ca18b581a1673a6ac3ba0d2bf9175e3841f98fbbb6335101fd0042e9a3d7bdc",
+            "/lib/x86_64-linux-gnu/libm.so.6": "089acf99a9924b69be0855f8028a4cfd4e4e44a24cb7a3ffe2d22c4ac21a6115",
+            "/lib/x86_64-linux-gnu/libpthread.so.0": "c221b895cc67b9df17dea580922d58bd5c1b1f440b985da72d8af142914bd33f",
+            "/lib/x86_64-linux-gnu/libresolv.so.2": "857ee17a27d41327e6be56675607e053f2cb0574c9ae1d8bed070b40d1791199",
+            "/lib/x86_64-linux-gnu/librt.so.1": "b753bbe918bd5c521d5df9fa902811e941406d98f066ccbde60668f535cdbf14",
+            "/lib/x86_64-linux-gnu/libutil.so.1": "93530ed90f49d965bd5a27d788a7152ee4cd93000806ca5aae07faed4ff63506",
+            "/lib64/ld-linux-x86-64.so.2": "33af27da19d36125faed7e4e9b531d5d1571c9bef6a34206e49225b84b3c50fd"
           },
           "mapped": [
             "/lib/x86_64-linux-gnu/libc.so.6",
             "/lib/x86_64-linux-gnu/libm.so.6",
             "/lib64/ld-linux-x86-64.so.2"
           ],
-          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "package_sha256": "cc840db481ca03b3f9f124e099248c39ffc77355b81fffc194f9a8333badc0a0",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_amd64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         },
         "tools-node": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
-            "/lib/x86_64-linux-gnu/libdl.so.2": "d72d891c75e2b5a48b56467ab34277aa8b4154cc1f6a88ce3fae88c09915b9be",
-            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
-            "/lib/x86_64-linux-gnu/libpthread.so.0": "6bc84a0522c05089b69942eb0fb1bfc1928dc88f5c94fac5952ee58a0ffa1f87",
-            "/lib/x86_64-linux-gnu/librt.so.1": "bacea642b81a5ac8bba59f2301b305c5b3d0bf380b3d043cc4c4342105c8c6e3",
-            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+            "/lib/x86_64-linux-gnu/libc.so.6": "2311468410f8c98a818be74222fc893648db6ae825ed49d2274a860841ec61f1",
+            "/lib/x86_64-linux-gnu/libdl.so.2": "7ca18b581a1673a6ac3ba0d2bf9175e3841f98fbbb6335101fd0042e9a3d7bdc",
+            "/lib/x86_64-linux-gnu/libm.so.6": "089acf99a9924b69be0855f8028a4cfd4e4e44a24cb7a3ffe2d22c4ac21a6115",
+            "/lib/x86_64-linux-gnu/libpthread.so.0": "c221b895cc67b9df17dea580922d58bd5c1b1f440b985da72d8af142914bd33f",
+            "/lib/x86_64-linux-gnu/librt.so.1": "b753bbe918bd5c521d5df9fa902811e941406d98f066ccbde60668f535cdbf14",
+            "/lib64/ld-linux-x86-64.so.2": "33af27da19d36125faed7e4e9b531d5d1571c9bef6a34206e49225b84b3c50fd"
           },
           "mapped": [
             "/lib/x86_64-linux-gnu/libc.so.6",
             "/lib/x86_64-linux-gnu/libm.so.6",
             "/lib64/ld-linux-x86-64.so.2"
           ],
-          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "package_sha256": "cc840db481ca03b3f9f124e099248c39ffc77355b81fffc194f9a8333badc0a0",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_amd64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         },
         "worker": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
-            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
-            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+            "/lib/x86_64-linux-gnu/libc.so.6": "2311468410f8c98a818be74222fc893648db6ae825ed49d2274a860841ec61f1",
+            "/lib/x86_64-linux-gnu/libm.so.6": "089acf99a9924b69be0855f8028a4cfd4e4e44a24cb7a3ffe2d22c4ac21a6115",
+            "/lib64/ld-linux-x86-64.so.2": "33af27da19d36125faed7e4e9b531d5d1571c9bef6a34206e49225b84b3c50fd"
           },
           "mapped": [
             "/lib/x86_64-linux-gnu/libc.so.6",
             "/lib/x86_64-linux-gnu/libm.so.6",
             "/lib64/ld-linux-x86-64.so.2"
           ],
-          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "package_sha256": "cc840db481ca03b3f9f124e099248c39ffc77355b81fffc194f9a8333badc0a0",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_amd64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         },
         "zap": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/x86_64-linux-gnu/libc.so.6": "1f45f9629c9e753859d685545631fa6f91df409f378b42c8bf97a992c5243ea0",
-            "/lib/x86_64-linux-gnu/libdl.so.2": "d72d891c75e2b5a48b56467ab34277aa8b4154cc1f6a88ce3fae88c09915b9be",
-            "/lib/x86_64-linux-gnu/libm.so.6": "34327845113a7d45ceaf61a188879c7f1aac4a995356d888a669c3de6cfc6441",
-            "/lib/x86_64-linux-gnu/libnss_dns.so.2": "947ef0e43c51f9a629e597ad3f0b6421ad69565f501d91835f60d601dbc816c1",
-            "/lib/x86_64-linux-gnu/libnss_files.so.2": "a66603817c4fc6dc125e75138b6a5c62aeccabc588b581edabdbd94edd18ac3d",
-            "/lib/x86_64-linux-gnu/libpthread.so.0": "6bc84a0522c05089b69942eb0fb1bfc1928dc88f5c94fac5952ee58a0ffa1f87",
-            "/lib/x86_64-linux-gnu/libresolv.so.2": "09bdcfbb751452348a32c986c2ddfc9a879c0993a3bd9f5e8dae3d312c974e66",
-            "/lib/x86_64-linux-gnu/librt.so.1": "bacea642b81a5ac8bba59f2301b305c5b3d0bf380b3d043cc4c4342105c8c6e3",
-            "/lib64/ld-linux-x86-64.so.2": "921f60af9b5cd2c2cbbdf8bbd711bc5ec0630fb27a3db158c49e31ca65122c30"
+            "/lib/x86_64-linux-gnu/libc.so.6": "2311468410f8c98a818be74222fc893648db6ae825ed49d2274a860841ec61f1",
+            "/lib/x86_64-linux-gnu/libdl.so.2": "7ca18b581a1673a6ac3ba0d2bf9175e3841f98fbbb6335101fd0042e9a3d7bdc",
+            "/lib/x86_64-linux-gnu/libm.so.6": "089acf99a9924b69be0855f8028a4cfd4e4e44a24cb7a3ffe2d22c4ac21a6115",
+            "/lib/x86_64-linux-gnu/libnss_dns.so.2": "599b1fae7acfc4347b3eb32c1a12568226f3fcc6df6bddfe2fc2beb5a0449c3e",
+            "/lib/x86_64-linux-gnu/libnss_files.so.2": "5652796ef66bd0de96585d062215b29dbb2c916711f63f89dfebf9d956ed8424",
+            "/lib/x86_64-linux-gnu/libpthread.so.0": "c221b895cc67b9df17dea580922d58bd5c1b1f440b985da72d8af142914bd33f",
+            "/lib/x86_64-linux-gnu/libresolv.so.2": "857ee17a27d41327e6be56675607e053f2cb0574c9ae1d8bed070b40d1791199",
+            "/lib/x86_64-linux-gnu/librt.so.1": "b753bbe918bd5c521d5df9fa902811e941406d98f066ccbde60668f535cdbf14",
+            "/lib64/ld-linux-x86-64.so.2": "33af27da19d36125faed7e4e9b531d5d1571c9bef6a34206e49225b84b3c50fd"
           },
           "mapped": [
             "/lib/x86_64-linux-gnu/libc.so.6",
             "/lib/x86_64-linux-gnu/libm.so.6",
             "/lib64/ld-linux-x86-64.so.2"
           ],
-          "package_sha256": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_amd64.deb",
+          "package_sha256": "cc840db481ca03b3f9f124e099248c39ffc77355b81fffc194f9a8333badc0a0",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_amd64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         }
       },
       "semgrep": {
@@ -324,162 +324,162 @@
         "gitleaks": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
-            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
-            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+            "/lib/aarch64-linux-gnu/libc.so.6": "0b174c22d07ed35a3153ef1db16460c913659411c00e6dc7bd921ff6e979899e",
+            "/lib/aarch64-linux-gnu/libm.so.6": "bceb7c0d7c7e65bbed79be2a747590ad0dd3d020576d510daa6f440c43deddc7",
+            "/lib/ld-linux-aarch64.so.1": "f945556151b4e8d7520def14d892edd23492e4c9338e314930fc9a9c2ecd65da"
           },
           "mapped": [
             "/lib/aarch64-linux-gnu/libc.so.6",
             "/lib/aarch64-linux-gnu/libm.so.6",
             "/lib/ld-linux-aarch64.so.1"
           ],
-          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "package_sha256": "279deca7663df1440c912fef0d6745434ef9f2d2bb91b3e494f801f5e68e40ed",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_arm64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         },
         "osv": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
-            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
-            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+            "/lib/aarch64-linux-gnu/libc.so.6": "0b174c22d07ed35a3153ef1db16460c913659411c00e6dc7bd921ff6e979899e",
+            "/lib/aarch64-linux-gnu/libm.so.6": "bceb7c0d7c7e65bbed79be2a747590ad0dd3d020576d510daa6f440c43deddc7",
+            "/lib/ld-linux-aarch64.so.1": "f945556151b4e8d7520def14d892edd23492e4c9338e314930fc9a9c2ecd65da"
           },
           "mapped": [
             "/lib/aarch64-linux-gnu/libc.so.6",
             "/lib/aarch64-linux-gnu/libm.so.6",
             "/lib/ld-linux-aarch64.so.1"
           ],
-          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "package_sha256": "279deca7663df1440c912fef0d6745434ef9f2d2bb91b3e494f801f5e68e40ed",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_arm64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         },
         "schemathesis": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
-            "/lib/aarch64-linux-gnu/libdl.so.2": "40d59e3364ab3dbdd971005498c72a8687385f072eedffdd0137eeb6bc68ec41",
-            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
-            "/lib/aarch64-linux-gnu/libpthread.so.0": "12cba8a2ee557e725fc61557919199894c55370a4ae222939be8469c08999f8e",
-            "/lib/aarch64-linux-gnu/libresolv.so.2": "afc63d82effd393cda768a69c34b10cdfd57fd60212a8a50bb087d79c6df6574",
-            "/lib/aarch64-linux-gnu/librt.so.1": "31b093a75ba6846c12908f9cba303e2c6325c5d33f066716858be4cd2f9af664",
-            "/lib/aarch64-linux-gnu/libutil.so.1": "2944f76fac62a66db221674c6927fbaf78f49fb69729369cd3a18ea466182736",
-            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+            "/lib/aarch64-linux-gnu/libc.so.6": "0b174c22d07ed35a3153ef1db16460c913659411c00e6dc7bd921ff6e979899e",
+            "/lib/aarch64-linux-gnu/libdl.so.2": "48da60d1f5bb4e13ae025085ffd1552bc77b615b19885c7154e24cbf44df3503",
+            "/lib/aarch64-linux-gnu/libm.so.6": "bceb7c0d7c7e65bbed79be2a747590ad0dd3d020576d510daa6f440c43deddc7",
+            "/lib/aarch64-linux-gnu/libpthread.so.0": "eb81ea7fd4745d1b297322a995fadb00cfccdf32ea43ffec8eb87c47f755bd89",
+            "/lib/aarch64-linux-gnu/libresolv.so.2": "0c5617f44c6ebed98db7fca980496720611894f076b32f67d5e54c89262a5fa4",
+            "/lib/aarch64-linux-gnu/librt.so.1": "6ffc154423b49057282a620f03ad120a67dca498522de82d18273ebc5e827e75",
+            "/lib/aarch64-linux-gnu/libutil.so.1": "dc4acf61c9bef0fb22ad2a10329cebb394f8b37565a8b635d44e3a75bc2a9eb7",
+            "/lib/ld-linux-aarch64.so.1": "f945556151b4e8d7520def14d892edd23492e4c9338e314930fc9a9c2ecd65da"
           },
           "mapped": [
             "/lib/aarch64-linux-gnu/libc.so.6",
             "/lib/aarch64-linux-gnu/libm.so.6",
             "/lib/ld-linux-aarch64.so.1"
           ],
-          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "package_sha256": "279deca7663df1440c912fef0d6745434ef9f2d2bb91b3e494f801f5e68e40ed",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_arm64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         },
         "semgrep": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
-            "/lib/aarch64-linux-gnu/libdl.so.2": "40d59e3364ab3dbdd971005498c72a8687385f072eedffdd0137eeb6bc68ec41",
-            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
-            "/lib/aarch64-linux-gnu/libpthread.so.0": "12cba8a2ee557e725fc61557919199894c55370a4ae222939be8469c08999f8e",
-            "/lib/aarch64-linux-gnu/libresolv.so.2": "afc63d82effd393cda768a69c34b10cdfd57fd60212a8a50bb087d79c6df6574",
-            "/lib/aarch64-linux-gnu/librt.so.1": "31b093a75ba6846c12908f9cba303e2c6325c5d33f066716858be4cd2f9af664",
-            "/lib/aarch64-linux-gnu/libutil.so.1": "2944f76fac62a66db221674c6927fbaf78f49fb69729369cd3a18ea466182736",
-            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+            "/lib/aarch64-linux-gnu/libc.so.6": "0b174c22d07ed35a3153ef1db16460c913659411c00e6dc7bd921ff6e979899e",
+            "/lib/aarch64-linux-gnu/libdl.so.2": "48da60d1f5bb4e13ae025085ffd1552bc77b615b19885c7154e24cbf44df3503",
+            "/lib/aarch64-linux-gnu/libm.so.6": "bceb7c0d7c7e65bbed79be2a747590ad0dd3d020576d510daa6f440c43deddc7",
+            "/lib/aarch64-linux-gnu/libpthread.so.0": "eb81ea7fd4745d1b297322a995fadb00cfccdf32ea43ffec8eb87c47f755bd89",
+            "/lib/aarch64-linux-gnu/libresolv.so.2": "0c5617f44c6ebed98db7fca980496720611894f076b32f67d5e54c89262a5fa4",
+            "/lib/aarch64-linux-gnu/librt.so.1": "6ffc154423b49057282a620f03ad120a67dca498522de82d18273ebc5e827e75",
+            "/lib/aarch64-linux-gnu/libutil.so.1": "dc4acf61c9bef0fb22ad2a10329cebb394f8b37565a8b635d44e3a75bc2a9eb7",
+            "/lib/ld-linux-aarch64.so.1": "f945556151b4e8d7520def14d892edd23492e4c9338e314930fc9a9c2ecd65da"
           },
           "mapped": [
             "/lib/aarch64-linux-gnu/libc.so.6",
             "/lib/aarch64-linux-gnu/libm.so.6",
             "/lib/ld-linux-aarch64.so.1"
           ],
-          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "package_sha256": "279deca7663df1440c912fef0d6745434ef9f2d2bb91b3e494f801f5e68e40ed",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_arm64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         },
         "tools": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
-            "/lib/aarch64-linux-gnu/libdl.so.2": "40d59e3364ab3dbdd971005498c72a8687385f072eedffdd0137eeb6bc68ec41",
-            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
-            "/lib/aarch64-linux-gnu/libpthread.so.0": "12cba8a2ee557e725fc61557919199894c55370a4ae222939be8469c08999f8e",
-            "/lib/aarch64-linux-gnu/libresolv.so.2": "afc63d82effd393cda768a69c34b10cdfd57fd60212a8a50bb087d79c6df6574",
-            "/lib/aarch64-linux-gnu/librt.so.1": "31b093a75ba6846c12908f9cba303e2c6325c5d33f066716858be4cd2f9af664",
-            "/lib/aarch64-linux-gnu/libutil.so.1": "2944f76fac62a66db221674c6927fbaf78f49fb69729369cd3a18ea466182736",
-            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+            "/lib/aarch64-linux-gnu/libc.so.6": "0b174c22d07ed35a3153ef1db16460c913659411c00e6dc7bd921ff6e979899e",
+            "/lib/aarch64-linux-gnu/libdl.so.2": "48da60d1f5bb4e13ae025085ffd1552bc77b615b19885c7154e24cbf44df3503",
+            "/lib/aarch64-linux-gnu/libm.so.6": "bceb7c0d7c7e65bbed79be2a747590ad0dd3d020576d510daa6f440c43deddc7",
+            "/lib/aarch64-linux-gnu/libpthread.so.0": "eb81ea7fd4745d1b297322a995fadb00cfccdf32ea43ffec8eb87c47f755bd89",
+            "/lib/aarch64-linux-gnu/libresolv.so.2": "0c5617f44c6ebed98db7fca980496720611894f076b32f67d5e54c89262a5fa4",
+            "/lib/aarch64-linux-gnu/librt.so.1": "6ffc154423b49057282a620f03ad120a67dca498522de82d18273ebc5e827e75",
+            "/lib/aarch64-linux-gnu/libutil.so.1": "dc4acf61c9bef0fb22ad2a10329cebb394f8b37565a8b635d44e3a75bc2a9eb7",
+            "/lib/ld-linux-aarch64.so.1": "f945556151b4e8d7520def14d892edd23492e4c9338e314930fc9a9c2ecd65da"
           },
           "mapped": [
             "/lib/aarch64-linux-gnu/libc.so.6",
             "/lib/aarch64-linux-gnu/libm.so.6",
             "/lib/ld-linux-aarch64.so.1"
           ],
-          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "package_sha256": "279deca7663df1440c912fef0d6745434ef9f2d2bb91b3e494f801f5e68e40ed",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_arm64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         },
         "tools-node": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
-            "/lib/aarch64-linux-gnu/libdl.so.2": "40d59e3364ab3dbdd971005498c72a8687385f072eedffdd0137eeb6bc68ec41",
-            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
-            "/lib/aarch64-linux-gnu/libpthread.so.0": "12cba8a2ee557e725fc61557919199894c55370a4ae222939be8469c08999f8e",
-            "/lib/aarch64-linux-gnu/librt.so.1": "31b093a75ba6846c12908f9cba303e2c6325c5d33f066716858be4cd2f9af664",
-            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+            "/lib/aarch64-linux-gnu/libc.so.6": "0b174c22d07ed35a3153ef1db16460c913659411c00e6dc7bd921ff6e979899e",
+            "/lib/aarch64-linux-gnu/libdl.so.2": "48da60d1f5bb4e13ae025085ffd1552bc77b615b19885c7154e24cbf44df3503",
+            "/lib/aarch64-linux-gnu/libm.so.6": "bceb7c0d7c7e65bbed79be2a747590ad0dd3d020576d510daa6f440c43deddc7",
+            "/lib/aarch64-linux-gnu/libpthread.so.0": "eb81ea7fd4745d1b297322a995fadb00cfccdf32ea43ffec8eb87c47f755bd89",
+            "/lib/aarch64-linux-gnu/librt.so.1": "6ffc154423b49057282a620f03ad120a67dca498522de82d18273ebc5e827e75",
+            "/lib/ld-linux-aarch64.so.1": "f945556151b4e8d7520def14d892edd23492e4c9338e314930fc9a9c2ecd65da"
           },
           "mapped": [
             "/lib/aarch64-linux-gnu/libc.so.6",
             "/lib/aarch64-linux-gnu/libm.so.6",
             "/lib/ld-linux-aarch64.so.1"
           ],
-          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "package_sha256": "279deca7663df1440c912fef0d6745434ef9f2d2bb91b3e494f801f5e68e40ed",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_arm64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         },
         "worker": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
-            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
-            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+            "/lib/aarch64-linux-gnu/libc.so.6": "0b174c22d07ed35a3153ef1db16460c913659411c00e6dc7bd921ff6e979899e",
+            "/lib/aarch64-linux-gnu/libm.so.6": "bceb7c0d7c7e65bbed79be2a747590ad0dd3d020576d510daa6f440c43deddc7",
+            "/lib/ld-linux-aarch64.so.1": "f945556151b4e8d7520def14d892edd23492e4c9338e314930fc9a9c2ecd65da"
           },
           "mapped": [
             "/lib/aarch64-linux-gnu/libc.so.6",
             "/lib/aarch64-linux-gnu/libm.so.6",
             "/lib/ld-linux-aarch64.so.1"
           ],
-          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "package_sha256": "279deca7663df1440c912fef0d6745434ef9f2d2bb91b3e494f801f5e68e40ed",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_arm64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         },
         "zap": {
           "advisory": "CVE-2026-146838",
           "files": {
-            "/lib/aarch64-linux-gnu/libc.so.6": "fa25960b20501b54af88b4cb279b83ebb6b60048b40c50e24a01938ed6dafce1",
-            "/lib/aarch64-linux-gnu/libdl.so.2": "40d59e3364ab3dbdd971005498c72a8687385f072eedffdd0137eeb6bc68ec41",
-            "/lib/aarch64-linux-gnu/libm.so.6": "9166b4b4d0ac92694d6951cf1cad44f27b3ec609382ba8bfaee4efba2d363459",
-            "/lib/aarch64-linux-gnu/libnss_dns.so.2": "c47cff61ee1936c4a6c311ee1839c6fabfa29672c42399e1b4004a89bf0ea678",
-            "/lib/aarch64-linux-gnu/libnss_files.so.2": "ce191a5907465aa243f24827e1c49700ba24188ec6cbd6ed474f61b68200941e",
-            "/lib/aarch64-linux-gnu/libpthread.so.0": "12cba8a2ee557e725fc61557919199894c55370a4ae222939be8469c08999f8e",
-            "/lib/aarch64-linux-gnu/libresolv.so.2": "afc63d82effd393cda768a69c34b10cdfd57fd60212a8a50bb087d79c6df6574",
-            "/lib/aarch64-linux-gnu/librt.so.1": "31b093a75ba6846c12908f9cba303e2c6325c5d33f066716858be4cd2f9af664",
-            "/lib/ld-linux-aarch64.so.1": "5f4a50661b5a1ce4971349385fbf5ae80680e192e0c3b783efc6b23c43cb3d8f"
+            "/lib/aarch64-linux-gnu/libc.so.6": "0b174c22d07ed35a3153ef1db16460c913659411c00e6dc7bd921ff6e979899e",
+            "/lib/aarch64-linux-gnu/libdl.so.2": "48da60d1f5bb4e13ae025085ffd1552bc77b615b19885c7154e24cbf44df3503",
+            "/lib/aarch64-linux-gnu/libm.so.6": "bceb7c0d7c7e65bbed79be2a747590ad0dd3d020576d510daa6f440c43deddc7",
+            "/lib/aarch64-linux-gnu/libnss_dns.so.2": "b9dfcdfeb0320dc56e4957ee576bc2b2db57bdd2a4d4e75814849f292926eb4c",
+            "/lib/aarch64-linux-gnu/libnss_files.so.2": "d6f9abf3772d60e894139bb8ea499a1a94af336e5dc811d3a011fa1447f41dad",
+            "/lib/aarch64-linux-gnu/libpthread.so.0": "eb81ea7fd4745d1b297322a995fadb00cfccdf32ea43ffec8eb87c47f755bd89",
+            "/lib/aarch64-linux-gnu/libresolv.so.2": "0c5617f44c6ebed98db7fca980496720611894f076b32f67d5e54c89262a5fa4",
+            "/lib/aarch64-linux-gnu/librt.so.1": "6ffc154423b49057282a620f03ad120a67dca498522de82d18273ebc5e827e75",
+            "/lib/ld-linux-aarch64.so.1": "f945556151b4e8d7520def14d892edd23492e4c9338e314930fc9a9c2ecd65da"
           },
           "mapped": [
             "/lib/aarch64-linux-gnu/libc.so.6",
             "/lib/aarch64-linux-gnu/libm.so.6",
             "/lib/ld-linux-aarch64.so.1"
           ],
-          "package_sha256": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
-          "source": "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/libc6_2.44-6_arm64.deb",
+          "package_sha256": "279deca7663df1440c912fef0d6745434ef9f2d2bb91b3e494f801f5e68e40ed",
+          "source": "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/libc6_2.44-7_arm64.deb",
           "suite": "sid",
-          "version": "2.44-6"
+          "version": "2.44-7"
         }
       },
       "semgrep": {

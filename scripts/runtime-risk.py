@@ -4,12 +4,14 @@ import csv
 from datetime import date
 import hashlib
 from pathlib import Path
+import runpy
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "deploy/runtime-risks.csv"
 KEY = ["type", "package", "version", "advisory", "severity", "status", "fixed", "path"]
 LEVELS = ("MEDIUM", "LOW", "UNKNOWN")
-PATCHED = {"CVE-2026-145112", "CVE-2026-148716"}
+GLIBC_VERSION = runpy.run_path(str(ROOT / "deploy/worker/glibc.py"))["VERSION"]
+PATCHED = {"CVE-2026-145112": "2.43-10", "CVE-2026-148716": "2.43-10", "CVE-2026-146837": "2.44-7"}
 # Aggregate only. v0.2.2 did not ship the individual matches.
 PREVIOUS = {"MEDIUM": 206, "LOW": 160, "UNKNOWN": 64}
 SOURCES = {"libgcc-s1": "gcc-14", "libstdc++6": "gcc-14", "libc6": "glibc", "libbz2-1.0": "bzip2",
@@ -26,7 +28,8 @@ def baseline():
             patched = row["advisory"] in PATCHED
             if (key in result or not row["owner"] or not row["condition"] or row["severity"] not in LEVELS
                     or patched != (row["disposition"] == "patched-sid")
-                    or (patched and key[:3] != ("debian", "libc6", "2.44-6"))):
+                    or (patched and key[:3] != ("debian", "libc6", GLIBC_VERSION))
+                    or (row["package"] == "libc6" and row["version"] != GLIBC_VERSION)):
                 raise ValueError("Invalid runtime risk baseline")
             result[key] = row
     return result
@@ -48,11 +51,12 @@ def check_tracker(feed):
             raise ValueError("Reassess stable package for " + row["advisory"])
         if source == "glibc":
             sid = releases["sid"]
-            fixed = row["advisory"] in PATCHED
+            fixed = PATCHED.get(row["advisory"])
             if (sid["repositories"]["sid"] != row["version"]
                     or sid["status"] != ("resolved" if fixed else "open")
-                    or sid.get("fixed_version") != ("2.43-10" if fixed else None)):
-                raise ValueError("Reassess sid glibc for " + row["advisory"])
+                    or sid.get("fixed_version") != fixed):
+                raise ValueError(f"Reassess sid glibc for {row['advisory']}: expected sid {GLIBC_VERSION}, "
+                                 f"fixed version {fixed!r}, observed {sid!r}")
 
 
 def record(hits, scan, role, arch):
@@ -63,7 +67,7 @@ def record(hits, scan, role, arch):
             key = (result["Type"], hit["PkgName"], hit["InstalledVersion"], hit["VulnerabilityID"],
                    hit["Severity"], hit["Status"], hit.get("FixedVersion", ""), hit.get("PkgPath", ""))
             if key[3] in PATCHED and (result.get("Class") != "os-pkgs" or hit["DataSource"]["ID"] != "debian"
-                    or hit["PkgIdentifier"]["PURL"] != f"pkg:deb/debian/libc6@2.44-6?arch={arch}&distro=debian-13.8"):
+                    or hit["PkgIdentifier"]["PURL"] != f"pkg:deb/debian/libc6@{GLIBC_VERSION}?arch={arch}&distro=debian-13.8"):
                 raise ValueError("Unbound sid glibc finding")
             hits.setdefault(key, []).append(role + "/" + arch)
 

@@ -142,12 +142,12 @@ def verify_runtime(role, bill):
     if role == "semgrep":
         allowed = {"base-files", "ca-certificates", "coreutils", "libbz2-1.0", "libc6", "libffi8",
                    "libgcc-s1", "liblzma5", "libssl3t64", "libstdc++6", "libzstd1", "zlib1g"}
-        if {n for n, _ in pins} != allowed or ("libc6", "2.44-6") not in pins:
+        if {n for n, _ in pins} != allowed or ("libc6", audit["GLIBC"]["VERSION"]) not in pins:
             raise ValueError("Unexpected native runtime packages")
     else:
         allowed = {"base-files", "ca-certificates", "ca-certificates-java", "libbz2-1.0", "libc6", "libffi8",
                    "libgcc-s1", "liblzma5", "libssl3t64", "libstdc++6", "libzstd1", "openjdk-21-jre-headless", "zlib1g"}
-        if ("libc6", "2.44-6") not in pins or {n for n, _ in pins} != allowed or ("openjdk-21-jre-headless", "21.0.13.1+2-1~deb13u1") not in pins:
+        if ("libc6", audit["GLIBC"]["VERSION"]) not in pins or {n for n, _ in pins} != allowed or ("openjdk-21-jre-headless", "21.0.13.1+2-1~deb13u1") not in pins:
             raise ValueError("Unexpected ZAP runtime packages")
 
 

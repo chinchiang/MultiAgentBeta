@@ -406,13 +406,13 @@ def test_glibc_is_a_separate_unprivileged_trial_with_per_architecture_hashes():
 def test_glibc_fixed_match_is_unique_and_bound_to_scan():
     probe = runpy.run_path(str(ROOT / "scripts/glibc-proof.py"))
     proof = dict(image="image", architecture="amd64")
-    hit = dict(VulnerabilityID=probe["ADVISORY"], PkgName="libc6", InstalledVersion="2.44-6",
+    hit = dict(VulnerabilityID=probe["ADVISORY"], PkgName="libc6", InstalledVersion="2.44-7",
                DataSource={"ID": "debian"}, Status="affected", Severity="HIGH",
-               PkgIdentifier={"PURL": "pkg:deb/debian/libc6@2.44-6?arch=amd64&distro=debian-13.8"})
+               PkgIdentifier={"PURL": "pkg:deb/debian/libc6@2.44-7?arch=amd64&distro=debian-13.8"})
     row = dict(Class="os-pkgs", Type="debian", Vulnerabilities=[hit])
     scan = dict(Metadata=dict(ImageID="image", OS=dict(Family="debian", Name="13.8")), Results=[row])
     match = probe["fixed_match"]
-    assert match(scan, proof) == (probe["ADVISORY"], "libc6", "2.44-6", "HIGH")
+    assert match(scan, proof) == (probe["ADVISORY"], "libc6", "2.44-7", "HIGH")
     with pytest.raises(ValueError):
         match(scan, dict(proof, image="other"))
     assert match(scan, dict(proof, architecture="arm64")) is None
@@ -428,8 +428,8 @@ def test_glibc_package_projection_and_tracker_must_match():
     probe = runpy.run_path(str(ROOT / "scripts/glibc-proof.py"))
     package = probe["PACKAGE"]
     files = {"/lib/libc.so.6": "a", "/lib/ld-linux-x86-64.so.2": "b"}
-    receipt = dict(architecture="amd64", version="2.44-6", files=files, mapped=list(files),
-                   package_sha256=package["DIGESTS"]["amd64"], source=package["ARCHIVE"] + "libc6_2.44-6_amd64.deb")
+    receipt = dict(architecture="amd64", version="2.44-7", files=files, mapped=list(files),
+                   package_sha256=package["DIGESTS"]["amd64"], source=package["ARCHIVE"] + "libc6_2.44-7_amd64.deb")
     expected = {Path(p).name: v for p, v in files.items()}
     check = probe["validate_projection"]
     check(receipt, "amd64", expected, files)
@@ -438,8 +438,11 @@ def test_glibc_package_projection_and_tracker_must_match():
             check(dict(receipt, **override), "amd64", expected, files)
     with pytest.raises(ValueError):
         check(receipt, "amd64", expected, {})
-    sid = dict(status="resolved", fixed_version="2.43-10", repositories=dict(sid="2.44-6"))
+    sid = dict(status="resolved", fixed_version="2.43-10", repositories=dict(sid="2.44-7"))
     probe["validate_tracker"]({"releases": {"sid": sid}})
+    for stale in ("2.44-6", "2.44-8"):
+        with pytest.raises(ValueError, match=stale):
+            probe["validate_tracker"]({"releases": {"sid": dict(sid, repositories={"sid": stale})}})
     with pytest.raises(ValueError):
         probe["validate_tracker"]({"releases": {"sid": dict(sid, status="open")}})
 
@@ -608,7 +611,7 @@ def test_runtime_risk_baseline_preserves_severity_and_target_multiplicity():
     report = risk["reconcile"](hits)
     assert len(rows) == 40 and len({key[3] for key in rows}) == 33
     assert [sum(len(t) for k, t in hits.items() if k[4] == level) for level in risk["LEVELS"]] == [222, 160, 48]
-    assert "patched-sid: 2" in risk["summary"](report)
+    assert "patched-sid: 3" in risk["summary"](report)
     key = next(iter(rows))
     for index in (1, 2, 3, 4, 5, 6, 7):
         with pytest.raises(ValueError):
@@ -633,11 +636,20 @@ def test_supplemental_glibc_status_is_specific_to_sid():
     for key in risk["baseline"]():
         if key[0] == "debian":
             source = risk["SOURCES"][key[1]]
-            fixed = key[3] in risk["PATCHED"]
+            fixed = {"CVE-2026-145112": "2.43-10", "CVE-2026-148716": "2.43-10",
+                     "CVE-2026-146837": "2.44-7"}.get(key[3])
             sid = dict(repositories={"sid": key[2]}, status="resolved" if fixed else "open",
-                       fixed_version="2.43-10" if fixed else None)
+                       fixed_version=fixed)
             feed.setdefault(source, {})[key[3]] = dict(releases=dict(sid=sid, trixie=dict(status="open")))
     risk["check_tracker"](feed)
+    catopen = feed["glibc"]["CVE-2026-146837"]["releases"]["sid"]
+    assert catopen["repositories"]["sid"] == "2.44-7"
+    for field, value in (("repositories", {"sid": "2.44-8"}), ("fixed_version", "2.43-10"), ("status", "open")):
+        original = catopen[field]
+        catopen[field] = value
+        with pytest.raises(ValueError, match="CVE-2026-146837"):
+            risk["check_tracker"](feed)
+        catopen[field] = original
     client["status"] = "open"
     with pytest.raises(ValueError):
         risk["check_tracker"](feed)
@@ -732,7 +744,7 @@ def test_native_and_java_presence_only_never_close_the_remaining_paths():
     vex = runpy.run_path("scripts/runtime-vex.py")
     runtime = dict(glibc=dict(paths=dict(mapped=["/lib/libssl.so.3"], executable_paths=["/bin/sort"])), classes={})
     rows = [r for r in risk["baseline"]().values() if r["disposition"] not in {"patched-sid", "debian-backport"}]
-    assert len(rows) == 37
+    assert len(rows) == 36
     assert all(vex["analysis"](r, runtime)["state"] == "in_triage" for r in rows)
 
 
@@ -783,12 +795,31 @@ def test_review_deadline_cannot_roll_forward_or_hide_a_second_architecture():
     assert vex["pending"](report, date(2027, 1, 24))[1] == report["items"][:1]
 
 
+def test_catopen_resolution_requires_the_projected_sid_version():
+    risk = runpy.run_path("scripts/runtime-risk.py")
+    vex = runpy.run_path("scripts/runtime-vex.py")
+    row, = [r for r in risk["baseline"]().values() if r["advisory"] == "CVE-2026-146837"]
+    assert row["version"] == "2.44-7"
+    assert row["disposition"] == "patched-sid"
+    runtime = dict(glibc=dict(paths={}, version="2.44-7"))
+    assert vex["analysis"](row, runtime)["state"] == "resolved"
+    runtime["glibc"]["version"] = "2.44-6"
+    with pytest.raises(ValueError, match="Mismatched glibc"):
+        vex["analysis"](row, runtime)
+
+
 def test_dashboard_baseline_tracks_reviewed_risk_identities_and_deadlines():
     risk = runpy.run_path("scripts/runtime-risk.py")
     baseline = json.loads((ROOT / "frontend/src/governance-baseline.json").read_bytes())
     approved = {(r["advisory"], r["package"], r["version"]): r for r in risk["baseline"]().values()}
     assert len(baseline["items"]) == len(approved)
+    # The UI explicitly displays the historical #231 receipt until a fresh report is loaded.
+    assert baseline["commit"] == "184721973c0d1d18ffe5bdd4f7518333a7fa2779"
     for item in baseline["items"]:
-        row = approved[item["advisory"], item["package"], item["version"]]
+        version = item["version"]
+        if item["package"] == "libc6":
+            assert version == "2.44-6"
+            version = "2.44-7"
+        row = approved.pop((item["advisory"], item["package"], version))
         assert all(row[key] == item[key] for key in ("severity", "owner", "review_due"))
         assert sorted(item["targets"]) == row["targets"].split("|")

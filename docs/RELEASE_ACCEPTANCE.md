@@ -1,5 +1,9 @@
 # Phase 2.5 已知安全風險清理與發布驗收
 
+## glibc 2.44-7 驗收條件
+
+amd64 與 arm64 均鎖定 Debian sid 20261225T210000Z 快照。以簽署索引獨立核對 libc6 套件，逐一比對八種映像內的函式庫、載入器及實際映射。保留掃描原始命中。[CVE-2026-146837](https://security-tracker.debian.org/tracker/CVE-2026-146837) 的 sid 修補版本為 2.44-7，另兩筆中風險與原高風險公告仍須核對 2.43-10。trixie 狀態、sid 版本或修補資訊改變均須重新審查。控制台第 231 號 PR 的歷史基準仍記錄 2.44-6。
+
 ## Phase 2.7.8 供應鏈治理與審查期限
 
 PostgreSQL 的測試與復原工作使用 `scripts/pull-pinned.py`。只有暫時性網路錯誤或限流才在 ECR 與 Docker Hub 之間切換，兩者使用相同索引摘要。驗證本機倉庫摘要後以 `--pull=never` 啟動。來源驗證失敗直接停止。歷史 Semgrep 對照映像備援使用 mirror.gcr.io，建置時只替換第一個基底來源。歷史 ZAP 映像備援使用 Docker Hub 的 zaproxy/zap-stable。兩者均固定原始索引摘要。故障演練在 `tests/test_recovery_drill.py`，涵蓋限流、服務不可用、逾時、摘要錯誤與兩端中斷。
@@ -207,6 +211,10 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 ---
 
 # Phase 2.5 security remediation and release acceptance
+
+## Acceptance criteria for glibc 2.44-7
+
+Both amd64 and arm64 pin the Debian sid snapshot 20261225T210000Z. Independently verify libc6 against signed indexes and compare projected libraries, loaders and runtime mappings in each of the eight image roles. Retain raw matches. The sid fix for [CVE-2026-146837](https://security-tracker.debian.org/tracker/CVE-2026-146837) is 2.44-7. The other two medium findings and the original high finding still require 2.43-10 as their fixed version. Changes to trixie status, sid version or fix information require review. The historical dashboard baseline from PR #231 retains 2.44-6.
 
 ## Phase 2.7.8 Supply chain governance and review deadlines
 

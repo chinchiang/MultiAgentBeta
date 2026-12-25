@@ -8,11 +8,11 @@ import sys
 import tempfile
 from urllib.request import urlopen
 
-VERSION = "2.44-6"
-ARCHIVE = "https://snapshot.debian.org/archive/debian/20261222T000000Z/pool/main/g/glibc/"
+VERSION = "2.44-7"
+ARCHIVE = "https://snapshot.debian.org/archive/debian/20261225T210000Z/pool/main/g/glibc/"
 DIGESTS = {
-    "amd64": "772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058",
-    "arm64": "9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735",
+    "amd64": "cc840db481ca03b3f9f124e099248c39ffc77355b81fffc194f9a8333badc0a0",
+    "arm64": "279deca7663df1440c912fef0d6745434ef9f2d2bb91b3e494f801f5e68e40ed",
 }
 DEB = Path("/tmp/verified-libc6.deb")
 

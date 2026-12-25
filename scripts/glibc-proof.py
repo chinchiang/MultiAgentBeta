@@ -18,7 +18,8 @@ def validate_tracker(entry):
     sid = entry["releases"]["sid"]
     if (sid["status"] != "resolved" or sid["fixed_version"] != "2.43-10"
             or sid["repositories"]["sid"] != VERSION):
-        raise ValueError("Reassess glibc source and fixed version")
+        raise ValueError(f"Reassess glibc source and fixed version for {ADVISORY}: expected sid {VERSION}, "
+                         f"resolved in 2.43-10, observed {sid!r}")
 
 
 CHECKED = {"bzip2recover", "chown", "chgrp", "sort", "uniq", "unexpand", "coreutils", "busybox", "toybox"}

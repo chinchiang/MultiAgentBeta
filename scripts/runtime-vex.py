@@ -21,7 +21,9 @@ def analysis(row, runtime):
     cve = row["advisory"]
     paths = runtime["glibc"]["paths"]
     if row["disposition"] == "patched-sid":
-        return dict(state="resolved", detail="Debian sid libc6 2.44-6 projection verified against the signed package.")
+        if runtime["glibc"]["version"] != row["version"]:
+            raise ValueError("Mismatched glibc version for sid resolution")
+        return dict(state="resolved", detail=f"Debian sid libc6 {row['version']} projection verified against the signed package.")
     if row["type"] == "jar":
         jar = Path(row["path"]).name
         classes = runtime["classes"].get(jar, [])

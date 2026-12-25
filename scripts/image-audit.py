@@ -20,6 +20,7 @@ TRIVY = "aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70f
 ROOT = Path(__file__).resolve().parents[1]
 
 
+GLIBC = runpy.run_path(str(ROOT / "scripts/glibc-proof.py"))
 RECEIPT_SCHEMA = "vibe-audit/runtime-evidence/v1"
 RECEIPT_FILES = ("inventory.cdx.json", "vulnerabilities.json", "glibc.json")
 
@@ -77,7 +78,7 @@ def required_packages(role, actual, results):
     types = {r.get("Type") for r in results if r.get("Class") == "lang-pkgs"}
     if role in {"tools", "schemathesis"} and "python-pkg" not in types:
         raise ValueError("Missing language scan")
-    required = {"pkg:deb/debian/base-files@13.8+deb13u8", "pkg:deb/debian/libc6@2.44-6"}
+    required = {"pkg:deb/debian/base-files@13.8+deb13u8", f"pkg:deb/debian/libc6@{GLIBC['VERSION']}"}
     if role == "tools":
         if any(p.startswith(("pkg:pypi/pillow@", "pkg:pypi/reportlab@", "pkg:deb/debian/libsqlite3-0@")) for p in actual):
             raise ValueError("Unexpected image/PDF dependency or Debian SQLite")
@@ -176,7 +177,7 @@ def verify_runtime_source(result, out, arch):
         if os.getenv("GITHUB_ACTIONS") == "true":
             raise ValueError("Missing independent glibc verification")
         return None
-    verifier = runpy.run_path(str(ROOT / "scripts/glibc-proof.py"))
+    verifier = GLIBC
     proof = verifier["verify"](result["image"], arch, Path(reference))
     match = verifier["fixed_match"](read(out / "vulnerabilities.json"), proof)
     proof["fixed_match"] = match
