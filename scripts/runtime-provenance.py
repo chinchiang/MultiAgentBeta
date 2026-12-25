@@ -8,6 +8,7 @@ import re
 import runpy
 
 ROOT = Path(__file__).resolve().parents[1]
+VEX = runpy.run_path(str(ROOT / "scripts/runtime-vex.py"))
 RISK = runpy.run_path(str(ROOT / "scripts/runtime-risk.py"))
 AUDIT = runpy.run_path(str(ROOT / "scripts/image-audit.py"))
 RECIPES = {
@@ -110,6 +111,9 @@ def verify_runtime(data, revision, zap_digest):
             raise ValueError("Inconsistent runtime findings or inputs")
         verify_components(row)
     RISK["verify"](data["residual"], rows)
+    for row in rows:
+        if row["vex"] != VEX["document"](row, data["residual"]["findings"]):
+            raise ValueError("Unexpected VEX statement")
 
 
 def dashboard(data):
@@ -121,6 +125,14 @@ def dashboard(data):
         cells = [row["role"], row["architecture"], counts.get("CRITICAL", 0), counts.get("HIGH", 0),
                  row["unresolved_high"], counts.get("MEDIUM", 0), counts.get("LOW", 0), counts.get("UNKNOWN", 0)]
         lines.append("| " + " | ".join(map(str, cells)) + " |")
+    counts = Counter(v["analysis"]["state"] for row in data["runtimes"] for v in row["vex"]["vulnerabilities"])
+    pending = sum(row["disposition"] not in {"patched-sid", "debian-backport"}
+                  for row in data["residual"]["findings"])
+    lines.extend(["", "### CycloneDX VEX / 漏洞適用性", "",
+                  f"Resolved hits: {counts['resolved']}. In triage: {counts['in_triage']}.",
+                  "", "| Package findings | 2.7.6 | Current | Change |", "|---|---:|---:|---:|",
+                  f"| In triage | 38 | {pending} | {pending-38:+d} |", "",
+                  "Each VEX document references the measured SBOM. Loading a class alone cannot prove exploitability."])
     lines.extend(["", "Native watch / 原生公告追蹤", ""])
     for row in data["native_advisories"]:
         lines.append(f"- {row['advisory']} ({row['source']}, {row['status']}) — " + (row.get("scope") or row["action"]))
@@ -131,6 +143,7 @@ def collect(root, revision):
     if not re.fullmatch("[a-f0-9]{40}", revision):
         raise ValueError("Expected commit SHA")
     advisories = read(root / "native-advisories.json")
+    inventories = {}
     hits = {}
     verifier = GLIBC
     rows = []
@@ -141,6 +154,7 @@ def collect(root, revision):
             summary = read(folder / "summary.json")
             verify_receipt(folder, summary, revision)
             bill = folder / "inventory.cdx.json"
+            inventories[role, arch] = bill
             scan = folder / "vulnerabilities.json"
             image = identity(summary, read(bill), read(scan), role, arch)
             row = dict(summary_sha256=sha(folder / "summary.json"), role=role, architecture=arch, image=image, recipe=recipe, scanner=summary["scanner"],
@@ -170,6 +184,7 @@ def collect(root, revision):
                         or len(proof["dependencies"]["plugins"]) != 9 or len(proof["dependencies"]["libraries"]) != 30):
                     raise ValueError("Incomplete ZAP receipt")
                 row["build"] = proof
+                row["classes"] = read(folder / "classes.json")
             elif role == "semgrep":
                 row["lock_sha256"] = sha(ROOT / "deploy/rebuild/semgrep.txt")
                 core = read(folder / "core.json")
@@ -193,6 +208,9 @@ def collect(root, revision):
             rows.append(row)
     data = dict(schema=AUDIT["RECEIPT_SCHEMA"], commit=revision, manifest_sha256=sha(ROOT / "source-manifest.sha256"),
                 native_advisories=advisories, runtimes=rows, residual=RISK["reconcile"](hits))
+    for row in rows:
+        row["vex"] = VEX["document"](row, data["residual"]["findings"])
+        VEX["bind"](row["vex"], read(inventories[row["role"], row["architecture"]]))
     verify_runtime(data, revision, "sha256:" + LOCK["zap"]["jar_sha256"])
     return data
 
@@ -202,8 +220,14 @@ if __name__ == "__main__":
     parser.add_argument("directory", type=Path)
     parser.add_argument("commit")
     parser.add_argument("--summary", type=Path)
+    parser.add_argument("--vex", type=Path)
     args = parser.parse_args()
     evidence = collect(args.directory, args.commit)
+    if args.vex:
+        args.vex.mkdir(exist_ok=True)
+        for row in evidence["runtimes"]:
+            path = args.vex / f"{row['role']}-{row['architecture']}.cdx.json"
+            path.write_text(json.dumps(row["vex"], sort_keys=True, indent=2) + "\n")
     if args.summary:
         with args.summary.open("a", encoding="utf-8") as out:
             out.write(dashboard(evidence))

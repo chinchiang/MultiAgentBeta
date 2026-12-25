@@ -13,15 +13,28 @@ case "$delay" in
   ''|*[!0-9]*) printf '%s\n' "retry-rate-limited: RETRY_DELAY_SECONDS must be a whole number of seconds, not '$delay'" >&2; exit 2;;
 esac
 log=$(mktemp) || { printf '%s\n' 'retry-rate-limited: mktemp failed, so a rate limit could not be told from another failure' >&2; exit 2; }
-trap 'rm -f "$log"' EXIT
+fallback=""
+trap 'rm -f "$log"; if [[ -n "$fallback" ]]; then rm -f "$fallback"; fi' EXIT
 for attempt in 1 2 3 4 5 6; do
-  "$@" 2>&1 | tee "$log"
-  status=${PIPESTATUS[0]}
+  if [[ -n "$fallback" && $((attempt % 2)) -eq 0 ]]; then
+    echo "retry-rate-limited: using digest-preserving Docker Hub mirror policy" >&2
+    EXPERIMENTAL_BUILDKIT_SOURCE_POLICY="$fallback" "$@" 2>&1 | tee "$log"
+    status=${PIPESTATUS[0]}
+  else
+    "$@" 2>&1 | tee "$log"
+    status=${PIPESTATUS[0]}
+  fi
   [ "$status" -eq 0 ] && exit 0
   grep -qiE 'toomanyrequests|rate exceeded|429 too many requests' "$log" || exit "$status"
   if [ "$attempt" -eq 6 ]; then
     printf '%s\n' "retry-rate-limited: still rate-limited after $attempt tries: $*" >&2
     exit "$status"
+  fi
+  if [[ -z "$fallback" && -z "${EXPERIMENTAL_BUILDKIT_SOURCE_POLICY:-}" && "${1##*/}" == docker &&
+        ( "${2:-}" == build || ( "${2:-}" == buildx && "${3:-}" == build ) ) ]] &&
+        grep -q 'public.ecr.aws/docker/library/' "$log"; then
+    fallback=$(mktemp) || exit 2
+    python3 "$(dirname "$0")/registry-fallback.py" > "$fallback" || exit 2
   fi
   wait_seconds=$((attempt * delay + RANDOM % (delay + 1)))
   printf '%s\n' "retry-rate-limited: rate-limited on try $attempt; trying again in $wait_seconds s" >&2

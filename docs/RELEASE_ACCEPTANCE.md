@@ -1,5 +1,15 @@
 # Phase 2.5 已知安全風險清理與發布驗收
 
+## Phase 2.7.7 元件替換與漏洞適用性
+
+ZAP 仍需 Commons HttpClient 3.1 的介面。建置先驗證原始封存檔，再以固定日期的 Debian 簽署索引下載 `libcommons-httpclient-java=3.1-16`。編譯及執行均使用[回移修補版](https://security-tracker.debian.org/tracker/CVE-2012-5783)。驗收比對套件、JAR、編譯類別路徑和實際載入的 HttpState，並執行離線自動化。保留掃描器依版本產生的原始命中。此變更未遷移至 HttpClient 5。
+
+`scripts/verify-maven.py` 核對 57 個原始 Maven 輸入，包含被替換的原檔。17 個使用 Apache 或 Jackson 官方金鑰清單、固定主金鑰及簽署金鑰完整指紋與 SHA-2 驗證。4 個 SHA-1、34 個未綁定官方金鑰及 2 個缺簽章的輸入仍須審查。離線驗證的快取目錄需要 JAR、分離式簽章及 `keys/{commons,httpcomponents,logging,jackson}`。更新指紋須重新核對上游及撤銷狀態。
+
+映像稽核的 `vex/*.cdx.json` 和發行收據中的 `runtimes[].vex` 以元件參照、映像 ID 及物料清單摘要連結 16 份映像清單。範圍為中、低與未知嚴重度。高風險仍由獨立門檻把關。每份聲明記錄隔離 Python 測試的函式庫映射、指定目錄內的執行檔或 ZAP 載入類別。未觀察到呼叫仍列待查。每日摘要對照 2.7.6 的 38 組待查項目。glibc、SQLite、XZ 及 HttpClient 的 Debian 追蹤狀態變更須重新審查。
+
+ECR 限流時，重試包裝程式僅對 Docker 建置交替使用 Docker Hub。BuildKit 規則精確比對 Python、Node、Go、Rust 的官方映像名稱及索引摘要。既有來源政策、一般拉取、其他映像及非限流錯誤維持原處理方式。
+
 ## Phase 2.7.6 剩餘風險與隔離驗收
 
 [第 229 號 PR 的雙架構稽核](https://github.com/chinchiang/MultiAgentBeta/actions/runs/51591773142) 是逐項基準。`deploy/runtime-risks.csv` 依生態系、套件、版本、公告、嚴重度、狀態、修補版本及路徑分組，另記映像與架構的出現次數。222 筆中風險、160 筆低風險、48 筆未知合計 430 筆，含 33 個公告識別碼及 40 組套件發現。新增、升級嚴重度、擴及新映像或修補資訊改變均須重新審查。減少命中不等於已證實修補。每日摘要對照 v0.2.2 簽署收據（206、160、64）及逐項基準。早期收據只有總量，不能推論個別公告移轉。
@@ -185,6 +195,16 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 ---
 
 # Phase 2.5 security remediation and release acceptance
+
+## Phase 2.7.7 Component replacement and applicability
+
+ZAP still requires the Commons HttpClient 3.1 API. After verifying the original distribution, the build substitutes `libcommons-httpclient-java=3.1-16` from a signed Debian snapshot for compilation and runtime. Verify the [backport](https://security-tracker.debian.org/tracker/CVE-2012-5783) using the package digest, JAR digest, compiler classpath, actual HttpState origin and offline automation. Keep the scanner's version-based finding. Migration to HttpClient 5 remains open.
+
+`scripts/verify-maven.py` checks 57 original Maven inputs including the replaced artifact. Seventeen pass SHA-2 verification against Apache or Jackson project keys and pinned primary and signing fingerprints. Four legacy SHA-1 signatures, 34 unbound signers and two missing signatures remain under review. Offline caches need JARs, detached signatures and `keys/{commons,httpcomponents,logging,jackson}`. Recheck upstream identity and revocations before rotating fingerprints.
+
+The audit's `vex/*.cdx.json` and release receipt's `runtimes[].vex` bind to 16 inventories by component reference, image ID and SBOM digest. They cover medium, low and unknown matches. High findings retain a separate gate. Evidence includes library mappings from isolated Python probes, executable checks in selected directories and ZAP class loads. Unobserved calls remain in triage. Daily summaries compare against 38 open package findings in 2.7.6. Changes in Debian tracking for glibc, SQLite, XZ and HttpClient require review.
+
+On ECR throttling, the retry wrapper alternates Docker builds with Docker Hub. BuildKit rules match official Python, Node, Go and Rust names and index digests exactly. Existing source policies, plain pulls, other images and unrelated failures retain their previous handling.
 
 ## Phase 2.7.6 Residual exposure and isolated acceptance
 

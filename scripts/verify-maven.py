@@ -4,6 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
+import tempfile
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
@@ -14,7 +16,13 @@ MISSING = {"ezmorph-1.0.6.jar", "json-lib-2.4-jdk15.jar"}
 
 
 def sources(entries, dependencies):
-    files = list(dependencies["libraries"].items())
+    # The original Maven input is checked before the Debian replacement.
+    libraries = dependencies["libraries"].copy()
+    replacement = json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["zap"]["httpclient"]
+    if libraries[replacement["name"]] != replacement["sha256"]:
+        raise ValueError("Unexpected HttpClient replacement")
+    libraries[replacement["name"]] = replacement["original"]
+    files = list(libraries.items())
     for plugin in dependencies["plugins"].values():
         files.extend((Path(path).name, digest) for path, digest in plugin["nested"].items())
     if len(files) != len(entries) or dict(files) != {n: row["sha256"] for n, row in entries.items()}:
@@ -53,11 +61,61 @@ def fetch(url):
         time.sleep(2 ** attempt)
 
 
+KEYS = {project: f"https://downloads.apache.org/{project}/KEYS"
+        for project in ("commons", "httpcomponents", "logging")}
+KEYS["jackson"] = "https://raw.githubusercontent.com/FasterXML/jackson/main/KEYS"
+
+
+def check_status(status, signer):
+    packets = [line.split() for line in status.splitlines() if line.startswith("[GNUPG:] ")]
+    valid = [p for p in packets if p[1] == "VALIDSIG"]
+    if (len(valid) != 1 or len(valid[0]) != 12 or valid[0][2] != signer["signing"]
+            or valid[0][11] != signer["primary"] or int(valid[0][9]) != signer["hash_algorithm"]
+            or signer["hash_algorithm"] not in (8, 9, 10)
+            or any(p[1] in {"BADSIG", "ERRSIG", "REVKEYSIG", "EXPKEYSIG", "EXPSIG", "NO_PUBKEY"} for p in packets)):
+        raise ValueError("Untrusted OpenPGP signer or digest")
+
+
+def authenticate(artifacts, signers, read_keys):
+    with tempfile.TemporaryDirectory() as tmp:
+        for project in KEYS:
+            home = Path(tmp) / project
+            home.mkdir(mode=0o700)
+            gpg = ["gpg", "--no-options", "--no-autostart", "--homedir", str(home), "--batch", "--no-auto-key-retrieve"]
+            subprocess.run([*gpg, "--import"], input=read_keys(project), capture_output=True, check=True, timeout=60)
+            for name, signer in signers.items():
+                if signer["project"] != project or signer["hash_algorithm"] == 2:
+                    continue
+                target = home / "artifact.jar"
+                signature = home / "artifact.asc"
+                target.write_bytes(artifacts[name])
+                signature.write_bytes(artifacts[name + ".asc"])
+                status = subprocess.run([*gpg, "--status-fd", "1", "--verify", str(signature), str(target)],
+                                        capture_output=True, check=True, timeout=30)
+                check_status(status.stdout.decode("utf-8", "replace"), signer)
+
+
+def coverage(entries, signers):
+    if (len(signers) != 21 or any(row["project"] not in KEYS
+            or row["hash_algorithm"] not in (2, 8, 9, 10)
+            or not all(re.fullmatch("[0-9A-F]{40}", row[field]) for field in ("signing", "primary"))
+            or row["signing"][-16:] != entries[name]["issuer_key_id"] for name, row in signers.items())):
+        raise ValueError("Unreviewed signer scope")
+    legacy = sum(row["hash_algorithm"] == 2 for row in signers.values())
+    if legacy != 4:
+        raise ValueError("Review signature algorithm changes")
+    return dict(verified=len(signers) - legacy, legacy_sha1=legacy,
+                unbound=len(entries) - len(signers) - len(MISSING), missing=len(MISSING))
+
+
 def verify(items, read):
+    artifacts = {}
     for url, digest in items:
         data = read(url)
+        artifacts[Path(url).name] = data
         if (hashlib.sha256(data).hexdigest() if data is not None else None) != digest:
             raise ValueError("Review Maven artifact or signature drift: " + url)
+    return artifacts
 
 
 if __name__ == "__main__":
@@ -65,11 +123,19 @@ if __name__ == "__main__":
     parser.add_argument("--cache", type=Path, help="Check offline copies instead of downloading")
     args = parser.parse_args()
     dependencies = json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["zap"]["dependencies"]
-    items = sources(json.loads(LOCK.read_bytes()), dependencies)
+    entries = json.loads(LOCK.read_bytes())
+    signers = json.loads((ROOT / "deploy/maven-signers.lock.json").read_bytes())
+    items = sources(entries, dependencies)
+    report = coverage(entries, signers)
 
     def cached(url):
         path = args.cache / Path(url).name
         return path.read_bytes() if path.is_file() else None
 
-    verify(items, cached if args.cache else fetch)
-    print("57 Maven digests, 55 pinned signature files, 2 missing. Publisher identities not authenticated.")
+    artifacts = verify(items, cached if args.cache else fetch)
+
+    def read_keys(project):
+        return (args.cache / "keys" / project).read_bytes() if args.cache else fetch(KEYS[project])
+
+    authenticate(artifacts, signers, read_keys)
+    print(json.dumps(report, sort_keys=True))

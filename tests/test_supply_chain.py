@@ -1262,3 +1262,32 @@ def test_zip_reproduces_after_checkout_time_change_and_uses_git_modes(packaged, 
         assert {item.date_time for item in archive.infolist()} == {(2025, 12, 17, 0, 0, 0)}
         assert archive.getinfo("vibe-audit/docs/VALIDATION.md").external_attr >> 16 == 0o100755
         assert archive.getinfo("vibe-audit/sbom.cdx.json").external_attr >> 16 == 0o100644
+
+
+@POSIX
+def test_mirror_retries_only_exact_pinned_docker_builds(tmp_path):
+    import runpy
+
+    policy = runpy.run_path("scripts/registry-fallback.py")["policy"]
+    lock = json.loads((ROOT / "deploy/base-images.lock.json").read_bytes())
+    rules = policy(lock)["rules"]
+    assert len(rules) == 4
+    for rule in rules:
+        source = rule["selector"]["identifier"]
+        name, digest = source.split("/")[-1].split("@")
+        assert rule["selector"]["matchType"] == "EXACT" and digest == lock[name]["index"]
+        assert rule["updates"]["identifier"] == source.replace("public.ecr.aws/docker/", "docker.io/")
+    docker = tmp_path / "docker"
+    docker.write_text("""#!/bin/bash
+if [[ -z "${EXPERIMENTAL_BUILDKIT_SOURCE_POLICY:-}" ]]; then
+    echo 'public.ecr.aws/docker/library/python: 429 Too Many Requests'
+    exit 1
+fi
+cat "$EXPERIMENTAL_BUILDKIT_SOURCE_POLICY"
+""")
+    docker.chmod(0o755)
+    env = dict(os.environ, RETRY_DELAY_SECONDS="0")
+    env.pop("EXPERIMENTAL_BUILDKIT_SOURCE_POLICY", None)
+    result = subprocess.run(["bash", "scripts/retry-rate-limited.sh", str(docker), "buildx", "build"],
+                            capture_output=True, env=env, check=True, text=True)
+    assert json.loads(result.stdout.splitlines()[-1]) == {"rules": rules}
