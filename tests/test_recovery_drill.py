@@ -104,3 +104,74 @@ def test_isolated_recovery_receipt_requires_independent_handoff_and_fencing():
                    dict(lease_fenced=1), dict(backup_verified=False), dict(tables_equal=False), dict(evidence_verified=False)):
         with pytest.raises(ValueError):
             verify(dict(receipt, **change), *expected)
+
+
+@pytest.mark.parametrize("failure", ["toomanyrequests: Data limit exceeded", "503 Service Unavailable", "timeout"])
+def test_postgres_outage_replays_with_identical_digest_and_verified_local_name(monkeypatch, failure):
+    import runpy
+
+    pg = runpy.run_path("scripts/pull-pinned.py")
+    calls = []
+
+    def invoke(args, **kwargs):
+        calls.append(args)
+        if len(calls) == 1:
+            if failure == "timeout":
+                raise subprocess.TimeoutExpired(args, 90)
+            return subprocess.CompletedProcess(args, 1, stdout=failure)
+        return subprocess.CompletedProcess(args, 0, stdout="ok")
+
+    monkeypatch.setattr(subprocess, "run", invoke)
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: json.dumps(["postgres@" + pg["DIGEST"]]))
+    assert pg["pull"]() == pg["MIRROR"]
+    assert calls == [["docker", "pull", pg["PRIMARY"]], ["docker", "pull", pg["MIRROR"]]]
+    assert pg["MIRROR"].split("@")[1] == pg["PRIMARY"].split("@")[1]
+    monkeypatch.setenv("VIBEAUDIT_POSTGRES_IMAGE", "postgres:latest")
+    with pytest.raises(ValueError):
+        pg["selected"]()
+
+
+def test_postgres_fails_closed_on_trust_errors_and_exhausted_sources(monkeypatch):
+    import runpy
+    import time
+
+    pg = runpy.run_path("scripts/pull-pinned.py")
+    calls = []
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+    for status, error, count in [(1, "x509: 503", 1), (1, "digest mismatch", 1),
+                                  (1, "unauthorized", 1), (1, "429", 4), (0, "", 1)]:
+        calls.clear()
+
+        def invoke(args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, status, stdout=error)
+
+        monkeypatch.setattr(subprocess, "run", invoke)
+        monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: json.dumps(["postgres@sha256:" + "0"*64]))
+        with pytest.raises((RuntimeError, ValueError)):
+            pg["pull"]()
+        assert len(calls) == count
+
+
+@pytest.mark.parametrize("name", ["ZAP", "SEMGREP"])
+def test_historical_image_outage_preserves_index_and_build_source(monkeypatch, name):
+    import runpy
+
+    pinned = runpy.run_path("scripts/pull-pinned.py")
+    primary = pinned[name]
+    mirror = pinned["MIRRORS"][primary]
+    assert primary.split("@")[1] == mirror.split("@")[1]
+
+    def invoke(args, **kwargs):
+        return subprocess.CompletedProcess(args, int(args[-1] == primary), stdout="429 Too Many Requests")
+
+    monkeypatch.setattr(subprocess, "run", invoke)
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: json.dumps([mirror.removeprefix("docker.io/")]))
+    assert pinned["pull"](primary) == mirror
+    if name == "SEMGREP":
+        recipe = pinned["semgrep_recipe"](mirror)
+        assert f"FROM {mirror} AS upstream" in recipe
+        assert f'base.name="{primary}"' in recipe
+    else:
+        with pytest.raises(ValueError):
+            pinned["semgrep_recipe"](mirror)

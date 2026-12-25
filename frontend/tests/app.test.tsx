@@ -358,3 +358,10 @@ it('bounds reads during a burst, backs off through outages and polls for a simul
     vi.useRealTimers();
   }
 }, 15000);
+
+it('opens the supply-chain dashboard in the authenticated console', async () => {
+  serveWith(base as unknown as Run, []);
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', {name: '供應鏈治理'}));
+  expect(await screen.findByRole('heading', {name: '供應鏈風險'})).toBeTruthy();
+});

@@ -21,6 +21,9 @@ def validate_tracker(entry):
         raise ValueError("Reassess glibc source and fixed version")
 
 
+CHECKED = {"bzip2recover", "chown", "chgrp", "sort", "uniq", "unexpand", "coreutils", "busybox", "toybox"}
+
+
 def exported_files(image, names):
     """Read the merged root independently of the image's interpreter and its own receipt."""
     container = subprocess.check_output(["docker", "create", "--network=none", "--entrypoint", "python3", image],
@@ -28,10 +31,14 @@ def exported_files(image, names):
     if not re.fullmatch("[a-f0-9]{64}", container):
         raise ValueError("Unexpected disposable container ID")
     found = {}
+    matches = []
     try:
         with subprocess.Popen(["docker", "export", container], stdout=subprocess.PIPE) as proc:
             with tarfile.open(fileobj=proc.stdout, mode="r|") as archive:
                 for item in archive:
+                    # Check the full merged filesystem, including aliases outside PATH.
+                    if Path(item.name).name in CHECKED and not item.isdir():
+                        matches.append(item.name)
                     if Path(item.name).name not in names:
                         continue
                     if not item.isfile() or "/" + item.name in found:
@@ -42,7 +49,7 @@ def exported_files(image, names):
                 raise ValueError("Runtime export failed")
     finally:
         subprocess.run(["docker", "rm", "-v", container], check=True, stdout=subprocess.DEVNULL)
-    return found
+    return found, sorted(matches)
 
 
 def validate_projection(receipt, arch, expected, observed):
@@ -72,7 +79,9 @@ def verify(image, arch, reference):
         "docker", "run", "--rm", "--network=none", "--read-only", "--cap-drop=ALL",
         "--security-opt=no-new-privileges", "-v", f"{ROOT}/scripts/verify-glibc.py:/verify.py:ro",
         "--entrypoint", "python3", image, "-I", "/verify.py"], timeout=60))
-    validate_projection(measured, arch, expected, exported_files(image, expected))
+    files, matches = exported_files(image, expected)
+    validate_projection(measured, arch, expected, files)
+    measured["program_inventory"] = dict(image=image, checked=sorted(CHECKED), matches=matches)
     return dict(measured, image=image, advisory=ADVISORY, suite="sid", tracker=entry["releases"]["sid"])
 
 

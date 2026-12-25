@@ -1,4 +1,5 @@
 """Produce per-image CycloneDX VEX with references to the exact Trivy inventory."""
+from datetime import date
 from pathlib import Path
 from urllib.parse import quote
 
@@ -35,6 +36,15 @@ def analysis(row, runtime):
         evidence = f"Offline ZAP automation loaded {len(classes)} classes from {jar}"
     elif cve in PROGRAMS:
         found = [p for p in paths["executable_paths"] if Path(p).name in PROGRAMS[cve]]
+        inventory = runtime["glibc"].get("program_inventory")
+        if inventory and cve != "CVE-2019-1010023":
+            required = PROGRAMS[cve] | {"coreutils", "busybox", "toybox"}
+            present = {Path(name).name for name in inventory["matches"]}
+            if (not found and inventory["image"] == runtime["image"] and required <= set(inventory["checked"])
+                    and not required.intersection(present)):
+                return dict(state="not_affected", justification="code_not_present",
+                            detail="Merged image excludes the affected standalone tools and multicall alternatives: "
+                            + ", ".join(sorted(required)))
         evidence = "Executable in checked bin directories: " + (", ".join(found) or "not observed")
     else:
         prefix = LIBRARIES[row["package"]]
@@ -52,7 +62,9 @@ def document(runtime, findings):
             continue
         ref = reference(row, runtime["architecture"])
         components[ref] = {"bom-ref": ref, "type": "library", "name": row["package"], "version": row["version"], "purl": ref}
-        vulnerabilities.append(dict(id=row["advisory"], analysis=analysis(row, runtime), affects=[dict(ref=ref)]))
+        vulnerabilities.append(dict(id=row["advisory"], analysis=analysis(row, runtime), affects=[dict(ref=ref)],
+                                    properties=[{"name": "vibeaudit:owner", "value": row["owner"]},
+                                                {"name": "vibeaudit:reviewDue", "value": row["review_due"]}]))
     return {"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
             "metadata": {"component": {"type": "container", "name": target, "version": runtime["image"]},
                          "properties": [{"name": "vibeaudit:inventory:sha256", "value": runtime["inventory_sha256"]}]},
@@ -63,3 +75,31 @@ def bind(document, inventory):
     refs = {c["bom-ref"] for c in inventory["components"] if c.get("purl") == c.get("bom-ref")}
     if any(c["bom-ref"] not in refs for c in document["components"]):
         raise ValueError("VEX component absent from measured inventory")
+
+def register(data):
+    """Roll up by package while retaining any affected target in triage."""
+    index = {}
+    for runtime in data["runtimes"]:
+        target = runtime["role"] + "/" + runtime["architecture"]
+        for v in runtime["vex"]["vulnerabilities"]:
+            key = (target, v["id"], v["affects"][0]["ref"])
+            if key in index:
+                raise ValueError("Duplicate VEX finding")
+            index[key] = v["analysis"]["state"]
+    items = []
+    for row in data["residual"]["findings"]:
+        targets = {}
+        for target in row["targets"]:
+            key = (target, row["advisory"], reference(row, target.split("/")[1]))
+            targets[target] = index.pop(key)
+        item = {key: row[key] for key in ("package", "version", "advisory", "severity", "owner", "review_due")}
+        items.append(dict(item, targets=targets))
+    if index:
+        raise ValueError("Unbound VEX finding")
+    return dict(schema="vibeaudit/governance/v1", commit=data["commit"], items=items)
+
+
+def pending(report, today):
+    open_items = [r for r in report["items"] if "in_triage" in r["targets"].values()]
+    overdue = [r for r in open_items if date.fromisoformat(r["review_due"]) < today]
+    return open_items, overdue

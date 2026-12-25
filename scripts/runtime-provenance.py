@@ -1,6 +1,7 @@
 """Bind the native audit receipts to the checked-out release inputs."""
 import argparse
 from collections import Counter
+from datetime import UTC, datetime
 import hashlib
 import json
 from pathlib import Path
@@ -126,12 +127,11 @@ def dashboard(data):
                  row["unresolved_high"], counts.get("MEDIUM", 0), counts.get("LOW", 0), counts.get("UNKNOWN", 0)]
         lines.append("| " + " | ".join(map(str, cells)) + " |")
     counts = Counter(v["analysis"]["state"] for row in data["runtimes"] for v in row["vex"]["vulnerabilities"])
-    pending = sum(row["disposition"] not in {"patched-sid", "debian-backport"}
-                  for row in data["residual"]["findings"])
+    pending, overdue = VEX["pending"](VEX["register"](data), datetime.now(UTC).date())
     lines.extend(["", "### CycloneDX VEX / 漏洞適用性", "",
-                  f"Resolved hits: {counts['resolved']}. In triage: {counts['in_triage']}.",
-                  "", "| Package findings | 2.7.6 | Current | Change |", "|---|---:|---:|---:|",
-                  f"| In triage | 38 | {pending} | {pending-38:+d} |", "",
+                  f"Resolved: {counts['resolved']}. Not affected: {counts['not_affected']}. In triage: {counts['in_triage']}.",
+                  "", "| Package findings | 2.7.6 | 2.7.7 | Current | Overdue |", "|---|---:|---:|---:|---:|",
+                  f"| In triage | 38 | 37 | {len(pending)} | {len(overdue)} |", "",
                   "Each VEX document references the measured SBOM. Loading a class alone cannot prove exploitability."])
     lines.extend(["", "Native watch / 原生公告追蹤", ""])
     for row in data["native_advisories"]:
@@ -221,8 +221,11 @@ if __name__ == "__main__":
     parser.add_argument("commit")
     parser.add_argument("--summary", type=Path)
     parser.add_argument("--vex", type=Path)
+    parser.add_argument("--governance", type=Path)
     args = parser.parse_args()
     evidence = collect(args.directory, args.commit)
+    if args.governance:
+        args.governance.write_text(json.dumps(VEX["register"](evidence), sort_keys=True, indent=2) + "\n")
     if args.vex:
         args.vex.mkdir(exist_ok=True)
         for row in evidence["runtimes"]:

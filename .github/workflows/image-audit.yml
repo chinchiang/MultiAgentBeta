@@ -188,7 +188,7 @@ jobs:
         run: |
           python3 scripts/check-debian-security.py --native > native-advisories.json
           cp native-advisories.json "$RUNNER_TEMP/native/"
-      - run: python3 scripts/runtime-provenance.py "$RUNNER_TEMP/native" "$GITHUB_SHA" --summary "$GITHUB_STEP_SUMMARY" --vex vex > runtime-evidence.json
+      - run: python3 scripts/runtime-provenance.py "$RUNNER_TEMP/native" "$GITHUB_SHA" --summary "$GITHUB_STEP_SUMMARY" --vex vex --governance governance.json > runtime-evidence.json
       - name: Rehearse offline release checks without signing permissions
         run: |
           export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
@@ -206,6 +206,7 @@ jobs:
           name: runtime-evidence-${{ github.sha }}
           path: |
             runtime-evidence.json
+            governance.json
             vex/*.cdx.json
             native-advisories.json
           if-no-files-found: error

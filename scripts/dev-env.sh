@@ -49,7 +49,6 @@ cache="${VIBEAUDIT_DEV_CACHE:-$HOME/.cache/vibeaudit-dev}"
 container="${VIBEAUDIT_DEV_PG:-va-live-pg}"
 port="${VIBEAUDIT_DEV_PG_PORT:-55433}"
 # postgres:18.6, the digest the CI workflows pin.
-image=public.ecr.aws/docker/library/postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
 mkdir -p "$cache"
 chmod 700 "$cache"
 
@@ -57,8 +56,9 @@ if [ ! -s "$cache/pgpass" ]; then
   (umask 077 && "$py" -c 'import secrets; print(secrets.token_urlsafe(24), end="")' > "$cache/pgpass")
 fi
 if ! docker container inspect "$container" >/dev/null 2>&1; then
+  image=$("$py" scripts/pull-pinned.py)
   # The password reaches docker through the environment, not the command line.
-  POSTGRES_PASSWORD=$(cat "$cache/pgpass") docker run -d --name "$container" -e POSTGRES_PASSWORD -e POSTGRES_DB=vibeaudit \
+  POSTGRES_PASSWORD=$(cat "$cache/pgpass") docker run -d --pull=never --name "$container" -e POSTGRES_PASSWORD -e POSTGRES_DB=vibeaudit \
     -p "127.0.0.1:$port:5432" "$image" >/dev/null
 else
   docker start "$container" >/dev/null
