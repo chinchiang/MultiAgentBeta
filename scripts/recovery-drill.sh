@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 old=1711fa0a5fa0ba7ab7b269fc9b16fcb5ada87eb9
-image=$(python3 scripts/postgres-image.py --selected)
+image=$(python3 scripts/pull-pinned.py --selected)
 clock() { python -c 'import time; print(time.monotonic())'; }
 # Local rehearsal and CI use identical phases. Only the encrypted file leaves the runner.
 if [[ $# == 0 ]]; then

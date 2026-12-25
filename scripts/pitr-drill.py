@@ -18,7 +18,7 @@ import time
 
 import psycopg
 
-IMAGE = runpy.run_path(str(Path(__file__).with_name("postgres-image.py")))["selected"]()
+IMAGE = runpy.run_path(str(Path(__file__).with_name("pull-pinned.py")))["selected"]()
 HOST = "127.0.0.1"
 
 

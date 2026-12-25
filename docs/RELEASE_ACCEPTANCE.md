@@ -2,7 +2,7 @@
 
 ## Phase 2.7.8 供應鏈治理與審查期限
 
-PostgreSQL 的測試與復原工作使用 `scripts/postgres-image.py`。只有暫時性網路錯誤或限流才在 ECR 與 Docker Hub 之間切換，兩者使用相同索引摘要。驗證本機倉庫摘要後以 `--pull=never` 啟動。來源驗證失敗直接停止。歷史 Semgrep、ZAP 映像保留既有來源。故障演練在 `tests/test_recovery_drill.py`，涵蓋限流、服務不可用、逾時、摘要錯誤與兩端中斷。
+PostgreSQL 的測試與復原工作使用 `scripts/pull-pinned.py`。只有暫時性網路錯誤或限流才在 ECR 與 Docker Hub 之間切換，兩者使用相同索引摘要。驗證本機倉庫摘要後以 `--pull=never` 啟動。來源驗證失敗直接停止。歷史 Semgrep 對照映像備援使用 mirror.gcr.io，建置時只替換第一個基底來源。歷史 ZAP 映像備援使用 Docker Hub 的 zaproxy/zap-stable。兩者均固定原始索引摘要。故障演練在 `tests/test_recovery_drill.py`，涵蓋限流、服務不可用、逾時、摘要錯誤與兩端中斷。
 
 Maven 的 57 個原始輸入中，23 個有專案金鑰及 SHA-2 證據，其中 6 個對應 [Brotli4j](https://github.com/hyperxpro/Brotli4j) 擁有者的公開金鑰。另 21 個僅確認同一把金鑰簽署，10 個使用 SHA-1，1 個使用到期金鑰，2 個缺簽章。SHA-1 分類優先。執行 `python scripts/verify-maven.py --cache DIR --continuity-keys KEYDIR` 可離線重驗。DIR 的 keys 另需 brotli4j，KEYDIR 的金鑰檔名為原始簽章上的 16 位金鑰 ID。驗證使用完整指紋，公開金鑰伺服器不作為身分認證。
 
@@ -210,7 +210,7 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 
 ## Phase 2.7.8 Supply chain governance and review deadlines
 
-PostgreSQL tests and recovery jobs use `scripts/postgres-image.py`. Transient network failures or throttling trigger retries between ECR and Docker Hub with the identical index digest. Validate the local repository digest before launching with `--pull=never`. Trust failures stop the job. Historical Semgrep and ZAP images retain their existing sources. Drills in `tests/test_recovery_drill.py` cover throttling, unavailable services, timeouts, digest drift and dual outages.
+PostgreSQL tests and recovery jobs use `scripts/pull-pinned.py`. Transient network failures or throttling trigger retries between ECR and Docker Hub with the identical index digest. Validate the local repository digest before launching with `--pull=never`. Trust failures stop the job. Historical Semgrep pulls can use mirror.gcr.io, replacing only the upstream build stage source. Historical ZAP pulls can use zaproxy/zap-stable on Docker Hub. Both retain the original index digest. Drills in `tests/test_recovery_drill.py` cover throttling, unavailable services, timeouts, digest drift and dual outages.
 
 Of 57 original Maven inputs, 23 have project key and SHA-2 evidence including six signed by the [Brotli4j](https://github.com/hyperxpro/Brotli4j) owner's key. Another 21 have signing continuity only, ten use SHA-1, one has an expired key and two lack signatures. SHA-1 takes classification precedence. Run `python scripts/verify-maven.py --cache DIR --continuity-keys KEYDIR` offline. Include brotli4j under DIR/keys. Name KEYDIR files by the 16-digit issuer key ID. Verification requires full fingerprints. Public key servers cannot establish identity.
 

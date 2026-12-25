@@ -221,7 +221,7 @@ def test_upstream_scanner_images_are_pulled_and_looked_up_by_one_digest():
     assert all(provision.DIGEST_REFERENCE.fullmatch(reference) for reference in upstream)
     for path in (".github/workflows/integration.yml", "docs/LINUX_SETUP.md", "docs/DOCKER_INTEGRATION_TESTING.md"):
         text = (ROOT / path).read_text(encoding="utf-8")
-        named = [ref for ref in re.findall(r"(?:docker pull|\{\{\.Id\}\}') ([^\s)]+)", text)
+        named = [ref for ref in re.findall(r"(?:docker pull|python scripts/pull-pinned.py --historical|\{\{\.Id\}\}') ([^\s)]+)", text)
                  if ref.startswith(("semgrep/", "ghcr.io/zaproxy/"))]
         assert set(named) <= upstream, path
         if path.endswith("DOCKER_INTEGRATION_TESTING.md"):
@@ -231,7 +231,7 @@ def test_upstream_scanner_images_are_pulled_and_looked_up_by_one_digest():
             for role in ("semgrep", "zap"):
                 assert f"docker build -f deploy/rebuild/Dockerfile.{role} -t {provision.REFERENCES[role]} deploy" in text
     workflow = (ROOT / ".github" / "workflows" / "integration.yml").read_text(encoding="utf-8")
-    assert all("docker pull " + reference in workflow for reference in upstream)
+    assert all("python scripts/pull-pinned.py --historical " + reference in workflow for reference in upstream)
     # 換 digest 時，佈建紀錄與驗收紀錄也要跟著換，不能只改腳本、CI 與文件
     import json
     recorded = json.loads((ROOT / "docs" / "runtime-images.json").read_text(encoding="utf-8"))

@@ -34,7 +34,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: python scripts/postgres-image.py --start
+      - run: python scripts/pull-pinned.py --start
       - run: python -m pip install --require-hashes -r requirements.lock.txt -r requirements.dev.lock.txt
       # Last: mutmut's lock pins its own coverage, which replaces the dev tools' one in this environment only.
       - run: python -m pip install --require-hashes -r requirements.mutation.lock.txt

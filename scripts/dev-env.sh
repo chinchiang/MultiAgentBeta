@@ -56,7 +56,7 @@ if [ ! -s "$cache/pgpass" ]; then
   (umask 077 && "$py" -c 'import secrets; print(secrets.token_urlsafe(24), end="")' > "$cache/pgpass")
 fi
 if ! docker container inspect "$container" >/dev/null 2>&1; then
-  image=$("$py" scripts/postgres-image.py)
+  image=$("$py" scripts/pull-pinned.py)
   # The password reaches docker through the environment, not the command line.
   POSTGRES_PASSWORD=$(cat "$cache/pgpass") docker run -d --pull=never --name "$container" -e POSTGRES_PASSWORD -e POSTGRES_DB=vibeaudit \
     -p "127.0.0.1:$port:5432" "$image" >/dev/null
