@@ -20,9 +20,9 @@ ARMS = ("traditional", "single_a", "single_b", "single_c", "same_model_repeat", 
 DEFAULT_BUDGET = {"max_tokens": 12000, "max_seconds": 60, "max_requests": 12, "max_model_calls": 6}
 # The live default's tokens for each model step of the longest arm (see _live_budget).
 LIVE_STEP_TOKENS = 30000
-# The live default's seconds for each model step of the longest arm: real models took up to 13 seconds a call, so a step
-# with a schema retry needs room for two.
-LIVE_STEP_SECONDS = 60
+# The live default's seconds for each model step of the longest arm, given to every step of every arm: a reasoning model
+# wrote about 150 tokens a second, so a step with room for a 10000-token answer and its retry needs about three minutes.
+LIVE_STEP_SECONDS = 180
 DEFAULT_DATASET = Path(__file__).resolve().parents[2] / "benchmarks" / "synthetic-v1.json"
 
 
@@ -378,7 +378,7 @@ async def _run_live_job(job, sample, context, budget, profiles, model_policy, mo
         caps = {"max_tokens": max(0, (budget["max_tokens"] - context["tokens"]) // len(steps)),
                 "max_model_calls": max(0, (budget["max_model_calls"] - context["model_calls"]) // len(steps)),
                 "max_requests": max(0, (budget["max_requests"] - context["requests"]) // len(steps)),
-                "max_seconds": max(0, (budget["max_seconds"] - context["latency_seconds"]) / len(steps))}
+                "max_seconds": max(0, (budget["max_seconds"] - context["latency_seconds"]) / longest)}
         payload = {"input": sample["input"], "tool_context": context,
                    "peer_reviews": [{"reviewer": f"sealed-{i+1}", "finding_ids": r} for i, r in enumerate(reviews)] if phase == "debate" else []}
         response = _blocked("Missing exact profile or explicit model policy")

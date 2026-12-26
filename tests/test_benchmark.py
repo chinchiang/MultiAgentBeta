@@ -197,17 +197,18 @@ def test_under_the_default_live_budget_every_model_step_can_write_a_reasoning_mo
     assert len(limits) == 26 and min(limits) >= 10000
 
 
-def test_under_the_default_live_budget_every_model_step_gets_about_a_minute():
-    # Real models took up to 13 seconds a call (2026-12-26), so a retried step needs far more than debate's old 15 seconds.
-    timeouts = {}
+def test_under_the_default_live_budget_every_model_step_in_every_arm_gets_the_same_three_minutes():
+    # GLM wrote about 150 tokens a second (2026-12-26): a 10000-token answer takes about 67 seconds, twice with a retry.
+    # Every arm asks with the same output limit, so every step gets the same time too, or debate's quarter shares would
+    # time out answers a single arm's whole budget lets finish.
+    timeouts = []
     async def models(profile, prompt, payload, policy):
-        timeouts.setdefault(policy["timeout_seconds"], 0)
-        timeouts[policy["timeout_seconds"]] += 1
+        timeouts.append(policy["timeout_seconds"])
         return {"data": {"finding_ids": [], "rationale": "Injected adapter"}, "usage": {"tokens": 10, "model_calls": 1}}
     report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, model_runner=models)
-    assert report["budget"]["max_seconds"] == 240
-    # Debate's four steps each get a minute, less their share of the shared tool context's latency.
-    assert sum(timeouts.values()) == 26 and min(timeouts) > 59
+    assert report["budget"]["max_seconds"] == 720
+    # Each step gets three minutes, less its share of the shared tool context's latency, which is the same in every arm.
+    assert len(timeouts) == 26 and min(timeouts) > 179 and max(timeouts) - min(timeouts) < 1
 
 
 def test_every_step_has_room_for_a_retry_after_a_first_attempt_that_cost_its_whole_bound():
