@@ -37,6 +37,24 @@ def test_metrics_cover_common_miss_minority_and_unknown_adjudication():
     assert unknown["unadjudicated_ids"] == ["new-unreviewed"]
 
 
+@pytest.mark.parametrize("sample", [s for p in load_dataset(DEFAULT_DATASET)["projects"] for s in p["samples"]], ids=lambda s: s["id"])
+def test_every_gold_id_of_the_bundled_dataset_can_be_named_from_its_input(sample):
+    # A live model sees only the input, so a gold ID it cannot name is a miss no answer could avoid.
+    gold = sample["gold"]["positive_ids"] + sample["gold"]["negative_ids"]
+    found = set(traditional_ast(sample["input"])["finding_ids"])
+    convention = sample["input"]["issue_id_convention"]
+    slugs = set()
+    for issue in gold:
+        if issue.startswith("ast:"):
+            assert issue in found
+        else:
+            scenario, slug = issue.split(":")
+            assert scenario == sample["input"]["scenario"] and slug in convention["weakness_slugs"]
+            slugs.add(slug)
+    # The vocabulary names weakness classes, not answers: it offers classes the gold does not hold.
+    assert set(convention["weakness_slugs"]) - slugs
+
+
 def test_family_split_prevents_fork_leakage(tmp_path):
     dataset = load_dataset(DEFAULT_DATASET)
     dataset["projects"][-1]["family"] = dataset["projects"][0]["family"]

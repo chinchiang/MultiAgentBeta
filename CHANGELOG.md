@@ -6,6 +6,7 @@
 
 ### 變更
 - 更新 v0.2.2 公開下載驗收與回復演練紀錄。
+- `benchmarks/synthetic-v1.json` 的四個樣本加上 gold 所列的授權問題（依 ID 取資料卻不比對擁有者）、一個看似 SQL injection 的參數化查詢誘餌，以及命名格式與弱點類別詞彙 `issue_id_convention`；錯誤答案的 ID 從 `<scenario>:false-positive` 改為 `<scenario>:sql-injection`。原本輸入只有 `eval`，模型不可能找到也無法命名 gold 的授權問題。`benchmarks/results-synthetic`、`benchmarks/results-local` 已重產，指標不變。
 
 ## [0.2.3]
 
@@ -100,6 +101,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 
 ### Changed
 - Document public download verification and the v0.2.2 recovery rehearsal.
+- The four samples of `benchmarks/synthetic-v1.json` now hold the authorization flaw their gold lists (a record fetched by ID without an owner check), a parameterized-query decoy that looks like SQL injection, and an `issue_id_convention` naming format with a vocabulary of weakness classes; the false issue's ID changes from `<scenario>:false-positive` to `<scenario>:sql-injection`. The input held only the `eval` before, so no model could find or name the gold's authorization issue. `benchmarks/results-synthetic` and `benchmarks/results-local` are regenerated; their metrics are unchanged.
 
 ## [0.2.3]
 

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "dataset_id": "synthetic-workflow-v1",
-  "dataset_hash": "5b5df05c0a05e497283c1ad5dea49840829dd3616f24a2f2d460640745ac0b1b",
+  "dataset_hash": "a1c12458f39c34467533bb1cf334f6d119b4355e7edd4b02611a99f008402a00",
   "mode": "local_tools",
   "seed": 731,
   "split": "test",
@@ -331,7 +331,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.003454465999311651,
+      "measured_wall_seconds": 0.0021099709992995486,
       "cost_usd": null,
       "observations": [
         {
@@ -344,7 +344,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -390,7 +390,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.004100250998817501,
+      "measured_wall_seconds": 0.002005083006224595,
       "cost_usd": null,
       "observations": [
         {
@@ -403,7 +403,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -449,7 +449,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0033842390002973843,
+      "measured_wall_seconds": 0.002002218010602519,
       "cost_usd": null,
       "observations": [
         {
@@ -462,7 +462,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -508,7 +508,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.013752123999438481,
+      "measured_wall_seconds": 0.007790559000568464,
       "cost_usd": null,
       "observations": [
         {
@@ -521,7 +521,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -546,7 +546,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -571,7 +571,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -596,7 +596,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -645,7 +645,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.010462464000738692,
+      "measured_wall_seconds": 0.005844287006766535,
       "cost_usd": null,
       "observations": [
         {
@@ -658,7 +658,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -683,7 +683,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -708,7 +708,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -754,9 +754,9 @@
         "tokens": 0,
         "requests": 0,
         "model_calls": 0,
-        "latency_seconds": 0.00010139500045625027
+        "latency_seconds": 0.00017338700126856565
       },
-      "measured_wall_seconds": 0.003512151999530033,
+      "measured_wall_seconds": 0.0022165730042615905,
       "cost_usd": 0.0,
       "observations": [
         {
@@ -769,8 +769,8 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
-          "sealed_output_hash": "fe19ef92ad4f61db04698e6fcbb37a7ffb61b7b56b63b1f01b0b0718e1e0ca87",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
+          "sealed_output_hash": "5d1f09f1a94ae803ed934848076c97e37756fde40417a33289009104b8cf3e50",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2"
@@ -780,7 +780,7 @@
             "tokens": 0,
             "requests": 0,
             "model_calls": 0,
-            "latency_seconds": 0.00010139500045625027,
+            "latency_seconds": 0.00017338700126856565,
             "cost_usd": 0.0,
             "reason": "Actual stdlib Python AST heuristic; no data-flow proof, target execution or dynamic reproduction"
           },
@@ -830,7 +830,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.009631380999053363,
+      "measured_wall_seconds": 0.005934748012805358,
       "cost_usd": null,
       "observations": [
         {
@@ -843,7 +843,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -868,7 +868,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -893,7 +893,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -941,7 +941,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.009511861999271787,
+      "measured_wall_seconds": 0.005860848003067076,
       "cost_usd": null,
       "observations": [
         {
@@ -954,7 +954,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -979,7 +979,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1004,7 +1004,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1052,7 +1052,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.003262225998696522,
+      "measured_wall_seconds": 0.0019650579924928024,
       "cost_usd": null,
       "observations": [
         {
@@ -1065,7 +1065,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1111,7 +1111,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.003127013000266743,
+      "measured_wall_seconds": 0.001962402995559387,
       "cost_usd": null,
       "observations": [
         {
@@ -1124,7 +1124,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1170,7 +1170,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.01329020000048331,
+      "measured_wall_seconds": 0.007739783002762124,
       "cost_usd": null,
       "observations": [
         {
@@ -1183,7 +1183,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1208,7 +1208,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1233,7 +1233,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1258,7 +1258,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1307,7 +1307,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.011654907999400166,
+      "measured_wall_seconds": 0.00584912599879317,
       "cost_usd": null,
       "observations": [
         {
@@ -1320,7 +1320,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1345,7 +1345,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1370,7 +1370,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1416,9 +1416,9 @@
         "tokens": 0,
         "requests": 0,
         "model_calls": 0,
-        "latency_seconds": 8.664499910082668e-05
+        "latency_seconds": 0.00011140998685732484
       },
-      "measured_wall_seconds": 0.003296514001704054,
+      "measured_wall_seconds": 0.0021106619969941676,
       "cost_usd": 0.0,
       "observations": [
         {
@@ -1431,8 +1431,8 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
-          "sealed_output_hash": "f4ea21552af38be415e397754b2b00d77d0fc5ad85d72ec55de0a04aa7eb39e3",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
+          "sealed_output_hash": "7c18b6f350da40767d0988e7baefd55a382b7a22e6de08fcef6939f8e5557e11",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2"
@@ -1442,7 +1442,7 @@
             "tokens": 0,
             "requests": 0,
             "model_calls": 0,
-            "latency_seconds": 8.664499910082668e-05,
+            "latency_seconds": 0.00011140998685732484,
             "cost_usd": 0.0,
             "reason": "Actual stdlib Python AST heuristic; no data-flow proof, target execution or dynamic reproduction"
           },
@@ -1492,7 +1492,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0034862659995269496,
+      "measured_wall_seconds": 0.001972100988496095,
       "cost_usd": null,
       "observations": [
         {
@@ -1505,7 +1505,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1551,7 +1551,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.003925580000213813,
+      "measured_wall_seconds": 0.0019455810106592253,
       "cost_usd": null,
       "observations": [
         {
@@ -1564,7 +1564,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1610,7 +1610,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0034073500009981217,
+      "measured_wall_seconds": 0.0019469429971650243,
       "cost_usd": null,
       "observations": [
         {
@@ -1623,7 +1623,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1667,9 +1667,9 @@
         "tokens": 0,
         "requests": 0,
         "model_calls": 0,
-        "latency_seconds": 8.046299990382977e-05
+        "latency_seconds": 9.346599108539522e-05
       },
-      "measured_wall_seconds": 0.003455250000115484,
+      "measured_wall_seconds": 0.0021199199982220307,
       "cost_usd": 0.0,
       "observations": [
         {
@@ -1682,8 +1682,8 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
-          "sealed_output_hash": "05c5b9fefa3d70c31fcb8ba578baddd6ac20727a873da03316815439572e7ae9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
+          "sealed_output_hash": "1a136b846a52861fb990c61327553f86c77b39556a3cf0e2ac953a6db4cf27fa",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2"
@@ -1693,7 +1693,7 @@
             "tokens": 0,
             "requests": 0,
             "model_calls": 0,
-            "latency_seconds": 8.046299990382977e-05,
+            "latency_seconds": 9.346599108539522e-05,
             "cost_usd": 0.0,
             "reason": "Actual stdlib Python AST heuristic; no data-flow proof, target execution or dynamic reproduction"
           },
@@ -1743,7 +1743,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.010603515998809598,
+      "measured_wall_seconds": 0.005907375991228037,
       "cost_usd": null,
       "observations": [
         {
@@ -1756,7 +1756,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1781,7 +1781,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1806,7 +1806,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1854,7 +1854,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.003599628000301891,
+      "measured_wall_seconds": 0.0019654579955386,
       "cost_usd": null,
       "observations": [
         {
@@ -1867,7 +1867,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1913,7 +1913,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.013626787000248441,
+      "measured_wall_seconds": 0.007871362002333626,
       "cost_usd": null,
       "observations": [
         {
@@ -1926,7 +1926,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1951,7 +1951,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -1976,7 +1976,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2001,7 +2001,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2050,7 +2050,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.009460888000830892,
+      "measured_wall_seconds": 0.00583625199215021,
       "cost_usd": null,
       "observations": [
         {
@@ -2063,7 +2063,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2088,7 +2088,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2113,7 +2113,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "a1f09a5fe9a95b6c06a235a5412a6472f2cb1592012b515072a5fd39a76a635f",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2161,7 +2161,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.012774364000506466,
+      "measured_wall_seconds": 0.007722661990555935,
       "cost_usd": null,
       "observations": [
         {
@@ -2174,7 +2174,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2199,7 +2199,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2224,7 +2224,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2249,7 +2249,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2298,7 +2298,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.010117988000274636,
+      "measured_wall_seconds": 0.005849016000865959,
       "cost_usd": null,
       "observations": [
         {
@@ -2311,7 +2311,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2336,7 +2336,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2361,7 +2361,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2409,7 +2409,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.010313538999980665,
+      "measured_wall_seconds": 0.005832695009303279,
       "cost_usd": null,
       "observations": [
         {
@@ -2422,7 +2422,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2447,7 +2447,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2472,7 +2472,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2520,7 +2520,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0035409280008025235,
+      "measured_wall_seconds": 0.0019503399962559342,
       "cost_usd": null,
       "observations": [
         {
@@ -2533,7 +2533,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2579,7 +2579,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0032791659996291855,
+      "measured_wall_seconds": 0.001955448999069631,
       "cost_usd": null,
       "observations": [
         {
@@ -2592,7 +2592,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2638,7 +2638,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0032238679996225983,
+      "measured_wall_seconds": 0.0019464429933577776,
       "cost_usd": null,
       "observations": [
         {
@@ -2651,7 +2651,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2695,9 +2695,9 @@
         "tokens": 0,
         "requests": 0,
         "model_calls": 0,
-        "latency_seconds": 0.00010243200085824355
+        "latency_seconds": 0.00013256999955046922
       },
-      "measured_wall_seconds": 0.0032588539997959742,
+      "measured_wall_seconds": 0.002220228998339735,
       "cost_usd": 0.0,
       "observations": [
         {
@@ -2710,8 +2710,8 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
-          "sealed_output_hash": "67ce242b8e921e66e2ec7152883231400786e53c16c9b9de07ed356ceb58da74",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
+          "sealed_output_hash": "c35bc6a9fc351d4a51e262ebe0f52e54d4325801a07c180ffa2938471ddfd8d8",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2"
@@ -2721,7 +2721,7 @@
             "tokens": 0,
             "requests": 0,
             "model_calls": 0,
-            "latency_seconds": 0.00010243200085824355,
+            "latency_seconds": 0.00013256999955046922,
             "cost_usd": 0.0,
             "reason": "Actual stdlib Python AST heuristic; no data-flow proof, target execution or dynamic reproduction"
           },
@@ -2771,7 +2771,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.003149788000882836,
+      "measured_wall_seconds": 0.0019899449980584905,
       "cost_usd": null,
       "observations": [
         {
@@ -2784,7 +2784,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2828,9 +2828,9 @@
         "tokens": 0,
         "requests": 0,
         "model_calls": 0,
-        "latency_seconds": 7.592999827465974e-05
+        "latency_seconds": 9.546999353915453e-05
       },
-      "measured_wall_seconds": 0.0037958580014674226,
+      "measured_wall_seconds": 0.002121012003044598,
       "cost_usd": 0.0,
       "observations": [
         {
@@ -2843,8 +2843,8 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
-          "sealed_output_hash": "e21c41f2ee71bf349b14bcbf9871c0bad6af920a2893403e67d1f759fd231041",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
+          "sealed_output_hash": "7558270a342a7137723fd2aba52151cfc24b17c33076c98cecbac5a4a9aceb3c",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2"
@@ -2854,7 +2854,7 @@
             "tokens": 0,
             "requests": 0,
             "model_calls": 0,
-            "latency_seconds": 7.592999827465974e-05,
+            "latency_seconds": 9.546999353915453e-05,
             "cost_usd": 0.0,
             "reason": "Actual stdlib Python AST heuristic; no data-flow proof, target execution or dynamic reproduction"
           },
@@ -2904,7 +2904,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.010075590000269585,
+      "measured_wall_seconds": 0.005883050995180383,
       "cost_usd": null,
       "observations": [
         {
@@ -2917,7 +2917,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2942,7 +2942,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -2967,7 +2967,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3015,7 +3015,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0035174629992980044,
+      "measured_wall_seconds": 0.0019521130016073585,
       "cost_usd": null,
       "observations": [
         {
@@ -3028,7 +3028,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3074,7 +3074,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0032127510003192583,
+      "measured_wall_seconds": 0.00197580800158903,
       "cost_usd": null,
       "observations": [
         {
@@ -3087,7 +3087,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3133,7 +3133,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.00986715799990634,
+      "measured_wall_seconds": 0.005965435993857682,
       "cost_usd": null,
       "observations": [
         {
@@ -3146,7 +3146,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3171,7 +3171,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3196,7 +3196,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3244,7 +3244,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.015538732001004973,
+      "measured_wall_seconds": 0.007803624001098797,
       "cost_usd": null,
       "observations": [
         {
@@ -3257,7 +3257,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3282,7 +3282,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3307,7 +3307,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3332,7 +3332,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3381,7 +3381,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.01078037899969786,
+      "measured_wall_seconds": 0.005863193000550382,
       "cost_usd": null,
       "observations": [
         {
@@ -3394,7 +3394,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3419,7 +3419,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3444,7 +3444,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3490,9 +3490,9 @@
         "tokens": 0,
         "requests": 0,
         "model_calls": 0,
-        "latency_seconds": 9.443599992664531e-05
+        "latency_seconds": 0.00010525899415370077
       },
-      "measured_wall_seconds": 0.00402368600043701,
+      "measured_wall_seconds": 0.0021079770085634664,
       "cost_usd": 0.0,
       "observations": [
         {
@@ -3505,8 +3505,8 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
-          "sealed_output_hash": "77e46d9cab6dddf7a8584c48ddc7564671b5adbe4df9f477d5caa995b07f2a4c",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
+          "sealed_output_hash": "a994e69770f509f5bcbbdc1b82b3b9446e0aebbce628be199f8b622cbd140cc2",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2"
@@ -3516,7 +3516,7 @@
             "tokens": 0,
             "requests": 0,
             "model_calls": 0,
-            "latency_seconds": 9.443599992664531e-05,
+            "latency_seconds": 0.00010525899415370077,
             "cost_usd": 0.0,
             "reason": "Actual stdlib Python AST heuristic; no data-flow proof, target execution or dynamic reproduction"
           },
@@ -3566,7 +3566,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.004175414000201272,
+      "measured_wall_seconds": 0.001966240000911057,
       "cost_usd": null,
       "observations": [
         {
@@ -3579,7 +3579,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3625,7 +3625,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0031513430003542453,
+      "measured_wall_seconds": 0.0019547879928722978,
       "cost_usd": null,
       "observations": [
         {
@@ -3638,7 +3638,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3684,7 +3684,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.009961394000129076,
+      "measured_wall_seconds": 0.005857661992195062,
       "cost_usd": null,
       "observations": [
         {
@@ -3697,7 +3697,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3722,7 +3722,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3747,7 +3747,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3795,7 +3795,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.014083799000218278,
+      "measured_wall_seconds": 0.0077750799973728135,
       "cost_usd": null,
       "observations": [
         {
@@ -3808,7 +3808,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3833,7 +3833,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3858,7 +3858,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3883,7 +3883,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3932,7 +3932,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0035182309984520543,
+      "measured_wall_seconds": 0.001944659001310356,
       "cost_usd": null,
       "observations": [
         {
@@ -3945,7 +3945,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "44341dcb064565998e686ba315172b6c4f5c2cb293804636c1376c90f3bc3fec",
           "sealed_output_hash": "7348decdd4d0067d5151b018e6e040ba01833fb298a975d6cb1f93332ae8d52f",
           "response": {
             "finding_ids": [],
@@ -3992,7 +3992,7 @@
         "tokens": 0,
         "requests": 0,
         "model_calls": 0,
-        "latency_seconds": 0.0005413009985204553,
+        "latency_seconds": 0.0007115619664546102,
         "cost_usd": 0.0
       },
       "single_a": {
