@@ -6,6 +6,7 @@
 
 ### 變更
 - 更新 v0.2.2 公開下載驗收與回復演練紀錄。
+- integration CI 的復原演練在 docker job 上傳加密備份後立刻下載；artifact 服務偶爾在同一秒查不到剛完成的上傳（PR #241 的 run 51963639396 因此失敗）。現在第一次下載失敗時等 30 秒再下載一次，第二次也失敗才讓 job 失敗；等待計入 RTO（上限 180 秒，平常約 6 秒）。`tests/test_recovery_drill.py` 檢查這個結構。
 
 ## [0.2.3]
 
@@ -100,6 +101,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 
 ### Changed
 - Document public download verification and the v0.2.2 recovery rehearsal.
+- Integration CI's recovery drill downloads its encrypted backup right after the docker job uploads it, and the artifact service occasionally cannot list an upload in the same second it finished (PR #241's run 51963639396 failed so). A failed first download now waits 30 seconds and downloads once more, and only a second failure fails the job; the wait counts toward the RTO (180-second limit, usually about 6 seconds). `tests/test_recovery_drill.py` checks the structure.
 
 ## [0.2.3]
 
