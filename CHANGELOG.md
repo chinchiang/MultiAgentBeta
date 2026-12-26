@@ -6,6 +6,7 @@
 
 ### 變更
 - 更新 v0.2.2 公開下載驗收與回復演練紀錄。
+- docs/VALIDATION.md 記錄 2026-12-26 live 比較評估的六輪真模型校準（run6～run11：模型、設定、各組 precision／recall 與用量），每輪明細補進 real-model-acceptance-2026-10-11.json 的新欄位 `benchmark_calibration_runs`；原有 28 筆完整流程 run 不變。
 
 ## [0.2.3]
 
@@ -100,6 +101,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 
 ### Changed
 - Document public download verification and the v0.2.2 recovery rehearsal.
+- docs/VALIDATION.md records six real-model calibration runs of the live comparison on 2026-12-26 (run6–run11: models, settings, per-arm precision/recall and usage); each run's detail goes into a new `benchmark_calibration_runs` field of real-model-acceptance-2026-10-11.json, leaving its 28 full-workflow runs unchanged.
 
 ## [0.2.3]
 

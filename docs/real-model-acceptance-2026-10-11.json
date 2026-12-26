@@ -2900,5 +2900,682 @@
    "fallback_limitations": [],
    "note": "The threat modeler did not refuse and wrote the threat model itself, so its fallback was not used. reviewer-gemini did not refuse either, as in #27. In adjudication the challenge round, which falls to the commander when no challenger is configured, was refused once by the commander (claude-opus-5-5); the fallback's fallback_for lists only reviewer-gemini and threat-modeler, so the run failed at adjudication and one resume ran it to the end. 17 model calls against #27's 15: one is the refused challenge; the other is a schema retry the record does not attribute to a stage. Same environment and run input as #27."
   }
+ ],
+ "benchmark_calibration_note": "Live comparison benchmark runs (python -m vibe_audit.benchmark --mode live) on the synthetic-v1 test split, 2026-12-26: seed 731, 3 repetitions, 7 arms, 42 jobs each. They calibrate the benchmark's budget and the dataset, not model efficacy: the gold is synthetic and not human-reviewed. Tokens are engine-charged, so a failed step with unknown usage counts its whole allocation. Metrics are preview_metrics macro means over completed records. Code names the commits run, some from pull requests not merged at the time. Config v1: Gemini and GLM at temperature 0, max_output_tokens 3000; v2: Gemini temperature null, GLM max_output_tokens 8000 (capped by the per-step fair output limit, about 3,100, see #238). v3: v2 with GLM max_output_tokens 12000 (capped at about 10,600 once #239 raised the per-step budget). Opus 4.8 always at temperature null. Hosts, accounts and endpoints are omitted.",
+ "benchmark_calibration_runs": [
+  {
+   "name": "run6",
+   "date": "2026-12-26",
+   "code": "93dde64 (#236) on main's dataset",
+   "config": "v1",
+   "wall_seconds": 508,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "5b5df05c0a05e497283c1ad5dea49840829dd3616f24a2f2d460640745ac0b1b",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 60000,
+    "max_seconds": 240,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "bedrock",
+     "model_id": "global.anthropic.claude-opus-4-8",
+     "family": "claude",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "gemini-3.8-flash",
+     "family": "gemini",
+     "temperature": 0,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "glm",
+     "family": "glm",
+     "temperature": 0,
+     "max_output_tokens": 3000,
+     "note": "Operator-hosted GLM behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 42
+   },
+   "model_calls": 78,
+   "engine_charged_tokens": 77587,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.5,
+     "common_miss_rate": null,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.5,
+     "common_miss_rate": null,
+     "tokens": 4906
+    },
+    "single_b": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.5,
+     "common_miss_rate": null,
+     "tokens": 5415
+    },
+    "single_c": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.5,
+     "common_miss_rate": null,
+     "tokens": 9255
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.5,
+     "common_miss_rate": 0.5,
+     "tokens": 14767
+    },
+    "heterogeneous_independent": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.5,
+     "common_miss_rate": 0.5,
+     "tokens": 18801
+    },
+    "debate": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.5,
+     "common_miss_rate": 0.5,
+     "tokens": 24443
+    }
+   },
+   "failed_steps": {}
+  },
+  {
+   "name": "run7",
+   "date": "2026-12-26",
+   "code": "f3f2ed7 (#237, first version) without #236",
+   "config": "v1",
+   "wall_seconds": 657,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "a1c12458f39c34467533bb1cf334f6d119b4355e7edd4b02611a99f008402a00",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 60000,
+    "max_seconds": 60,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "bedrock",
+     "model_id": "global.anthropic.claude-opus-4-8",
+     "family": "claude",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "gemini-3.8-flash",
+     "family": "gemini",
+     "temperature": 0,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "glm",
+     "family": "glm",
+     "temperature": 0,
+     "max_output_tokens": 3000,
+     "note": "Operator-hosted GLM behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 35,
+    "blocked": 1,
+    "incomplete": 6
+   },
+   "model_calls": 77,
+   "engine_charged_tokens": 193980,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.5,
+     "common_miss_rate": null,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "tokens": 6945
+    },
+    "single_b": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "tokens": 9943
+    },
+    "single_c": {
+     "completed": 5,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "tokens": 16455
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "tokens": 21136
+    },
+    "heterogeneous_independent": {
+     "completed": 5,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "tokens": 47634
+    },
+    "debate": {
+     "completed": 1,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "tokens": 91867
+    }
+   },
+   "failed_steps": {
+    "c: truncated": 1,
+    "b: Model call timed out or returned an invalid contract; reserv": 2,
+    "c: Model call timed out or returned an invalid contract; reserv": 4
+   }
+  },
+  {
+   "name": "run8",
+   "date": "2026-12-26",
+   "code": "f3f2ed7 (#237, first version) + 93dde64 (#236)",
+   "config": "v1",
+   "wall_seconds": 708,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "a1c12458f39c34467533bb1cf334f6d119b4355e7edd4b02611a99f008402a00",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 60000,
+    "max_seconds": 240,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "bedrock",
+     "model_id": "global.anthropic.claude-opus-4-8",
+     "family": "claude",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "gemini-3.8-flash",
+     "family": "gemini",
+     "temperature": 0,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "glm",
+     "family": "glm",
+     "temperature": 0,
+     "max_output_tokens": 3000,
+     "note": "Operator-hosted GLM behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 42
+   },
+   "model_calls": 79,
+   "engine_charged_tokens": 129742,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.5,
+     "common_miss_rate": null,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "tokens": 7048
+    },
+    "single_b": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "tokens": 9826
+    },
+    "single_c": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "tokens": 16466
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "tokens": 21740
+    },
+    "heterogeneous_independent": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "tokens": 34410
+    },
+    "debate": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "tokens": 40252
+    }
+   },
+   "failed_steps": {}
+  },
+  {
+   "name": "run9",
+   "date": "2026-12-26",
+   "code": "9bd7c7f (subtle issues, before review fixes) + 93dde64 (#236)",
+   "config": "v1",
+   "wall_seconds": 1178,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "1f0ebf0e1e7e3f0e4d75710c6d1e934520aca70a137f90e151baa3cc2c3eaca1",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 60000,
+    "max_seconds": 240,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "bedrock",
+     "model_id": "global.anthropic.claude-opus-4-8",
+     "family": "claude",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "gemini-3.8-flash",
+     "family": "gemini",
+     "temperature": 0,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "glm",
+     "family": "glm",
+     "temperature": 0,
+     "max_output_tokens": 3000,
+     "note": "Operator-hosted GLM behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 26,
+    "incomplete": 11,
+    "blocked": 5
+   },
+   "model_calls": 80,
+   "engine_charged_tokens": 166193,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.2,
+     "common_miss_rate": null,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.7,
+     "common_miss_rate": null,
+     "tokens": 11943
+    },
+    "single_b": {
+     "completed": 5,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.92,
+     "common_miss_rate": null,
+     "tokens": 19142
+    },
+    "single_c": {
+     "completed": 2,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "tokens": 22015
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.7,
+     "common_miss_rate": 0.3,
+     "tokens": 35630
+    },
+    "heterogeneous_independent": {
+     "completed": 0,
+     "scheduled": 6,
+     "precision": null,
+     "recall": null,
+     "common_miss_rate": null,
+     "tokens": 39082
+    },
+    "debate": {
+     "completed": 1,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "tokens": 38381
+    }
+   },
+   "failed_steps": {
+    "b: schema_validation": 8,
+    "c: truncated": 8
+   }
+  },
+  {
+   "name": "run10",
+   "date": "2026-12-26",
+   "code": "8f16fd7 (subtle issues, after review fixes) + 93dde64 (#236)",
+   "config": "v2",
+   "wall_seconds": 1229,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "5658deb6a138c450e52b820887c96f39d4e99dbc0cb1672f4b981ed362431d12",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 60000,
+    "max_seconds": 240,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "bedrock",
+     "model_id": "global.anthropic.claude-opus-4-8",
+     "family": "claude",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "gemini-3.8-flash",
+     "family": "gemini",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "glm",
+     "family": "glm",
+     "temperature": 0,
+     "max_output_tokens": 8000,
+     "note": "Operator-hosted GLM behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 29,
+    "incomplete": 8,
+    "blocked": 5
+   },
+   "model_calls": 84,
+   "engine_charged_tokens": 198179,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.2,
+     "common_miss_rate": null,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.9,
+     "common_miss_rate": null,
+     "tokens": 12095
+    },
+    "single_b": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "tokens": 21259
+    },
+    "single_c": {
+     "completed": 1,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "tokens": 22965
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.9,
+     "common_miss_rate": 0.1,
+     "tokens": 35489
+    },
+    "heterogeneous_independent": {
+     "completed": 1,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "tokens": 52041
+    },
+    "debate": {
+     "completed": 3,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.933,
+     "common_miss_rate": 0.0,
+     "tokens": 54330
+    }
+   },
+   "failed_steps": {
+    "c: truncated": 11,
+    "b: schema_validation": 2
+   }
+  },
+  {
+   "name": "run11",
+   "date": "2026-12-26",
+   "code": "c5535f9 (#239, on #236) + 8f16fd7 (#240)",
+   "config": "v3",
+   "wall_seconds": 1380,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "5658deb6a138c450e52b820887c96f39d4e99dbc0cb1672f4b981ed362431d12",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 120000,
+    "max_seconds": 720,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "bedrock",
+     "model_id": "global.anthropic.claude-opus-4-8",
+     "family": "claude",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "gemini-3.8-flash",
+     "family": "gemini",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "glm",
+     "family": "glm",
+     "temperature": 0,
+     "max_output_tokens": 12000,
+     "note": "Operator-hosted GLM behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 37,
+    "incomplete": 3,
+    "blocked": 2
+   },
+   "model_calls": 83,
+   "engine_charged_tokens": 210251,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.2,
+     "common_miss_rate": null,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.867,
+     "common_miss_rate": null,
+     "tokens": 11846
+    },
+    "single_b": {
+     "completed": 4,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "tokens": 16563
+    },
+    "single_c": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "tokens": 27473
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.9,
+     "common_miss_rate": 0.1,
+     "tokens": 35647
+    },
+    "heterogeneous_independent": {
+     "completed": 5,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "tokens": 54300
+    },
+    "debate": {
+     "completed": 4,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.85,
+     "common_miss_rate": 0.0,
+     "tokens": 64422
+    }
+   },
+   "failed_steps": {
+    "b: schema_validation": 5
+   }
+  }
  ]
 }
