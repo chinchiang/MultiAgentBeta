@@ -6,6 +6,7 @@
 
 ### 變更
 - 更新 v0.2.2 公開下載驗收與回復演練紀錄。
+- `scripts/retry-rate-limited.sh` 在 BuildKit 回報 digest mismatch（`ADD --checksum` 下載到的內容與鎖定的雜湊不同）時也會重試：PR #244 的 ZAP 建置曾因此失敗，同一個固定 commit 的檔案前後下載都與鎖定雜湊相符。每次重試仍檢查鎖定的雜湊，不會接受其他內容；持續對不上可能不是暫時性問題，所以最多 3 次、不改用 Docker Hub 鏡像，最後訊息寫明「可能不是暫時性問題」。限流照舊最多 6 次。
 
 ## [0.2.3]
 
@@ -100,6 +101,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 
 ### Changed
 - Document public download verification and the v0.2.2 recovery rehearsal.
+- `scripts/retry-rate-limited.sh` also tries again when BuildKit reports a digest mismatch (an `ADD --checksum` download whose bytes differ from the pinned digest): PR #244's ZAP build failed so on a file pinned at a fixed commit that downloaded with the pinned digest before and after. Every try still checks the pinned digest, so no other bytes are accepted; a mismatch that persists may not be transient, so it gets at most 3 tries, never switches to the Docker Hub mirror, and its last message says it may not be transient. Rate limits still get up to 6.
 
 ## [0.2.3]
 

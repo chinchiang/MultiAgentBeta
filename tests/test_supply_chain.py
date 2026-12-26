@@ -823,6 +823,32 @@ def test_a_rate_limited_registry_call_is_tried_again_and_any_other_failure_is_no
     assert (status, calls) == (1, 6) and "still rate-limited after 6 tries" in output
 
 
+# BuildKit's words when an ADD --checksum download came back different: PR #244's ZAP build got a mismatch for a file
+# pinned at a fixed commit that downloaded with the pinned digest before and after.
+MISMATCH = (1, "ERROR: failed to solve: digest mismatch sha256:38fc905c: sha256:20e54f4e")
+
+
+@POSIX
+def test_a_download_that_did_not_match_its_pinned_checksum_is_tried_again(tmp_path):
+    assert _retry(tmp_path / "a", MISMATCH, (0, "done"))[:2] == (0, 2)
+
+
+@POSIX
+def test_a_checksum_that_keeps_failing_stops_after_three_tries_and_says_it_may_not_be_transient(tmp_path):
+    # Every try still verifies the pinned digest, so retrying never accepts other bytes; a mismatch that persists may
+    # be tampering, so it gives up sooner than a rate limit and never switches to the Docker Hub mirror policy.
+    # Named docker and run as `docker build` on an ECR Public base, the case that would switch a rate limit to the mirror.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "docker").write_text(f'#!/bin/sh\nexec sh "{tmp_path / "a" / "fake.sh"}" "$@"\n')
+    (bin_dir / "docker").chmod(0o755)
+    mirrored = 'public.ecr.aws/docker/library/python ' + MISMATCH[1]
+    status, calls, output = _retry(tmp_path / "a", *[(1, mirrored)] * 4, args=[str(bin_dir / "docker"), "build"])
+    assert (status, calls) == (1, 3)
+    assert "still did not match its pinned checksum after 3 tries" in output
+    assert "mirror policy" not in output
+
+
 @POSIX
 def test_the_retry_script_refuses_to_run_without_what_it_needs(tmp_path):
     # Each of these stops with exit 2 before the command runs, rather than passing for success or failing silently.
