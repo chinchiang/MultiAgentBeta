@@ -5,6 +5,7 @@
 ## [未發佈]
 
 ### 變更
+- `benchmarks/synthetic-v1.json` 的兩個 test 樣本各加一個檔案，含三個 AST 基線找不到的隱晦漏洞與四個誘餌，同一類弱點在一個樣本成立、在另一個是誘餌；每個樣本的弱點類別詞彙改為剛好是它已標註的類別（新增 `function-authorization`），模型用詞彙內的名稱回報時 precision 不會變成 null。真模型在舊樣本上全部拿滿分，各組分不出差異。`results-synthetic`、`results-local` 已重產：gold 正確答案增多，recall 下降，precision 與 minority retention 不變。
 - 更新 v0.2.2 公開下載驗收與回復演練紀錄。
 - `benchmarks/synthetic-v1.json` 的四個樣本加上 gold 所列的授權問題（依 ID 取資料卻不比對擁有者）、一個看似 SQL injection 的參數化查詢誘餌，以及命名格式與該樣本已標註弱點類別的詞彙 `issue_id_convention`（沒有未標註的類別，模型用詞彙內的名稱回報時 precision 不會變成 null）；錯誤答案的 ID 從 `<scenario>:false-positive` 改為 `<scenario>:sql-injection`。原本輸入只有 `eval`，模型不可能找到也無法命名 gold 的授權問題。`benchmarks/results-synthetic`、`benchmarks/results-local` 已重產，指標不變。
 
@@ -100,6 +101,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 ## [Unreleased]
 
 ### Changed
+- Each test sample of `benchmarks/synthetic-v1.json` gains a file with three subtle issues the AST baseline misses and four decoys, with a class real in one sample a decoy in the other; each sample's weakness vocabulary is now exactly its labeled classes (adding `function-authorization`), so an answer naming only listed classes never leaves precision null. Real models scored full marks on the old samples, so the arms could not be told apart. `results-synthetic` and `results-local` are regenerated: with more gold positives recall falls, while precision and minority retention are unchanged.
 - Document public download verification and the v0.2.2 recovery rehearsal.
 - The four samples of `benchmarks/synthetic-v1.json` now hold the authorization flaw their gold lists (a record fetched by ID without an owner check), a parameterized-query decoy that looks like SQL injection, and an `issue_id_convention` naming format with a vocabulary of exactly the sample's labeled weakness classes (none unlabeled, so an answer naming only listed classes never leaves precision null); the false issue's ID changes from `<scenario>:false-positive` to `<scenario>:sql-injection`. The input held only the `eval` before, so no model could find or name the gold's authorization issue. `benchmarks/results-synthetic` and `benchmarks/results-local` are regenerated; their metrics are unchanged.
 
