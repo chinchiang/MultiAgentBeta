@@ -850,6 +850,33 @@ def test_a_checksum_that_keeps_failing_stops_after_three_tries_and_says_it_may_n
 
 
 @POSIX
+def test_once_a_download_mismatched_no_later_try_goes_through_the_mirror(tmp_path):
+    # A rate limit on an ECR Public base turns the mirror on for even tries; after a mismatch it must stay off, or a
+    # checksum failure that may be tampering is retried through another registry.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "docker").write_text(f'#!/bin/sh\nexec sh "{tmp_path / "a" / "fake.sh"}" "$@"\n')
+    (bin_dir / "docker").chmod(0o755)
+    base = "public.ecr.aws/docker/library/python "
+    limited, mismatched = (1, base + "toomanyrequests: Rate exceeded"), (1, base + MISMATCH[1])
+    status, calls, output = _retry(tmp_path / "a", limited, mismatched, mismatched, mismatched,
+                                   args=[str(bin_dir / "docker"), "build"])
+    # Try 2 follows the rate limit through the mirror; tries 3 and 4 mismatch again and stop the third time.
+    assert (status, calls) == (1, 4)
+    assert output.count("mirror policy") == 1
+
+
+@POSIX
+def test_a_mismatch_beside_a_rate_limit_in_the_same_try_counts_as_a_mismatch(tmp_path):
+    # BuildKit resolves the base image and runs ADD --checksum in parallel, so one try can print both; the mismatch,
+    # which may be tampering, decides: three tries, not six.
+    both = (1, "toomanyrequests: Rate exceeded " + MISMATCH[1])
+    status, calls, output = _retry(tmp_path / "a", *[both] * 7)
+    assert (status, calls) == (1, 3)
+    assert "still did not match its pinned checksum after 3 tries" in output
+
+
+@POSIX
 def test_the_retry_script_refuses_to_run_without_what_it_needs(tmp_path):
     # Each of these stops with exit 2 before the command runs, rather than passing for success or failing silently.
     status, calls, output = _retry(tmp_path / "noargs", (0, "done"), args=[])

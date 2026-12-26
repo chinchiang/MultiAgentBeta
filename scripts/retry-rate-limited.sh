@@ -20,7 +20,8 @@ fallback=""
 mismatches=0
 trap 'rm -f "$log"; if [[ -n "$fallback" ]]; then rm -f "$fallback"; fi' EXIT
 for attempt in 1 2 3 4 5 6; do
-  if [[ -n "$fallback" && $((attempt % 2)) -eq 0 ]]; then
+  # The mirror serves rate limits only: once a download mismatched, every later try goes to the pinned registry.
+  if [[ -n "$fallback" && "$mismatches" -eq 0 && $((attempt % 2)) -eq 0 ]]; then
     echo "retry-rate-limited: using digest-preserving Docker Hub mirror policy" >&2
     EXPERIMENTAL_BUILDKIT_SOURCE_POLICY="$fallback" "$@" 2>&1 | tee "$log"
     status=${PIPESTATUS[0]}
@@ -29,9 +30,8 @@ for attempt in 1 2 3 4 5 6; do
     status=${PIPESTATUS[0]}
   fi
   [ "$status" -eq 0 ] && exit 0
-  if grep -qiE 'toomanyrequests|rate exceeded|429 too many requests' "$log"; then
-    reason="rate-limited"
-  elif grep -qi 'digest mismatch' "$log"; then
+  # A mismatch decides even beside a rate limit in the same try: BuildKit runs the downloads in parallel.
+  if grep -qi 'digest mismatch' "$log"; then
     # BuildKit still verifies the pinned digest on every try, so a retry never accepts other bytes. A mismatch that
     # persists may be tampering rather than a bad download, so it gets three tries and no mirror.
     mismatches=$((mismatches + 1))
@@ -40,6 +40,8 @@ for attempt in 1 2 3 4 5 6; do
       exit "$status"
     fi
     reason="a download did not match its pinned checksum"
+  elif grep -qiE 'toomanyrequests|rate exceeded|429 too many requests' "$log"; then
+    reason="rate-limited"
   else
     exit "$status"
   fi
