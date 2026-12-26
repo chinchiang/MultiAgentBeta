@@ -2901,7 +2901,7 @@
    "note": "The threat modeler did not refuse and wrote the threat model itself, so its fallback was not used. reviewer-gemini did not refuse either, as in #27. In adjudication the challenge round, which falls to the commander when no challenger is configured, was refused once by the commander (claude-opus-5-5); the fallback's fallback_for lists only reviewer-gemini and threat-modeler, so the run failed at adjudication and one resume ran it to the end. 17 model calls against #27's 15: one is the refused challenge; the other is a schema retry the record does not attribute to a stage. Same environment and run input as #27."
   }
  ],
- "benchmark_calibration_note": "Live comparison benchmark runs (python -m vibe_audit.benchmark --mode live) on the synthetic-v1 test split, 2026-12-26: seed 731, 3 repetitions, 7 arms, 42 jobs each. They calibrate the benchmark's budget and the dataset, not model efficacy: the gold is synthetic and not human-reviewed. Tokens are engine-charged, so a failed step with unknown usage counts its whole allocation. Metrics are preview_metrics macro means over completed records. Code names the commits run, some from pull requests not merged at the time. Config v1: Gemini and GLM at temperature 0, max_output_tokens 3000; v2: Gemini temperature null, GLM max_output_tokens 8000 (capped by the per-step fair output limit, about 3,100, see #238). Opus 4.8 always at temperature null. Hosts, accounts and endpoints are omitted.",
+ "benchmark_calibration_note": "Live comparison benchmark runs (python -m vibe_audit.benchmark --mode live) on the synthetic-v1 test split, 2026-12-26: seed 731, 3 repetitions, 7 arms, 42 jobs each. They calibrate the benchmark's budget and the dataset, not model efficacy: the gold is synthetic and not human-reviewed. Tokens are engine-charged, so a failed step with unknown usage counts its whole allocation. Metrics are preview_metrics macro means over completed records. Code names the commits run, some from pull requests not merged at the time. Config v1: Gemini and GLM at temperature 0, max_output_tokens 3000; v2: Gemini temperature null, GLM max_output_tokens 8000 (capped by the per-step fair output limit, about 3,100, see #238). v3: v2 with GLM max_output_tokens 12000 (capped at about 10,600 once #239 raised the per-step budget). Opus 4.8 always at temperature null. Hosts, accounts and endpoints are omitted.",
  "benchmark_calibration_runs": [
   {
    "name": "run6",
@@ -3462,6 +3462,119 @@
    "failed_steps": {
     "c: truncated": 11,
     "b: schema_validation": 2
+   }
+  },
+  {
+   "name": "run11",
+   "date": "2026-12-26",
+   "code": "c5535f9 (#239, on #236) + 8f16fd7 (#240)",
+   "config": "v3",
+   "wall_seconds": 1380,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "5658deb6a138c450e52b820887c96f39d4e99dbc0cb1672f4b981ed362431d12",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 120000,
+    "max_seconds": 720,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "bedrock",
+     "model_id": "global.anthropic.claude-opus-4-8",
+     "family": "claude",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "gemini-3.8-flash",
+     "family": "gemini",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "glm",
+     "family": "glm",
+     "temperature": 0,
+     "max_output_tokens": 12000,
+     "note": "Operator-hosted GLM behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 37,
+    "incomplete": 3,
+    "blocked": 2
+   },
+   "model_calls": 83,
+   "engine_charged_tokens": 210251,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.2,
+     "common_miss_rate": null,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.867,
+     "common_miss_rate": null,
+     "tokens": 11846
+    },
+    "single_b": {
+     "completed": 4,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "tokens": 16563
+    },
+    "single_c": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "tokens": 27473
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.9,
+     "common_miss_rate": 0.1,
+     "tokens": 35647
+    },
+    "heterogeneous_independent": {
+     "completed": 5,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "tokens": 54300
+    },
+    "debate": {
+     "completed": 4,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.85,
+     "common_miss_rate": 0.0,
+     "tokens": 64422
+    }
+   },
+   "failed_steps": {
+    "b: schema_validation": 5
    }
   }
  ]
