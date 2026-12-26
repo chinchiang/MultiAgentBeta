@@ -248,6 +248,13 @@ class ModelAnswers:
                 pending = 0  # pragma: no mutate
                 if self.overdrawn(budget):
                     raise ProviderError("Provider-reported usage exceeded token budget; further calls stopped", code="budget_exhausted")
+                if result.content is None or isinstance(result.content, str) and not result.content.strip():
+                    if attempt + 1 == MAX_ATTEMPTS:
+                        raise ProviderError("Model returned no answer on any attempt", code="empty_response")
+                    # An empty answer has nothing to correct, so the same question is asked again without a hint (#238).
+                    if self.events:
+                        await self.record_event(f"{profile['id']} returned no answer at stage {self.run['stage']}; asking again, attempt {attempt + 2} of {MAX_ATTEMPTS}", "warning", profile["id"])
+                    continue
                 try:
                     if not isinstance(result.content, str) or len(result.content.encode()) > MAX_RESPONSE_BYTES:
                         raise ValueError
