@@ -7,6 +7,7 @@
 ### 變更
 - 更新 v0.2.2 公開下載驗收與回復演練紀錄。
 - live 比較評估（`vibe_audit.benchmark --mode live`）的預設時間預算依最長組的步數放大：`max_seconds` 從 60 改為每步 60 秒 × 4 步＝240。真模型校準時單次呼叫最長約 13 秒，原本 debate 每步只有 15 秒，需要 schema 重試的步驟必定逾時。自行傳入的 budget 不受影響。
+- live 比較評估的預設 token 預算從每步 15000 改為 30000（`max_tokens` 60000 改為 120000），內建資料集每一步的公平輸出上限因此從約 3100～4200 提高到 10000 以上。推理模型的隱藏推理也算在輸出上限裡，GLM 在每步約 3000 的上限下寫出 JSON 前就被截斷（#238）。這只是上限；失敗步驟在用量不明時保守扣掉的整步額度也隨之加倍。
 
 ## [0.2.3]
 
@@ -102,6 +103,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 ### Changed
 - Document public download verification and the v0.2.2 recovery rehearsal.
 - The live comparison (`vibe_audit.benchmark --mode live`) scales its default time budget by the longest arm's steps: `max_seconds` goes from 60 to 60 a step × 4 steps = 240. In a real-model calibration one call took up to about 13 seconds, while debate had 15 seconds a step, so a step needing a schema retry always timed out. A budget passed in is unchanged.
+- The live comparison's default token budget goes from 15000 to 30000 a step (`max_tokens` 60000 to 120000), so every step's fair output limit on the bundled dataset rises from about 3100–4200 to above 10000. A reasoning model's hidden reasoning counts against its output limit, and GLM was truncated before writing its JSON under a limit of about 3000 (#238). This is a cap only; a failed step with unknown usage is conservatively charged its whole allocation, which doubles too.
 
 ## [0.2.3]
 
