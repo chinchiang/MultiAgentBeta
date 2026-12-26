@@ -37,6 +37,26 @@ def test_metrics_cover_common_miss_minority_and_unknown_adjudication():
     assert unknown["unadjudicated_ids"] == ["new-unreviewed"]
 
 
+def test_a_true_issue_two_reviews_found_and_the_final_answer_dropped_is_measured():
+    # run11: two of three reviewers found open-redirect and the arbiter dropped it; minority_retention counts only
+    # issues exactly one review found, so only recall moved.
+    gold = {"positive_ids": ["one", "two", "missed"], "negative_ids": ["false"]}
+    reviews = [["one", "two"], ["two"], ["one", "false"]]
+    metrics = compute_metrics(["one"], [], reviews, gold, True)
+    # Found by some review: one and two. Still in the final answer: one.
+    assert metrics["supported_retention"] == .5
+    assert metrics["dropped_supported_ids"] == ["two"]
+    assert metrics["minority_retention"] is None
+
+
+def test_the_summary_reports_how_much_of_what_reviews_found_each_arm_kept():
+    arms = run_benchmark(repetitions=3)["summary"]["arms"]
+    # The union keeps everything a review found; the synthetic debate is built to drop some; one review has nothing to compare.
+    assert arms["heterogeneous_independent"]["preview_metrics"]["supported_retention"] == 1.0
+    assert arms["debate"]["preview_metrics"]["supported_retention"] < 1.0
+    assert arms["single_a"]["preview_metrics"]["supported_retention"] is None
+
+
 def test_family_split_prevents_fork_leakage(tmp_path):
     dataset = load_dataset(DEFAULT_DATASET)
     dataset["projects"][-1]["family"] = dataset["projects"][0]["family"]
@@ -253,7 +273,7 @@ def test_live_every_model_step_gets_equal_retry_attempts():
 
 def test_completion_counts_blocked_runs_and_paired_blocked_sides():
     from vibe_audit.benchmark import summarize
-    scored = {"precision": 1.0, "recall": 1.0, "common_miss_rate": 0.0, "minority_retention": 1.0, "reproduce_rate": None, "completion": 1}
+    scored = {"precision": 1.0, "recall": 1.0, "common_miss_rate": 0.0, "minority_retention": 1.0, "supported_retention": 1.0, "reproduce_rate": None, "completion": 1}
     usage = {"tokens": 0, "requests": 0, "model_calls": 0, "latency_seconds": 0}
     def record(arm, pair, status):
         done = status == "completed"

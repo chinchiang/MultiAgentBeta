@@ -41,6 +41,7 @@ python -m vibe_audit.benchmark_matching apply --results benchmarks/results-synth
 - Precision = TP/(TP+FP)，Recall = TP/(TP+FN)。沒有分母時為 null。出現尚未人工裁定的未知 finding 時 precision 為 null，另列 unmatched IDs，不能偷偷算成真或假陽性。
 - Common miss = 所有獨立初審都未發現的 gold positive / 全部 gold positive。僅有一份初審時為 null。
 - Minority retention = 只被一位初審找到、且由 gold 確認為真的項目中，最終仍保留的比例。沒有適用項目時為 null。
+- Supported retention = 至少一位初審找到、且由 gold 確認為真的項目中，最終答案仍留著的比例；`dropped_supported_ids` 列出被丟掉的項目。不論幾位找到都算，所以仲裁刪掉多數初審找到的真漏洞也看得到（2026-12-26 真模型校準 run11：三次 test-notes debate 都有兩位初審找到 open-redirect，仲裁後都被刪掉，只反映在 recall）。只有一份初審或沒有適用項目時為 null；異質獨立組取聯集，恆為 1.0。
 - Reproduce = 有 oracle 重現記錄的 TP / 全部 TP。合成重現只代表 fixture 的標記，不是實際目標 exploit。
 - Completion 分開記錄 completed/incomplete/blocked；耗盡預算或缺回應不得算完整。
 - 每組記錄 tokens、requests、model calls、宣告 latency、實測 runner wall time 與 cost。未知價格為 null，合成 token/latency 不冒充實際模型用量。
@@ -105,6 +106,7 @@ The bundled gold has human_reviewed=false; all quality metrics are placed only i
 - Precision = TP/(TP+FP), Recall = TP/(TP+FN). Null when a denominator is missing. When unknown findings not yet adjudicated by humans exist, precision is null and the unmatched IDs are listed separately; they must not be quietly counted as true or false positives.
 - Common miss = gold positives missed by all independent initial reviews / all gold positives. Null when there is only one initial review.
 - Minority retention = of the items found by only one initial review and confirmed true by the gold, the fraction still retained in the end. Null when no items apply.
+- Supported retention = of the items at least one initial review found and the gold confirms true, the fraction the final answer still holds; `dropped_supported_ids` lists the ones dropped. It counts an item however many reviews found it, so arbitration removing a true issue most reviews found shows too (real-model calibration run11 on 2026-12-26: in all three test-notes debates two reviews found open-redirect and arbitration removed it, which showed only in recall). Null with only one initial review or no items that apply; the heterogeneous independent arm keeps the union, so it is always 1.0.
 - Reproduce = TPs with an oracle reproduction record / all TPs. A synthetic reproduction only represents the fixture's marker, not an exploit against a real target.
 - Completion records completed/incomplete/blocked separately; an exhausted budget or a missing response must not count as complete.
 - Each arm records tokens, requests, model calls, declared latency, measured runner wall time, and cost. Unknown prices are null, and synthetic token/latency values do not pass themselves off as real model usage.

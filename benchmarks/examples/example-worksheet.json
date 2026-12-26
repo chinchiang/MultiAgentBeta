@@ -2,7 +2,7 @@
   "schema_version": 1,
   "dataset_id": "matching-example",
   "dataset_hash": "6398cd831de0aa8daaf7fc631630a71c48bc847dbe7cd0547cec60d7f601cabb",
-  "results_hash": "82cb4bc9707e1b75b8c89494e111382a17ed3d51412ac0601d382c2db8703dd2",
+  "results_hash": "855dbfc37d18d9ca5fab4716553bfc6bed4c5a243392b86488976f1d9986f450",
   "instructions": "Review each unknown finding against the sample source and gold references. Decide one verdict per finding without knowledge of which strategy produced it. Two independent named reviewers must submit separate adjudication files covering every unknown finding.",
   "samples": [
     {

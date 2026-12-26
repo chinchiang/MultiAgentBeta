@@ -127,6 +127,8 @@ def compute_metrics(final_ids, reproduced_ids, independent_reviews, gold, comple
     unknown = predicted - positive - negative
     supports = Counter(f for review in independent_reviews for f in set(review))
     minority = {f for f, support in supports.items() if support == 1 and f in positive}
+    # Every true issue some independent review found, however many: a final answer that drops one loses a real finding.
+    supported = {f for f in supports if f in positive} if len(independent_reviews) >= 2 else set()
     common_missed = positive - set(supports) if len(independent_reviews) >= 2 else None
     return {"tp": tp, "fp": fp, "fn": fn, "unadjudicated_ids": sorted(unknown),
             "precision": tp / (tp + fp) if tp + fp and not unknown else None,
@@ -135,6 +137,8 @@ def compute_metrics(final_ids, reproduced_ids, independent_reviews, gold, comple
             "common_missed_ids": sorted(common_missed) if common_missed is not None else None,
             "minority_retention": len(minority & predicted) / len(minority) if minority and len(independent_reviews) >= 2 else None,
             "minority_positive_ids": sorted(minority) if len(independent_reviews) >= 2 else [],
+            "supported_retention": len(supported & predicted) / len(supported) if supported else None,
+            "dropped_supported_ids": sorted(supported - predicted),
             "reproduce_rate": len(set(reproduced_ids) & predicted & positive) / tp if tp else None,
             "completion": int(completed)}
 
@@ -211,7 +215,7 @@ def summarize(records):
             # An unfinished run's partial findings would skew the arm; only completion counts every scored run.
             finished = [r[field] for r in scored if r["status"] == "completed"]
             means = {key: statistics.mean(values) if (values := [i[key] for i in finished if i[key] is not None]) else None
-                     for key in ["precision", "recall", "common_miss_rate", "minority_retention", "reproduce_rate"]}
+                     for key in ["precision", "recall", "common_miss_rate", "minority_retention", "supported_retention", "reproduce_rate"]}
             return means | {"completion": completion}
         arms[arm] = {"scheduled": len(rows), "completed": sum(r["status"] == "completed" for r in rows),
                      "blocked": sum(r["status"] == "blocked" for r in rows), "completion": completion,

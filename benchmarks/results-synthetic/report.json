@@ -331,7 +331,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0037783070001751184,
+      "measured_wall_seconds": 0.0021367099980125204,
       "cost_usd": null,
       "observations": [
         {
@@ -381,6 +381,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -408,7 +410,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.005705536999812466,
+      "measured_wall_seconds": 0.002024028988671489,
       "cost_usd": null,
       "observations": [
         {
@@ -460,6 +462,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -487,7 +491,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.004060575998664717,
+      "measured_wall_seconds": 0.001986218005185947,
       "cost_usd": null,
       "observations": [
         {
@@ -529,6 +533,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -556,7 +562,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.01720041499902436,
+      "measured_wall_seconds": 0.0077893099951324984,
       "cost_usd": null,
       "observations": [
         {
@@ -690,6 +696,10 @@
           "ast:eval:app.py:2",
           "test-cart:object-authorization"
         ],
+        "supported_retention": 0.5,
+        "dropped_supported_ids": [
+          "test-cart:object-authorization"
+        ],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -717,7 +727,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.011952590000873897,
+      "measured_wall_seconds": 0.005884335012524389,
       "cost_usd": null,
       "observations": [
         {
@@ -827,6 +837,8 @@
         ],
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -854,7 +866,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.0047208739997586235,
+      "measured_wall_seconds": 0.002026795002166182,
       "cost_usd": null,
       "observations": [
         {
@@ -900,6 +912,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -927,7 +941,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.011876439000843675,
+      "measured_wall_seconds": 0.005830423004226759,
       "cost_usd": null,
       "observations": [
         {
@@ -1036,6 +1050,8 @@
           "ast:eval:app.py:2",
           "test-cart:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1063,7 +1079,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.011797445000411244,
+      "measured_wall_seconds": 0.0058177299943054095,
       "cost_usd": null,
       "observations": [
         {
@@ -1173,6 +1189,8 @@
         "minority_positive_ids": [
           "test-cart:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1200,7 +1218,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0034293460012122523,
+      "measured_wall_seconds": 0.0022126929980004206,
       "cost_usd": null,
       "observations": [
         {
@@ -1250,6 +1268,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1277,7 +1297,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0042021009994641645,
+      "measured_wall_seconds": 0.002272655998240225,
       "cost_usd": null,
       "observations": [
         {
@@ -1327,6 +1347,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1354,7 +1376,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.014330664000226534,
+      "measured_wall_seconds": 0.00781995800207369,
       "cost_usd": null,
       "observations": [
         {
@@ -1494,6 +1516,8 @@
         "minority_positive_ids": [
           "test-cart:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1521,7 +1545,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.011914329001228907,
+      "measured_wall_seconds": 0.0058147439995082095,
       "cost_usd": null,
       "observations": [
         {
@@ -1631,6 +1655,8 @@
         ],
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1658,7 +1684,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.0037842589990759734,
+      "measured_wall_seconds": 0.0019598880026023835,
       "cost_usd": null,
       "observations": [
         {
@@ -1704,6 +1730,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -1731,7 +1759,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.003684741999677499,
+      "measured_wall_seconds": 0.0020194100070511922,
       "cost_usd": null,
       "observations": [
         {
@@ -1781,6 +1809,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1808,7 +1838,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.004381151000416139,
+      "measured_wall_seconds": 0.002343339001527056,
       "cost_usd": null,
       "observations": [
         {
@@ -1858,6 +1888,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1885,7 +1917,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.003912721000233432,
+      "measured_wall_seconds": 0.002133465008228086,
       "cost_usd": null,
       "observations": [
         {
@@ -1935,6 +1967,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1962,7 +1996,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.004074057000252651,
+      "measured_wall_seconds": 0.001984264003112912,
       "cost_usd": null,
       "observations": [
         {
@@ -2008,6 +2042,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -2035,7 +2071,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.011359195999830263,
+      "measured_wall_seconds": 0.0058191130083287135,
       "cost_usd": null,
       "observations": [
         {
@@ -2142,6 +2178,8 @@
           "ast:eval:app.py:2",
           "test-cart:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -2169,7 +2207,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0038974899998720502,
+      "measured_wall_seconds": 0.0019508620025590062,
       "cost_usd": null,
       "observations": [
         {
@@ -2211,6 +2249,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -2238,7 +2278,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.014069946999370586,
+      "measured_wall_seconds": 0.007818975995178334,
       "cost_usd": null,
       "observations": [
         {
@@ -2367,6 +2407,11 @@
           "ast:eval:app.py:2",
           "test-cart:object-authorization"
         ],
+        "supported_retention": 0.0,
+        "dropped_supported_ids": [
+          "ast:eval:app.py:2",
+          "test-cart:object-authorization"
+        ],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -2394,7 +2439,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.01197627100009413,
+      "measured_wall_seconds": 0.005942003001109697,
       "cost_usd": null,
       "observations": [
         {
@@ -2504,6 +2549,8 @@
         ],
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -2531,7 +2578,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.019247521999204764,
+      "measured_wall_seconds": 0.007839283993234858,
       "cost_usd": null,
       "observations": [
         {
@@ -2665,6 +2712,10 @@
           "ast:eval:app.py:2",
           "test-notes:object-authorization"
         ],
+        "supported_retention": 0.5,
+        "dropped_supported_ids": [
+          "test-notes:object-authorization"
+        ],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -2692,7 +2743,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.012213640000481973,
+      "measured_wall_seconds": 0.005878823998500593,
       "cost_usd": null,
       "observations": [
         {
@@ -2801,6 +2852,8 @@
           "ast:eval:app.py:2",
           "test-notes:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -2828,7 +2881,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.011304288998871925,
+      "measured_wall_seconds": 0.0058619519986677915,
       "cost_usd": null,
       "observations": [
         {
@@ -2938,6 +2991,8 @@
         ],
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -2965,7 +3020,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.003500037999401684,
+      "measured_wall_seconds": 0.001978262996999547,
       "cost_usd": null,
       "observations": [
         {
@@ -3015,6 +3070,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3042,7 +3099,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.005786101000921917,
+      "measured_wall_seconds": 0.0019504710071487352,
       "cost_usd": null,
       "observations": [
         {
@@ -3094,6 +3151,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3121,7 +3180,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0037442660013766726,
+      "measured_wall_seconds": 0.0019673630013130605,
       "cost_usd": null,
       "observations": [
         {
@@ -3163,6 +3222,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -3190,7 +3251,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.003530154999680235,
+      "measured_wall_seconds": 0.0020191499934298918,
       "cost_usd": null,
       "observations": [
         {
@@ -3236,6 +3297,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -3263,7 +3326,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0033846570004243404,
+      "measured_wall_seconds": 0.0019670619949465618,
       "cost_usd": null,
       "observations": [
         {
@@ -3313,6 +3376,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3340,7 +3405,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.004137617999731447,
+      "measured_wall_seconds": 0.001947505006683059,
       "cost_usd": null,
       "observations": [
         {
@@ -3386,6 +3451,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -3413,7 +3480,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.010421109000162687,
+      "measured_wall_seconds": 0.005853086011484265,
       "cost_usd": null,
       "observations": [
         {
@@ -3523,6 +3590,8 @@
         ],
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3550,7 +3619,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.004365488999610534,
+      "measured_wall_seconds": 0.001974976999917999,
       "cost_usd": null,
       "observations": [
         {
@@ -3600,6 +3669,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3627,7 +3698,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.004986854999515344,
+      "measured_wall_seconds": 0.0019470440020086244,
       "cost_usd": null,
       "observations": [
         {
@@ -3677,6 +3748,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3704,7 +3777,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.012911428000734304,
+      "measured_wall_seconds": 0.005904833000386134,
       "cost_usd": null,
       "observations": [
         {
@@ -3814,6 +3887,8 @@
         "minority_positive_ids": [
           "test-notes:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3841,7 +3916,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.014606602999265306,
+      "measured_wall_seconds": 0.00829457800136879,
       "cost_usd": null,
       "observations": [
         {
@@ -3981,6 +4056,8 @@
         "minority_positive_ids": [
           "test-notes:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -4008,7 +4085,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.011527069998919615,
+      "measured_wall_seconds": 0.006128692999482155,
       "cost_usd": null,
       "observations": [
         {
@@ -4118,6 +4195,8 @@
         ],
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -4145,7 +4224,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.0034949109995068284,
+      "measured_wall_seconds": 0.001957715008757077,
       "cost_usd": null,
       "observations": [
         {
@@ -4191,6 +4270,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -4218,7 +4299,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0031989939998311456,
+      "measured_wall_seconds": 0.0019641870021587238,
       "cost_usd": null,
       "observations": [
         {
@@ -4268,6 +4349,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -4295,7 +4378,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0033457520003139507,
+      "measured_wall_seconds": 0.0019500399939715862,
       "cost_usd": null,
       "observations": [
         {
@@ -4345,6 +4428,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -4372,7 +4457,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.012201511999592185,
+      "measured_wall_seconds": 0.005979402994853444,
       "cost_usd": null,
       "observations": [
         {
@@ -4479,6 +4564,8 @@
           "ast:eval:app.py:2",
           "test-notes:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -4506,7 +4593,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.01432012199984456,
+      "measured_wall_seconds": 0.00807375401200261,
       "cost_usd": null,
       "observations": [
         {
@@ -4635,6 +4722,11 @@
           "ast:eval:app.py:2",
           "test-notes:object-authorization"
         ],
+        "supported_retention": 0.0,
+        "dropped_supported_ids": [
+          "ast:eval:app.py:2",
+          "test-notes:object-authorization"
+        ],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -4662,7 +4754,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0031938569991325494,
+      "measured_wall_seconds": 0.0019315149984322488,
       "cost_usd": null,
       "observations": [
         {
@@ -4704,6 +4796,8 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -4726,6 +4820,7 @@
           "recall": 0.5,
           "common_miss_rate": null,
           "minority_retention": null,
+          "supported_retention": null,
           "reproduce_rate": 0.0,
           "completion": 1
         },
@@ -4746,6 +4841,7 @@
           "recall": 0.5,
           "common_miss_rate": null,
           "minority_retention": null,
+          "supported_retention": null,
           "reproduce_rate": 1.0,
           "completion": 1
         },
@@ -4766,6 +4862,7 @@
           "recall": 0.3333333333333333,
           "common_miss_rate": null,
           "minority_retention": null,
+          "supported_retention": null,
           "reproduce_rate": 1.0,
           "completion": 1
         },
@@ -4786,6 +4883,7 @@
           "recall": 0.3333333333333333,
           "common_miss_rate": null,
           "minority_retention": null,
+          "supported_retention": null,
           "reproduce_rate": 1.0,
           "completion": 1
         },
@@ -4806,6 +4904,7 @@
           "recall": 0.5,
           "common_miss_rate": 0.5,
           "minority_retention": null,
+          "supported_retention": 1.0,
           "reproduce_rate": 1.0,
           "completion": 1
         },
@@ -4826,6 +4925,7 @@
           "recall": 1.0,
           "common_miss_rate": 0.0,
           "minority_retention": 1.0,
+          "supported_retention": 1.0,
           "reproduce_rate": 1.0,
           "completion": 1
         },
@@ -4846,6 +4946,7 @@
           "recall": 0.5,
           "common_miss_rate": 0.0,
           "minority_retention": 0.5,
+          "supported_retention": 0.5,
           "reproduce_rate": 1.0,
           "completion": 1
         },
