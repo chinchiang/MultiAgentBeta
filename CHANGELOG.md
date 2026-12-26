@@ -6,6 +6,7 @@
 
 ### 變更
 - 更新 v0.2.2 公開下載驗收與回復演練紀錄。
+- 比較評估新增指標 `supported_retention`（與 `dropped_supported_ids`）：至少一位初審找到的真漏洞中，最終答案仍留著的比例。原本只有 `minority_retention`，只算剛好一位初審找到的項目；真模型校準時 debate 仲裁刪掉兩位初審都找到的 open-redirect，只能從 recall 看出來。`results-synthetic`、`results-local` 與 `benchmarks/examples/` 已重產，其他指標不變；範例的三份裁定檔改綁新的工作表雜湊。
 
 ## [0.2.3]
 
@@ -100,6 +101,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 
 ### Changed
 - Document public download verification and the v0.2.2 recovery rehearsal.
+- The comparison gains the metric `supported_retention` (with `dropped_supported_ids`): of the true issues at least one initial review found, the fraction the final answer still holds. Only `minority_retention` existed, counting just issues exactly one review found; when debate arbitration dropped an open-redirect two reviews had found in the real-model calibration, only recall showed it. `results-synthetic`, `results-local` and `benchmarks/examples/` are regenerated with other metrics unchanged; the example's three adjudication files bind the new worksheet hash.
 
 ## [0.2.3]
 
