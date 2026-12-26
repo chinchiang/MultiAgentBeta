@@ -6,6 +6,7 @@
 
 ### 變更
 - 更新 v0.2.2 公開下載驗收與回復演練紀錄。
+- 模型回覆完全沒有內容時（Gemini 3.8 Flash 會間歇回傳空回答，#238），`ModelAnswers` 不再把它當成格式錯誤：不加「未通過驗證」的重試提示、原樣再問一次，事件記為沒有回答；每次都空就以新的錯誤代碼 `empty_response`（「模型每次嘗試都沒有回答」）結束，原本是 `schema_validation`。嘗試次數與預留額度不變。
 
 ## [0.2.3]
 
@@ -100,6 +101,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 
 ### Changed
 - Document public download verification and the v0.2.2 recovery rehearsal.
+- When a model reply has no content at all (Gemini 3.8 Flash intermittently returns empty replies, #238), `ModelAnswers` no longer treats it as a format error: it asks again unchanged, with no "did not validate" hint, and records that the Agent returned no answer; empty every time, the answer ends with the new error code `empty_response` ("Model returned no answer on any attempt") instead of `schema_validation`. Attempts and reservations are unchanged.
 
 ## [0.2.3]
 

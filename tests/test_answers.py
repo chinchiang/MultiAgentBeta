@@ -65,6 +65,46 @@ async def test_an_answer_that_is_not_json_is_asked_again_once_and_both_attempts_
     assert second["messages"][2:] == [{"role": "user", "content": "The previous response did not validate (not valid JSON). Return a JSON object satisfying the supplied schema. Do not add prose or code fences."}]
 
 
+async def test_an_empty_answer_is_asked_again_unchanged_and_both_attempts_are_paid_for(run, store):
+    # Gemini 3.8 Flash sometimes stops with no content at all (#238): there is nothing to correct, so no correction hint.
+    port = FakePort([reply(None, tokens=920), reply('{"ok":true}', tokens=15)])
+    profile = run["manifest"]["models"][0]
+    answer = await answers(run, store, port).ask(profile, "Review", {"source": "x"}, contract=Ok)
+    assert answer.data == {"ok": True}
+    assert answer.attempts == 2
+    assert run["usage"]["model_calls"] == 2
+    assert run["usage"]["tokens"] == 935
+    assert run["reserved_tokens"] == 0
+    first, second = port.calls
+    assert second["messages"] == first["messages"]
+    assert [{k: e[k] for k in ("level", "agent_id", "message")} for e in run["events"]] == [
+        {"level": "warning", "agent_id": profile["id"],
+         "message": f"{profile['id']} returned no answer at stage {run['stage']}; asking again, attempt 2 of 2"}]
+
+
+async def test_an_answer_empty_every_time_fails_as_empty_not_as_invalid_and_is_paid_for(run, store):
+    port = FakePort([reply(None, tokens=920), reply("  ", tokens=921)])
+    profile = run["manifest"]["models"][0]
+    with pytest.raises(ProviderError) as error:
+        await answers(run, store, port).ask(profile, "Review", {}, contract=Ok)
+    assert error.value.code == "empty_response"
+    assert str(error.value) == "Model returned no answer on any attempt"
+    assert run["usage"]["model_calls"] == 2
+    assert run["usage"]["tokens"] == 1841
+    assert run["reserved_tokens"] == 0
+
+
+async def test_an_empty_answer_after_an_invalid_one_fails_as_invalid_because_the_model_did_answer(run, store):
+    port = FakePort([reply('{"ok":"x"}', tokens=12), reply(None, tokens=920)])
+    profile = run["manifest"]["models"][0]
+    with pytest.raises(ProviderError) as error:
+        await answers(run, store, port).ask(profile, "Review", {}, contract=Ok)
+    assert error.value.code == "schema_validation"
+    assert run["usage"]["model_calls"] == 2
+    assert run["usage"]["tokens"] == 932
+    assert run["reserved_tokens"] == 0
+
+
 async def test_a_second_invalid_answer_fails_naming_the_field_and_rule_but_never_the_answer(run, store):
     port = FakePort([reply('{"ok":"leaked model text"}', tokens=12), reply('{"ok":"leaked model text"}', tokens=13)])
     profile = run["manifest"]["models"][0]
@@ -422,12 +462,14 @@ async def test_an_answer_whose_usage_is_unknown_keeps_only_its_own_reservation_b
     assert run["usage_unknown"] is True
 
 
-@pytest.mark.parametrize("content", [None, "{}" + " " * (512 * 1024)], ids=["no-text", "oversized"])
-async def test_a_reply_without_bounded_text_is_never_accepted(run, store, content):
+@pytest.mark.parametrize(("content", "message"), [(None, "Model returned no answer on any attempt"),
+                                               ("{}" + " " * (512 * 1024), "Model output failed local JSON/schema validation (not a single JSON object)")],
+                         ids=["no-text", "oversized"])
+async def test_a_reply_without_bounded_text_is_never_accepted(run, store, content, message):
     port = FakePort([reply(content), reply(content)])
     with pytest.raises(ProviderError) as error:
         await answers(run, store, port).ask(run["manifest"]["models"][0], "Review", {}, contract=Ok)
-    assert str(error.value) == "Model output failed local JSON/schema validation (not a single JSON object)"
+    assert str(error.value) == message
     assert len(port.calls) == 2
 
 
