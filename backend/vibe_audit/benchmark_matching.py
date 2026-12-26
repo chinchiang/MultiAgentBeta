@@ -41,9 +41,11 @@ def build_worksheet(dataset, records):
         for row in rows:
             # A finding an independent review reported is queued even when the final answer dropped it: unadjudicated, it
             # could never join the gold, and an arbiter removing a real issue would go unmeasured.
-            reviewed = {finding_id for observation in row["observations"] if observation.get("phase") == "independent"
-                        and observation.get("response", {}).get("status") == "completed"
-                        for finding_id in observation["response"].get("finding_ids", [])}
+            reviews = [observation["response"] for observation in row["observations"] if observation.get("phase") == "independent"
+                       and observation.get("response", {}).get("status") == "completed"]
+            reviewed = {finding_id for review in reviews for finding_id in review.get("finding_ids", [])}
+            # The row's reproduced IDs are cut down to its final answer; a review's own reproduction still counts.
+            reproduced = set(row["reproduced_ids"]) | {finding_id for review in reviews for finding_id in review.get("reproduced_ids", [])}
             for finding_id in sorted(set(row["finding_ids"]) | reviewed):
                 if finding_id in positive or finding_id in negative:
                     continue
@@ -51,7 +53,7 @@ def build_worksheet(dataset, records):
                                                          "reproduced": False, "rationales": set()})
                 # Runs that surfaced it, in their final answer or one of their independent reviews.
                 entry["reported_by_runs"] += 1
-                entry["reproduced"] = entry["reproduced"] or finding_id in row["reproduced_ids"]
+                entry["reproduced"] = entry["reproduced"] or finding_id in reproduced
                 for observation in row["observations"]:
                     # Debate rationales discuss peer reviews and would unblind strategy identity;
                     # only independent steps that actually reported this finding may contribute.

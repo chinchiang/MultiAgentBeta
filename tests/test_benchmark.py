@@ -49,6 +49,18 @@ def test_a_true_issue_two_reviews_found_and_the_final_answer_dropped_is_measured
     assert metrics["minority_retention"] is None
 
 
+def test_retention_waits_for_review_findings_nobody_has_adjudicated():
+    # "maybe" could be a true issue one review found and the final answer dropped; until it is adjudicated the
+    # retention metrics would only look complete, as precision does with an unadjudicated final finding.
+    gold = {"positive_ids": ["one", "two"], "negative_ids": ["false"]}
+    metrics = compute_metrics(["one", "two"], [], [["one", "maybe"], ["two"], ["one"]], gold, True)
+    assert metrics["supported_retention"] is None
+    assert metrics["minority_retention"] is None
+    assert metrics["review_unadjudicated_ids"] == ["maybe"]
+    assert metrics["unadjudicated_ids"] == []
+    assert metrics["precision"] == 1.0
+
+
 def test_the_summary_reports_how_much_of_what_reviews_found_each_arm_kept():
     arms = run_benchmark(repetitions=3)["summary"]["arms"]
     # The union keeps everything a review found; the synthetic debate is built to drop some; one review has nothing to compare.

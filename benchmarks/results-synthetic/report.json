@@ -331,7 +331,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0021367099980125204,
+      "measured_wall_seconds": 0.0020683030015788972,
       "cost_usd": null,
       "observations": [
         {
@@ -383,6 +383,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -410,7 +411,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.002024028988671489,
+      "measured_wall_seconds": 0.0020011360029457137,
       "cost_usd": null,
       "observations": [
         {
@@ -464,6 +465,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -491,7 +493,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.001986218005185947,
+      "measured_wall_seconds": 0.001975929000764154,
       "cost_usd": null,
       "observations": [
         {
@@ -535,6 +537,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -562,7 +565,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.0077893099951324984,
+      "measured_wall_seconds": 0.007808865993865766,
       "cost_usd": null,
       "observations": [
         {
@@ -700,6 +703,7 @@
         "dropped_supported_ids": [
           "test-cart:object-authorization"
         ],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -727,7 +731,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.005884335012524389,
+      "measured_wall_seconds": 0.005868064006790519,
       "cost_usd": null,
       "observations": [
         {
@@ -839,6 +843,7 @@
         "minority_positive_ids": [],
         "supported_retention": 1.0,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -866,7 +871,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.002026795002166182,
+      "measured_wall_seconds": 0.0019779419963015243,
       "cost_usd": null,
       "observations": [
         {
@@ -914,6 +919,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -941,7 +947,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.005830423004226759,
+      "measured_wall_seconds": 0.005822096994961612,
       "cost_usd": null,
       "observations": [
         {
@@ -1052,6 +1058,7 @@
         ],
         "supported_retention": 1.0,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1079,7 +1086,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.0058177299943054095,
+      "measured_wall_seconds": 0.005832586990436539,
       "cost_usd": null,
       "observations": [
         {
@@ -1191,6 +1198,7 @@
         ],
         "supported_retention": 1.0,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1218,7 +1226,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0022126929980004206,
+      "measured_wall_seconds": 0.0019544489914551377,
       "cost_usd": null,
       "observations": [
         {
@@ -1270,6 +1278,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1297,7 +1306,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.002272655998240225,
+      "measured_wall_seconds": 0.001943487994140014,
       "cost_usd": null,
       "observations": [
         {
@@ -1349,6 +1358,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1376,7 +1386,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.00781995800207369,
+      "measured_wall_seconds": 0.007785312001942657,
       "cost_usd": null,
       "observations": [
         {
@@ -1518,6 +1528,7 @@
         ],
         "supported_retention": 1.0,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1545,7 +1556,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.0058147439995082095,
+      "measured_wall_seconds": 0.0058648670092225075,
       "cost_usd": null,
       "observations": [
         {
@@ -1657,6 +1668,7 @@
         "minority_positive_ids": [],
         "supported_retention": 1.0,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1684,7 +1696,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.0019598880026023835,
+      "measured_wall_seconds": 0.001959317989530973,
       "cost_usd": null,
       "observations": [
         {
@@ -1732,6 +1744,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -1759,7 +1772,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0020194100070511922,
+      "measured_wall_seconds": 0.0019563219975680113,
       "cost_usd": null,
       "observations": [
         {
@@ -1811,6 +1824,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1838,7 +1852,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.002343339001527056,
+      "measured_wall_seconds": 0.0019498500041663647,
       "cost_usd": null,
       "observations": [
         {
@@ -1890,6 +1904,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1917,7 +1932,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.002133465008228086,
+      "measured_wall_seconds": 0.0019867789960699156,
       "cost_usd": null,
       "observations": [
         {
@@ -1969,6 +1984,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1996,7 +2012,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.001984264003112912,
+      "measured_wall_seconds": 0.0019605890120146796,
       "cost_usd": null,
       "observations": [
         {
@@ -2044,6 +2060,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -2071,7 +2088,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.0058191130083287135,
+      "measured_wall_seconds": 0.005822117003845051,
       "cost_usd": null,
       "observations": [
         {
@@ -2180,6 +2197,7 @@
         ],
         "supported_retention": 1.0,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -2207,7 +2225,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0019508620025590062,
+      "measured_wall_seconds": 0.0019442490010987967,
       "cost_usd": null,
       "observations": [
         {
@@ -2251,6 +2269,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -2278,7 +2297,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.007818975995178334,
+      "measured_wall_seconds": 0.00786635400436353,
       "cost_usd": null,
       "observations": [
         {
@@ -2412,6 +2431,7 @@
           "ast:eval:app.py:2",
           "test-cart:object-authorization"
         ],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -2439,7 +2459,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.005942003001109697,
+      "measured_wall_seconds": 0.005930390994763002,
       "cost_usd": null,
       "observations": [
         {
@@ -2551,6 +2571,7 @@
         "minority_positive_ids": [],
         "supported_retention": 1.0,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -2578,7 +2599,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.007839283993234858,
+      "measured_wall_seconds": 0.007779981999192387,
       "cost_usd": null,
       "observations": [
         {
@@ -2716,6 +2737,7 @@
         "dropped_supported_ids": [
           "test-notes:object-authorization"
         ],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -2743,7 +2765,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.005878823998500593,
+      "measured_wall_seconds": 0.005849207998835482,
       "cost_usd": null,
       "observations": [
         {
@@ -2854,6 +2876,7 @@
         ],
         "supported_retention": 1.0,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -2881,7 +2904,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.0058619519986677915,
+      "measured_wall_seconds": 0.005869326007086784,
       "cost_usd": null,
       "observations": [
         {
@@ -2993,6 +3016,7 @@
         "minority_positive_ids": [],
         "supported_retention": 1.0,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3020,7 +3044,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.001978262996999547,
+      "measured_wall_seconds": 0.0019542880036169663,
       "cost_usd": null,
       "observations": [
         {
@@ -3072,6 +3096,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3099,7 +3124,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0019504710071487352,
+      "measured_wall_seconds": 0.00197879399638623,
       "cost_usd": null,
       "observations": [
         {
@@ -3153,6 +3178,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3180,7 +3206,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0019673630013130605,
+      "measured_wall_seconds": 0.0020275260030757636,
       "cost_usd": null,
       "observations": [
         {
@@ -3224,6 +3250,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -3251,7 +3278,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.0020191499934298918,
+      "measured_wall_seconds": 0.0019646369910333306,
       "cost_usd": null,
       "observations": [
         {
@@ -3299,6 +3326,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -3326,7 +3354,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0019670619949465618,
+      "measured_wall_seconds": 0.001952134000021033,
       "cost_usd": null,
       "observations": [
         {
@@ -3378,6 +3406,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3405,7 +3434,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.001947505006683059,
+      "measured_wall_seconds": 0.0019585260015446693,
       "cost_usd": null,
       "observations": [
         {
@@ -3453,6 +3482,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -3480,7 +3510,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.005853086011484265,
+      "measured_wall_seconds": 0.0058159850013908,
       "cost_usd": null,
       "observations": [
         {
@@ -3592,6 +3622,7 @@
         "minority_positive_ids": [],
         "supported_retention": 1.0,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3619,7 +3650,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.001974976999917999,
+      "measured_wall_seconds": 0.001944589996128343,
       "cost_usd": null,
       "observations": [
         {
@@ -3671,6 +3702,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3698,7 +3730,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0019470440020086244,
+      "measured_wall_seconds": 0.001957443993887864,
       "cost_usd": null,
       "observations": [
         {
@@ -3750,6 +3782,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3777,7 +3810,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.005904833000386134,
+      "measured_wall_seconds": 0.005923286997131072,
       "cost_usd": null,
       "observations": [
         {
@@ -3889,6 +3922,7 @@
         ],
         "supported_retention": 1.0,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3916,7 +3950,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.00829457800136879,
+      "measured_wall_seconds": 0.007850383990444243,
       "cost_usd": null,
       "observations": [
         {
@@ -4058,6 +4092,7 @@
         ],
         "supported_retention": 1.0,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -4085,7 +4120,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.006128692999482155,
+      "measured_wall_seconds": 0.005839460005518049,
       "cost_usd": null,
       "observations": [
         {
@@ -4197,6 +4232,7 @@
         "minority_positive_ids": [],
         "supported_retention": 1.0,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -4224,7 +4260,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.001957715008757077,
+      "measured_wall_seconds": 0.001957624001079239,
       "cost_usd": null,
       "observations": [
         {
@@ -4272,6 +4308,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -4299,7 +4336,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0019641870021587238,
+      "measured_wall_seconds": 0.0019480869959807023,
       "cost_usd": null,
       "observations": [
         {
@@ -4351,6 +4388,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -4378,7 +4416,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0019500399939715862,
+      "measured_wall_seconds": 0.0019423560006543994,
       "cost_usd": null,
       "observations": [
         {
@@ -4430,6 +4468,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -4457,7 +4496,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.005979402994853444,
+      "measured_wall_seconds": 0.0058188910043099895,
       "cost_usd": null,
       "observations": [
         {
@@ -4566,6 +4605,7 @@
         ],
         "supported_retention": 1.0,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -4593,7 +4633,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.00807375401200261,
+      "measured_wall_seconds": 0.007751708006253466,
       "cost_usd": null,
       "observations": [
         {
@@ -4727,6 +4767,7 @@
           "ast:eval:app.py:2",
           "test-notes:object-authorization"
         ],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -4754,7 +4795,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0019315149984322488,
+      "measured_wall_seconds": 0.0019478149915812537,
       "cost_usd": null,
       "observations": [
         {
@@ -4798,6 +4839,7 @@
         "minority_positive_ids": [],
         "supported_retention": null,
         "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },

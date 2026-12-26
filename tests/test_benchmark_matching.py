@@ -80,6 +80,17 @@ def test_a_finding_reviews_reported_and_the_final_answer_dropped_is_still_queued
     assert {f["finding_id"] for f in alpha["unknown_findings"]} == {"alpha:unknown-1", "alpha:unknown-2"}
 
 
+def test_a_review_that_reproduced_a_finding_the_final_answer_dropped_tells_the_reviewers(tmp_path):
+    # The row's reproduced IDs are cut down to its final answer, so the review's own evidence must be read.
+    dataset = _mini_dataset()
+    alpha = dataset["projects"][0]["samples"][0]
+    alpha["responses"]["a"] = [_observation(["alpha:pos", "alpha:unknown-1", "alpha:unknown-2"], ["alpha:unknown-2"])]
+    dataset, records, _ = _run(tmp_path, dataset)
+    worksheet = build_worksheet(dataset, [r for r in records if r["arm"] == "debate"])
+    entry = next(e for e in worksheet["samples"] if e["sample_id"] == "alpha")
+    assert next(f for f in entry["unknown_findings"] if f["finding_id"] == "alpha:unknown-2")["reproduced"] is True
+
+
 def test_bundled_dataset_worksheet_round_trips_idempotently(tmp_path):
     dataset, records, report = _run(tmp_path, load_dataset(DEFAULT_DATASET))
     worksheet = build_worksheet(dataset, records)

@@ -6,7 +6,7 @@
 
 ### 變更
 - 更新 v0.2.2 公開下載驗收與回復演練紀錄。
-- 比較評估新增指標 `supported_retention`（與 `dropped_supported_ids`）：至少一位初審找到的真漏洞中，最終答案仍留著的比例。原本只有 `minority_retention`，只算剛好一位初審找到的項目；真模型校準時 debate 仲裁刪掉兩位初審都找到的 open-redirect，只能從 recall 看出來。`results-synthetic`、`results-local` 與 `benchmarks/examples/` 已重產，其他指標不變；範例的三份裁定檔改綁新的工作表雜湊。盲審工作表也列入獨立初審提出、但最後答案丟掉的未知 finding（`reported_by_runs` 改為提出過它的 run 數，不論在最後答案或初審），否則仲裁刪掉的真漏洞永遠不會被裁定，這三個指標都會偏高。
+- 比較評估新增指標 `supported_retention`（與 `dropped_supported_ids`）：至少一位初審找到的真漏洞中，最終答案仍留著的比例。原本只有 `minority_retention`，只算剛好一位初審找到的項目；真模型校準時 debate 仲裁刪掉兩位初審都找到的 open-redirect，只能從 recall 看出來。`results-synthetic`、`results-local` 與 `benchmarks/examples/` 已重產，其他指標不變；範例的三份裁定檔改綁新的工作表雜湊。盲審工作表也列入獨立初審提出、但最後答案丟掉的未知 finding（`reported_by_runs` 改為提出過它的 run 數，不論在最後答案或初審），否則仲裁刪掉的真漏洞永遠不會被裁定，這三個指標都會偏高；工作表也從初審自己的 `reproduced_ids` 標示重現。初審回報了 gold 尚未標註的 ID 時，`supported_retention` 與 `minority_retention` 為 null，並以 `review_unadjudicated_ids` 列出，裁定回填後才有數值；原本 `minority_retention` 會照算。
 
 ## [0.2.3]
 
@@ -101,7 +101,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 
 ### Changed
 - Document public download verification and the v0.2.2 recovery rehearsal.
-- The comparison gains the metric `supported_retention` (with `dropped_supported_ids`): of the true issues at least one initial review found, the fraction the final answer still holds. Only `minority_retention` existed, counting just issues exactly one review found; when debate arbitration dropped an open-redirect two reviews had found in the real-model calibration, only recall showed it. `results-synthetic`, `results-local` and `benchmarks/examples/` are regenerated with other metrics unchanged; the example's three adjudication files bind the new worksheet hash. The blinded worksheet also lists unknown findings an independent review raised but the final answer dropped (`reported_by_runs` now counts runs that raised it in either place), or a true issue arbitration removed could never be adjudicated and all three of these metrics would read high.
+- The comparison gains the metric `supported_retention` (with `dropped_supported_ids`): of the true issues at least one initial review found, the fraction the final answer still holds. Only `minority_retention` existed, counting just issues exactly one review found; when debate arbitration dropped an open-redirect two reviews had found in the real-model calibration, only recall showed it. `results-synthetic`, `results-local` and `benchmarks/examples/` are regenerated with other metrics unchanged; the example's three adjudication files bind the new worksheet hash. The blinded worksheet also lists unknown findings an independent review raised but the final answer dropped (`reported_by_runs` now counts runs that raised it in either place), or a true issue arbitration removed could never be adjudicated and all three of these metrics would read high; the worksheet also marks reproduction from the reviews' own `reproduced_ids`. While an initial review reported an ID the gold does not label yet, `supported_retention` and `minority_retention` are null and `review_unadjudicated_ids` lists it, with values once adjudication backfills the gold; `minority_retention` used to be computed regardless.
 
 ## [0.2.3]
 
