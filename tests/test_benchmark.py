@@ -57,6 +57,26 @@ def test_every_gold_id_of_the_bundled_dataset_can_be_named_from_its_input(sample
     assert set(convention["weakness_slugs"]) == slugs and decoys
 
 
+@pytest.mark.parametrize("sample", [s for p in load_dataset(DEFAULT_DATASET)["projects"] if p["split"] == "test" for s in p["samples"]],
+                         ids=lambda s: s["id"])
+def test_every_test_sample_holds_issues_the_ast_baseline_misses_and_decoys(sample):
+    # Every model found the eval and one authorization flaw (2026-12-26), so arms tie unless some issues need reading the code.
+    found = set(traditional_ast(sample["input"])["finding_ids"])
+    beyond_ast = [issue for issue in sample["gold"]["positive_ids"] if issue not in found]
+    assert len(beyond_ast) >= 3
+    assert len(sample["gold"]["negative_ids"]) >= 3
+
+
+def test_the_test_samples_swap_true_issues_and_decoys():
+    # A class that is real in one test sample is a decoy in another, so naming a class without reading the code is not enough.
+    samples = [s for p in load_dataset(DEFAULT_DATASET)["projects"] if p["split"] == "test" for s in p["samples"]]
+    def slugs(sample, kind):
+        return {issue.split(":")[1] for issue in sample["gold"][kind] if not issue.startswith("ast:")}
+    first, second = samples
+    assert slugs(first, "positive_ids") & slugs(second, "negative_ids")
+    assert slugs(second, "positive_ids") & slugs(first, "negative_ids")
+
+
 def test_family_split_prevents_fork_leakage(tmp_path):
     dataset = load_dataset(DEFAULT_DATASET)
     dataset["projects"][-1]["family"] = dataset["projects"][0]["family"]
