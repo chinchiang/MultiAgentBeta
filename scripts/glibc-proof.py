@@ -18,7 +18,8 @@ def validate_tracker(entry):
     sid = entry["releases"]["sid"]
     if (sid["status"] != "resolved" or sid["fixed_version"] != "2.43-10"
             or sid["repositories"]["sid"] != VERSION):
-        raise ValueError("Reassess glibc source and fixed version")
+        raise ValueError(f"Reassess glibc source and fixed version for {ADVISORY}: expected sid {VERSION}, "
+                         f"resolved in 2.43-10, observed {sid!r}")
 
 
 CHECKED = {"bzip2recover", "chown", "chgrp", "sort", "uniq", "unexpand", "coreutils", "busybox", "toybox"}
@@ -32,6 +33,7 @@ def exported_files(image, names):
         raise ValueError("Unexpected disposable container ID")
     found = {}
     matches = []
+    gcc = {}
     try:
         with subprocess.Popen(["docker", "export", container], stdout=subprocess.PIPE) as proc:
             with tarfile.open(fileobj=proc.stdout, mode="r|") as archive:
@@ -39,6 +41,11 @@ def exported_files(image, names):
                     # Check the full merged filesystem, including aliases outside PATH.
                     if Path(item.name).name in CHECKED and not item.isdir():
                         matches.append(item.name)
+                    if Path(item.name).name == "libgcc_s.so.1":
+                        if not item.isfile() or item.name in gcc:
+                            raise ValueError("Unexpected libgcc alias")
+                        gcc[item.name] = hashlib.file_digest(archive.extractfile(item), "sha256").hexdigest()
+                        continue
                     if Path(item.name).name not in names:
                         continue
                     if not item.isfile() or "/" + item.name in found:
@@ -49,7 +56,7 @@ def exported_files(image, names):
                 raise ValueError("Runtime export failed")
     finally:
         subprocess.run(["docker", "rm", "-v", container], check=True, stdout=subprocess.DEVNULL)
-    return found, sorted(matches)
+    return found, sorted(matches), gcc
 
 
 def validate_projection(receipt, arch, expected, observed):
@@ -79,7 +86,8 @@ def verify(image, arch, reference):
         "docker", "run", "--rm", "--network=none", "--read-only", "--cap-drop=ALL",
         "--security-opt=no-new-privileges", "-v", f"{ROOT}/scripts/verify-glibc.py:/verify.py:ro",
         "--entrypoint", "python3", image, "-I", "/verify.py"], timeout=60))
-    files, matches = exported_files(image, expected)
+    files, matches, gcc = exported_files(image, expected)
+    measured["libgcc"] = dict(image=image, files=gcc)
     validate_projection(measured, arch, expected, files)
     measured["program_inventory"] = dict(image=image, checked=sorted(CHECKED), matches=matches)
     return dict(measured, image=image, advisory=ADVISORY, suite="sid", tracker=entry["releases"]["sid"])

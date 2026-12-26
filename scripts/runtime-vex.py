@@ -8,6 +8,18 @@ PROGRAMS = {"CVE-2017-18018": {"chown", "chgrp"}, "CVE-2025-5278": {"sort"}, "CV
 LIBRARIES = {"libgcc-s1": "libgcc_s.", "libstdc++6": "libstdc++.", "liblzma5": "liblzma.",
              "libodbc2": "libodbc.", "libssl3t64": "libssl.", "libc6": "libc."}
 CLIENT = "commons-httpclient-3.1.jar"
+# Debian gcc-14 produces separate libgcc and libstdc++ binaries. These
+# findings concern C++ code. Never apply this decision to libstdc++ itself.
+CXX_ONLY = {"CVE-2026-102010", "CVE-2026-114690", "CVE-2026-114691", "CVE-2026-115455",
+            "CVE-2026-115456", "CVE-2026-125709", "CVE-2026-95619"}
+LIBGCC = {"amd64": "30c61ab012a4241bed033725a09b61f5fdd3bb7df95ee852d0b096520524c7af",
+          "arm64": "9a146967dc38c3820c5dc21c3209812655f66b6551264072b187bd0e787947e0"}
+REPLACED = {
+    "CVE-2025-48924": ("commons-lang-2.6.jar", "org.apache.commons.lang.StringUtils",
+                       "30403ff0d66bb0174bcff17cd6a32eec21b89759cbaeafada007103fc41153e7"),
+    "CVE-2024-47855": ("json-lib-2.4-jdk15.jar", "net.sf.json.util.JSONTokener",
+                       "ec34ad35ccd6cd379f7cf9a98ae184d20a380b6803a780e43d9dbc3a257990d5"),
+}
 
 
 def reference(row, arch):
@@ -21,10 +33,21 @@ def analysis(row, runtime):
     cve = row["advisory"]
     paths = runtime["glibc"]["paths"]
     if row["disposition"] == "patched-sid":
-        return dict(state="resolved", detail="Debian sid libc6 2.44-6 projection verified against the signed package.")
+        if runtime["glibc"]["version"] != row["version"]:
+            raise ValueError("Mismatched glibc version for sid resolution")
+        return dict(state="resolved", detail=f"Debian sid libc6 {row['version']} projection verified against the signed package.")
     if row["type"] == "jar":
         jar = Path(row["path"]).name
         classes = runtime["classes"].get(jar, [])
+        if cve in REPLACED:
+            name, loaded, digest = REPLACED[cve]
+            proof = runtime["build"]
+            package = proof["replacements"][name]
+            if (jar != name or package["sha256"] != digest or loaded not in classes
+                    or proof["dependencies"]["libraries"][name] != digest or proof["classpath"][name] != digest):
+                raise ValueError("Missing verified ZAP replacement for " + cve)
+            return dict(state="resolved", detail=f"{package['package']} {package['version']} with verified "
+                        f"fix for {cve}. Loaded {loaded}. SHA-256 {digest}")
         if cve == "CVE-2012-5783":
             proof = runtime["build"]
             digest = "3ab7a6fb2b5de6b86c83b0b8c11a8e5c8d9d8965441d039ff6451395b0b96ead"
@@ -47,6 +70,13 @@ def analysis(row, runtime):
                             + ", ".join(sorted(required)))
         evidence = "Executable in checked bin directories: " + (", ".join(found) or "not observed")
     else:
+        gcc = runtime["glibc"].get("libgcc")
+        if (gcc and row["package"] == "libgcc-s1" and row["version"] == "14.2.0-19"
+                and cve in CXX_ONLY and gcc["image"] == runtime["image"]
+                and len(gcc["files"]) == 1 and list(gcc["files"].values()) == [LIBGCC[runtime["architecture"]]]):
+            return dict(state="not_affected", justification="code_not_present",
+                        detail="Verified Debian libgcc_s.so.1 contains the GCC support runtime only. "
+                        "The affected C++ implementation is assessed separately under libstdc++6.")
         prefix = LIBRARIES[row["package"]]
         found = [p for p in paths["mapped"] if Path(p).name.startswith(prefix)]
         evidence = "Python fixture mapping: " + (", ".join(found) or "not observed")

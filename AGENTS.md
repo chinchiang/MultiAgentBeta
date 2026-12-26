@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Vibe Audit 0.2.2：以證據把關的多模型資安測試工作台。Python 後端在 `backend/vibe_audit`，React 控制台在 `frontend/`。改動跨模組的流程或階段前讀 `docs/ARCHITECTURE.md`；改 API 或模組介面前讀 `IMPLEMENTATION.md`；審查（review）diff 前讀 `CODING_STANDARDS.md`；為新概念命名，或在程式與文件裡寫到模型回答、階段答案、保留額度、請求計畫、執行範圍等專案用語前，讀 `GLOSSARY.md`。
+Vibe Audit 0.2.3：以證據把關的多模型資安測試工作台。Python 後端在 `backend/vibe_audit`，React 控制台在 `frontend/`。改動跨模組的流程或階段前讀 `docs/ARCHITECTURE.md`；改 API 或模組介面前讀 `IMPLEMENTATION.md`；審查（review）diff 前讀 `CODING_STANDARDS.md`；為新概念命名，或在程式與文件裡寫到模型回答、階段答案、保留額度、請求計畫、執行範圍等專案用語前，讀 `GLOSSARY.md`。
 
 ## 回覆語言
 
@@ -23,7 +23,7 @@ python scripts/reanchor-doc-refs.py                               # 改動程式
 python -m ruff check backend tests scripts                        # lint（規則在 pyproject.toml）
 sh scripts/contract-smoke.sh                                      # 對真實 loopback 後端跑控制台的 SSR／API 契約 smoke（CI 會跑）
 sh scripts/dev-env.sh                                             # 本機重開機後重建 PostgreSQL 容器、離線 OSV 與 runtime-static.json（~/.cache/vibeaudit-dev），最後印出整合測試要的環境變數
-cd frontend && npm ci && npm run typecheck && npm test && npm run check:i18n && npm run check:messages && npm run build   # dist/ 有提交進版控，前端或它的相依改了就重建
+cd frontend && npm ci --ignore-scripts --no-audit && npm run typecheck && npm test && npm run check:i18n && npm run check:messages && npm run build   # dist/ 有提交進版控，前端或它的相依改了就重建
 git add -N frontend/dist && git diff --exit-code -- frontend/dist # CI：dist 必須與原始碼建置結果一致
 python -m pip install --require-hashes -r requirements.mutation.lock.txt && python scripts/mutation-test.py   # 突變測試（Linux）
 ```

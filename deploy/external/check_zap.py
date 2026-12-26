@@ -35,7 +35,9 @@ plan = {
         },
     ],
 }
-Path("/tmp/zap.yaml").write_text(json.dumps(plan))
+plan_path = Path("/tmp/vibeaudit-inputs/zap.yaml")
+plan_path.parent.mkdir(exist_ok=True)
+plan_path.write_text(json.dumps(plan))
 p = subprocess.run(
     [
         "/zap/zap.sh",
@@ -47,7 +49,7 @@ p = subprocess.run(
         "-config",
         "autoupdate.installAddonUpdates=false",
         "-autorun",
-        "/tmp/zap.yaml",
+        str(plan_path),
     ],
     timeout=90,
 )

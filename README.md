@@ -1,6 +1,6 @@
-# Vibe Audit 0.2.2
+# Vibe Audit 0.2.3
 
-**安全提醒**　請從 [v0.2.2](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.2) 下載 `vibe-audit-0.2.2.zip`，依發行說明驗證來源證明及雜湊後再解壓。ZIP 內的發行前提醒保留建置當時的狀態。避免部署含已知相依公告的 v0.2.1。
+**安全提醒**　僅使用 [v0.2.3 發行頁](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.3) 公開的 `vibe-audit-0.2.3.zip`。若尚未公開，請等待獨立核准與正式發布。驗證建置來源證明和雜湊後再解壓。舊版缺少後續安全修正。
 
 Multi-Agent 資安測試工具包：**白箱獨立審查 → 威脅建模 → 案例與 Oracle → 隔離黑箱 → 證據裁決**。
 
@@ -147,7 +147,8 @@ MultiAgentBeta/
 │   ├── fixture_steps.py           #   共用的請求序列與觀察結果
 │   ├── effect_collector.py        #   獨立事件序列與 sink 收據
 │   ├── worker_runtime.py          #   controller ＋ 獨立 supervisor、run_scanner、run_case
-│   ├── worker_entry.py            #   supervisor 與 Docker worker 的進入點、Unix socket relay
+│   ├── worker_entry.py            #   主機端 supervisor、Docker API 與 Unix socket broker
+│   ├── container_worker.py        #   容器內最小執行進入點與 loopback HTTP relay
 │   ├── tool_runners.py            #   黑箱工具固定執行：ZAP／Schemathesis／Playwright／promptfoo／PyRIT
 │   ├── lease.py                   #   capability／lease 帳本、續約與撤銷
 │   ├── store.py / traceability.py #   PostgreSQL／SQLite 儲存、版本化實體與證據連結
@@ -229,9 +230,9 @@ npm.cmd run build
 突變測試（Linux，離線）：`python -m pip install --require-hashes -r requirements.mutation.lock.txt` 後執行 `python scripts/mutation-test.py`。mutmut 會逐一改壞 `policy.py`、`adapters.py`、`target_transport.py`、`request_rules.py`、`answers.py`、`stage_answers.py`、`catalog.py`、`lease.py`、`snapshot.py` 與 `messages.py` 的運算子、常數與分支，再跑涵蓋該函式的單元測試（端對端測試套件因執行時間不在其中，仍由 ci.yml 執行）；測試仍通過或沒有測試涵蓋的改動就是盲點，腳本會列出，而任一模組的數量超過 `tests/mutation-baseline.json` 記錄的上限就以非零結束。`tests/test_properties.py` 以 Hypothesis 對純函式（redaction、origin 解析、雜湊、IP 判定、訊息對照、路由擷取、header 檢查）產生輸入驗證性質，同樣離線。lease 測試在 SQLite 與 PostgreSQL 各跑一次（設定 `VIBEAUDIT_TEST_DATABASE_URL` 時；每個測試用自己的資料庫），所以只在 PostgreSQL 上才有差別的鎖定與時鐘改動也抓得到。`.github/workflows/mutation.yml` 每週執行同一件事；pull request 則由 `.github/workflows/mutation-pr.yml` 執行 `python scripts/mutation-test.py --changed origin/main`，只改壞 diff 碰到的函式，每個函式的逃脫數不得超過基準為它記錄的數字（新函式不得有逃脫），只改函式時幾分鐘內就有結果。測試檔改了、刪了或在對照表裡換了模組（`tests/fakes.py` 這類輔助檔算進 import 它的測試檔），`[tool.vibeaudit.mutation.tests]` 列出它所測的模組會整個改壞，以模組上限把關，所以放寬測試也會被抓到；這要跑整個模組，可能要數十分鐘，`tests/test_properties.py` 涵蓋七個模組，接近完整執行。裡面改過的函式仍各自受函式上限把關。比對的基準是分支離開 main 的那個 commit（merge base）。觸發路徑就是這十個模組、`tests/**` 與 `pyproject.toml`（測試選用清單與對照表都在裡面），`tests/test_mutation_gate.py` 檢查它們一致；整模組可能接近完整執行，所以逾時上限與 `mutation.yml` 同為 330 分鐘，手動 dispatch 時以預設分支為比對基準。pull request 的 `mutation-pr.yml` 預設開啟，repository variable `VIBEAUDIT_MUTATION` 設為 `false` 才關閉；每週的 `mutation.yml` 預設關閉，設為 `true` 才自動執行。手動 dispatch 兩者一律執行。相依套件漂移（需要網路）：`python scripts/dependency-drift.py` 讀 `requirements.lock.txt`、`requirements.dev.lock.txt`、`requirements.mutation.lock.txt`、`requirements.audit.lock.txt`、`frontend/package-lock.json`，以及工具映像 `deploy/worker/locks` 的 `python-requirements.txt`、`python-build-requirements.txt` 與 `package-lock.json`，向 PyPI、npm registry 查最新版本、向 OSV 查固定版本的安全公告，印出 Markdown 報告（`--all` 列出全部、`--json` 輸出資料）；未接受的公告、例外失效或查詢不完整會以非零結束。另用 `--inventory` 產生登錄站維護狀態 JSON，含棄用和最近版本超過 730 天的提示，供人工審查。兩者都不會自動升級。`.github/workflows/dependency-drift.yml` 每週把報告寫進 job summary；`--advisories` 只查 OSV、不查最新版本，`ci.yml` 的 advisories job 在每次 push 與 pull request 執行，新公告不必等到每週報告。核心 Apache-2.0；外部工具、規則、模型與標準內容各保留原授權。
 
 ---
-# Vibe Audit 0.2.2
+# Vibe Audit 0.2.3
 
-**Security notice**  Download `vibe-audit-0.2.2.zip` from [v0.2.2](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.2). Follow the release notes to verify provenance and checksums before extraction. Pre-release notices inside the ZIP reflect the build date. Avoid deploying v0.2.1 due to known dependency advisories.
+**Security notice**  Use only the published `vibe-audit-0.2.3.zip` from the [v0.2.3 release](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.3). If unavailable, wait for independent approval and publication. Verify provenance and hashes before extraction. Older releases lack subsequent security fixes.
 
 Multi-Agent security testing toolkit: **white-box independent review → threat modeling → cases and Oracles → isolated black-box → evidence adjudication**.
 
@@ -378,7 +379,8 @@ MultiAgentBeta/
 │   ├── fixture_steps.py           #   Shared request sequences and observations
 │   ├── effect_collector.py        #   independent event sequence and sink receipts
 │   ├── worker_runtime.py          #   controller + independent supervisor, run_scanner, run_case
-│   ├── worker_entry.py            #   supervisor and Docker worker entry points, Unix socket relay
+│   ├── worker_entry.py            #   host supervisor, Docker API and Unix socket broker
+│   ├── container_worker.py        #   minimal in-container worker entry point and loopback HTTP relay
 │   ├── tool_runners.py            #   fixed black-box tool runs: ZAP/Schemathesis/Playwright/promptfoo/PyRIT
 │   ├── lease.py                   #   capability/lease ledger, renewal and revocation
 │   ├── store.py / traceability.py #   PostgreSQL/SQLite storage, versioned entities and evidence links

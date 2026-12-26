@@ -23,6 +23,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from vibe_audit import container_worker as worker_module
 from vibe_audit import worker_entry as module
 from vibe_audit.lease import LeaseError, LeaseStore, canonical_hash
 from vibe_audit.worker_entry import (BROKER_FRAME, NotSent, Supervisor, Unusable, clean_env, not_started, packed,
@@ -53,6 +54,7 @@ class FakeSys:
 def stdout(monkeypatch):
     fake = FakeSys()
     monkeypatch.setattr(module, "sys", fake)
+    monkeypatch.setattr(worker_module, "sys", fake)
     return fake
 
 
@@ -863,7 +865,7 @@ def relay_for():
 
     def build(answer):
         broker = FakeBroker(answer)
-        server = module._relay_server({"broker_token": "tok-1", "broker": broker.endpoint})
+        server = worker_module._relay_server({"broker_token": "tok-1", "broker": broker.endpoint})
         opened.append((broker, server))
         return broker, server
 
@@ -927,7 +929,7 @@ def test_the_relay_is_a_502_when_the_broker_is_unreachable():
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    server = module._relay_server({"broker_token": "t", "broker": {"tcp": ["127.0.0.1", port]}})
+    server = worker_module._relay_server({"broker_token": "t", "broker": {"tcp": ["127.0.0.1", port]}})
     try:
         assert through_relay(server)[0] == 502
     finally:
@@ -948,7 +950,7 @@ def test_inputs_are_checked_against_the_digests_issued_then_copied_with_the_rela
     (inputs / "_worker_task.json").write_text("{}")
     monkeypatch.chdir(inputs)
     spec = {"input_digests": {"page.txt": digest(page), "sub/blob.bin": digest(binary)}}
-    got_inputs, out, writable = module._stage_inputs(spec, {"backend": "process_test"}, "http://127.0.0.1:9")
+    got_inputs, out, writable = worker_module._stage_inputs(spec, {"backend": "process_test"}, "http://127.0.0.1:9")
     assert got_inputs == inputs and out == tmp_path / "out" and writable == tmp_path / "prepared"
     assert (writable / "page.txt").read_text() == "origin=http://127.0.0.1:9"
     assert (writable / "sub" / "blob.bin").read_bytes() == binary, "bytes that are not text are copied as they are"
@@ -961,9 +963,9 @@ def test_an_input_changed_after_the_capability_was_issued_stops_the_worker(tmp_p
     (inputs / "page.txt").write_bytes(b"changed")
     monkeypatch.chdir(inputs)
     with pytest.raises(ValueError, match="changed after capability issuance"):
-        module._stage_inputs({"input_digests": {"page.txt": digest(b"original")}}, {"backend": "process_test"}, "http://x")
+        worker_module._stage_inputs({"input_digests": {"page.txt": digest(b"original")}}, {"backend": "process_test"}, "http://x")
     with pytest.raises(ValueError, match="changed after capability issuance"):
-        module._stage_inputs({}, {"backend": "process_test"}, "http://x")
+        worker_module._stage_inputs({}, {"backend": "process_test"}, "http://x")
 
 
 def test_a_request_sequence_runs_in_order_until_the_supervisor_refuses_a_step(relay_for):
@@ -980,7 +982,7 @@ def test_a_request_sequence_runs_in_order_until_the_supervisor_refuses_a_step(re
     spec = {"cases": [{"id": "c"}], "requests": [{"id": "step-1", "method": "POST", "path": "/login", "body": {"u": "a"}, "identity": "alice"},
                                                    {"id": "step-2", "path": "/me", "case_id": "other"},
                                                    {"id": "step-3", "path": "/never"}]}
-    result = module._run_request_sequence(spec, server.server_port)
+    result = worker_module._run_request_sequence(spec, server.server_port)
     assert result["status"] == "inconclusive" and result["requests"] == 3
     assert [(o["id"], o["status_code"]) for o in result["observations"]] == [("step-1", 200), ("step-2", 200), ("step-3", 502)]
     assert result["observations"][0]["capture_success"] is True and result["observations"][1]["capture_success"] is False
@@ -991,22 +993,22 @@ def test_a_request_sequence_runs_in_order_until_the_supervisor_refuses_a_step(re
 
 def test_a_request_sequence_that_every_step_answers_is_completed(relay_for):
     _, server = relay_for(ok_answer(200, "fine"))
-    result = module._run_request_sequence({"cases": [{"id": "c"}], "requests": [{"id": "s", "path": "/a"}]}, server.server_port)
+    result = worker_module._run_request_sequence({"cases": [{"id": "c"}], "requests": [{"id": "s", "path": "/a"}]}, server.server_port)
     assert result["status"] == "completed" and result["requests"] == 1
-    empty = module._run_request_sequence({"cases": [{"id": "c"}]}, server.server_port)
+    empty = worker_module._run_request_sequence({"cases": [{"id": "c"}]}, server.server_port)
     assert empty["status"] == "completed" and empty["requests"] == 0
 
 
 def test_the_selftest_reports_where_the_worker_runs_and_can_forge_what_the_supervisor_drops(tmp_path):
     task = {"broker": None}
-    echo = module._run_selftest({}, task, tmp_path)
+    echo = worker_module._run_selftest({}, task, tmp_path)
     report = json.loads(echo["stdout"])
     assert echo["status"] == "completed" and report["pid"] == os.getpid() and report["broker_offered"] is False
     assert isinstance(report["interfaces"], list)
-    forged = module._run_selftest({"selftest": "forge"}, task, tmp_path)
+    forged = worker_module._run_selftest({"selftest": "forge"}, task, tmp_path)
     assert forged["isolation"] == "forged" and forged["simulated"] is False and forged["broker_observations"] == [{"case_id": "forged"}]
-    assert module._run_selftest({"selftest": "sleep", "sleep_seconds": 0}, {"broker": {"unix": "/b"}}, tmp_path)["status"] == "completed"
-    assert json.loads(module._run_selftest({"selftest": "sleep", "sleep_seconds": 0}, {"broker": {"unix": "/b"}}, tmp_path)["stdout"])["broker_offered"] is True
+    assert worker_module._run_selftest({"selftest": "sleep", "sleep_seconds": 0}, {"broker": {"unix": "/b"}}, tmp_path)["status"] == "completed"
+    assert json.loads(worker_module._run_selftest({"selftest": "sleep", "sleep_seconds": 0}, {"broker": {"unix": "/b"}}, tmp_path)["stdout"])["broker_offered"] is True
 
 
 @posix_only
@@ -1017,7 +1019,7 @@ def test_a_tool_runs_without_a_shell_and_returns_bounded_output_and_artifacts(tm
     script = ("import os,sys;print('relay=' + os.environ['VIBEAUDIT_RELAY_ORIGIN']);print('cwd=' + os.getcwd(), file=sys.stderr);"
               f"open({str(out / 'report.json')!r},'w').write('{{\"ok\":true}}')")
     spec = {"argv": [sys.executable, "-c", script, "/inputs/target.yaml"], "output_files": ["report.json", "missing.json"]}
-    result = module._run_tool(spec, {"backend": "process_test"}, "http://127.0.0.1:7", writable, out)
+    result = worker_module._run_tool(spec, {"backend": "process_test"}, "http://127.0.0.1:7", writable, out)
     assert result["status"] == "completed" and result["exit_code"] == 0 and result["output_limit_exceeded"] is False
     assert "relay=http://127.0.0.1:7" in result["stdout"] and str(writable) in result["stderr"]
     assert base64.b64decode(result["artifacts"]["report.json"]) == b'{"ok":true}' and "missing.json" not in result["artifacts"]
@@ -1033,7 +1035,7 @@ def test_a_tool_that_floods_its_output_is_cut_off_and_its_symlinked_artifact_ign
     (out / "link.json").symlink_to(secret)
     flood = "import sys,time;sys.stdout.write('x'*50000);sys.stdout.flush();time.sleep(60)"
     spec = {"argv": [sys.executable, "-c", flood], "max_output_bytes": 1000, "output_files": ["link.json"]}
-    result = module._run_tool(spec, {"backend": "process_test"}, "http://127.0.0.1:7", writable, out)
+    result = worker_module._run_tool(spec, {"backend": "process_test"}, "http://127.0.0.1:7", writable, out)
     assert result["status"] == "incomplete" and result["output_limit_exceeded"] is True
     assert len(result["stdout"]) <= 1000 and result["artifacts"] == {}
 
@@ -1045,7 +1047,7 @@ def test_an_artifact_over_the_limit_marks_the_run_incomplete(tmp_path):
     out.mkdir()
     (out / "big.json").write_bytes(b"y" * 500)
     spec = {"argv": [sys.executable, "-c", "pass"], "max_output_bytes": 100, "output_files": ["big.json"]}
-    result = module._run_tool(spec, {"backend": "process_test"}, "http://x", writable, out)
+    result = worker_module._run_tool(spec, {"backend": "process_test"}, "http://x", writable, out)
     assert result["status"] == "incomplete" and result["artifacts"] == {}
 
 
@@ -1061,13 +1063,13 @@ class NoTimer:
 def test_the_container_worker_stages_runs_and_prints_exactly_one_result_frame(tmp_path, monkeypatch, stdout):
     monkeypatch.setattr(threading, "Timer", NoTimer)
     # Without a broker (e.g. whitebox scanner container), no local HTTP relay server is started.
-    monkeypatch.setattr(module, "_relay_server", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("relay must not start without broker")))
+    monkeypatch.setattr(worker_module, "_relay_server", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("relay must not start without broker")))
     inputs = tmp_path / "inputs"
     inputs.mkdir()
     monkeypatch.chdir(inputs)
     task = {"spec": {"operation": "selftest", "input_digests": {}}, "backend": "process_test", "broker": None,
             "broker_token": None, "hard_deadline_unix": time.time() + 3600}
-    module.container_worker(task)
+    worker_module.container_worker(task)
     [frame] = stdout.frames()
     assert frame["status"] == "completed" and json.loads(frame["stdout"])["pid"] == os.getpid()
 
@@ -1081,8 +1083,8 @@ def test_the_container_worker_runs_a_tool_and_a_sequence_through_the_same_entry(
     broker = FakeBroker(ok_answer(200, "ok"))
     try:
         base = {"backend": "process_test", "broker": broker.endpoint, "broker_token": "tok-1", "hard_deadline_unix": time.time() + 3600}
-        module.container_worker({**base, "spec": {"argv": [sys.executable, "-c", "print('tool ran')"]}})
-        module.container_worker({**base, "spec": {"operation": "request_sequence", "cases": [{"id": "c"}], "requests": [{"id": "s", "path": "/a"}]}})
+        worker_module.container_worker({**base, "spec": {"argv": [sys.executable, "-c", "print('tool ran')"]}})
+        worker_module.container_worker({**base, "spec": {"operation": "request_sequence", "cases": [{"id": "c"}], "requests": [{"id": "s", "path": "/a"}]}})
     finally:
         broker.close()
     tool, sequence = stdout.frames()
@@ -1093,3 +1095,15 @@ def test_not_started_says_nothing_was_sent_and_nothing_needs_cleaning():
     result = not_started("Supervisor could not claim its capability")
     assert result == {"status": "blocked", "reason": "Supervisor could not claim its capability; no worker was started",
                       "cleanup_confirmed": True, "broker_observations": [], "not_started": True}
+
+
+def test_worker_runtime_mounts_only_minimal_container_modules(tmp_path):
+    from vibe_audit.worker_runtime import WorkerRuntime
+
+    rt = WorkerRuntime(tmp_path, backend="process_test", allow_process_test=True)
+    try:
+        work = rt._work_dir({"sample.txt": b"hi"})
+        mounted = sorted(p.name for p in (work / "runtime").iterdir())
+        assert mounted == ["adapters.py", "container_worker.py", "request_rules.py", "target_transport.py"]
+    finally:
+        rt.leases.close()

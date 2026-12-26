@@ -10,7 +10,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Python environment creation failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Python dependency installation failed.' }
 Push-Location -LiteralPath (Join-Path $projectRoot 'frontend')
 try {
-    npm.cmd ci
+    npm.cmd ci --ignore-scripts --no-audit
     if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency installation failed.' }
     npm.cmd run build
     if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }

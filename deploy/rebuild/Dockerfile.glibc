@@ -1,21 +1,21 @@
 FROM public.ecr.aws/docker/library/python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS buildpython
 # Independent APT verification of the exact archive used for the scratch runtime.
-RUN printf '%s\n' 'Types: deb' 'URIs: https://snapshot.debian.org/archive/debian/20261222T000000Z' \
+RUN printf '%s\n' 'Types: deb' 'URIs: https://snapshot.debian.org/archive/debian/20261225T210000Z' \
     'Suites: sid' 'Components: main' 'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
     > /etc/apt/sources.list.d/debian.sources \
  && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 update \
  && install -d -o _apt -m 0755 /downloads
 WORKDIR /downloads
 USER _apt
-RUN apt-get -o Acquire::Retries=3 download libc6=2.44-6
+RUN apt-get -o Acquire::Retries=3 download libc6=2.44-7
 RUN --network=none set -eu; \
     arch="$(dpkg --print-architecture)"; \
     case "$arch" in \
-      amd64) digest=772078e5dadd349fdb66976c9c49565416e07b862e02793dc7641da44534b058 ;; \
-      arm64) digest=9b8e9a6d1f6026791bf43a03cdade98bc9ec335ab40c7308196ce859ba23d735 ;; \
+      amd64) digest=cc840db481ca03b3f9f124e099248c39ffc77355b81fffc194f9a8333badc0a0 ;; \
+      arm64) digest=279deca7663df1440c912fef0d6745434ef9f2d2bb91b3e494f801f5e68e40ed ;; \
       *) exit 2 ;; \
     esac; \
-    file="libc6_2.44-6_${arch}.deb"; \
+    file="libc6_2.44-7_${arch}.deb"; \
     printf '%s  %s\n' "$digest" "$file" | sha256sum --strict -c -; \
     dpkg-deb -x "$file" trial \
  && mkdir loader && cp trial/usr/lib/*-linux-gnu/*.so* loader/ \

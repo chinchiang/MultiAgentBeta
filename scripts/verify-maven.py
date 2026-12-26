@@ -18,10 +18,14 @@ MISSING = {"ezmorph-1.0.6.jar", "json-lib-2.4-jdk15.jar"}
 def sources(entries, dependencies):
     # The original Maven input is checked before the Debian replacement.
     libraries = dependencies["libraries"].copy()
-    replacement = json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["zap"]["httpclient"]
-    if libraries[replacement["name"]] != replacement["sha256"]:
-        raise ValueError("Unexpected HttpClient replacement")
-    libraries[replacement["name"]] = replacement["original"]
+    zap = json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["zap"]
+    if MISSING - zap["replacements"].keys():
+        raise ValueError("Unsigned Maven input still in use")
+    for name, replacement in {**zap["replacements"], zap["httpclient"]["name"]: zap["httpclient"]}.items():
+        if (libraries[name] != replacement["sha256"] or zap["classpath"][name] != replacement["sha256"]
+                or replacement["original"] == replacement["sha256"]):
+            raise ValueError("Unexpected ZAP replacement: " + name)
+        libraries[name] = replacement["original"]
     files = list(libraries.items())
     for plugin in dependencies["plugins"].values():
         files.extend((Path(path).name, digest) for path, digest in plugin["nested"].items())
@@ -142,7 +146,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, help="Check offline copies instead of downloading")
     parser.add_argument("--continuity-keys", type=Path,
-                        help="Additionally check unbound SHA-2 signatures using local public keys named by key ID")
+                        help="Override the bundled continuity keyring with local public keys named by key ID")
     args = parser.parse_args()
     dependencies = json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["zap"]["dependencies"]
     entries = json.loads(LOCK.read_bytes())
@@ -160,9 +164,14 @@ if __name__ == "__main__":
         return (args.cache / "keys" / project).read_bytes() if args.cache else fetch(KEYS[project])
 
     authenticate(artifacts, signers, read_keys)
-    if args.continuity_keys:
-        candidates = {name: dict(row, project=entries[name]["issuer_key_id"])
-                      for name, row in continuity(entries, signers).items() if row["review"] == "unbound"}
-        authenticate(artifacts, candidates, lambda key: (args.continuity_keys / key).read_bytes())
-        print(f"Continuity only: {len(candidates)} signatures. Publisher identity unconfirmed.")
+    # Always check continuity, even on CI. Project ownership is a separate decision.
+    candidates = {name: dict(row, project=entries[name]["issuer_key_id"] if args.continuity_keys else "continuity")
+                  for name, row in continuity(entries, signers).items() if row["review"] == "unbound"}
+
+    def continuity_key(key):
+        path = args.continuity_keys / key if args.continuity_keys else ROOT / "deploy/maven-continuity.asc"
+        return path.read_bytes()
+
+    authenticate(artifacts, candidates, continuity_key)
+    print(f"Continuity only: {len(candidates)} signatures. Publisher identity unconfirmed.")
     print(json.dumps(report, sort_keys=True))

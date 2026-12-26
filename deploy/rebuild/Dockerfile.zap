@@ -38,7 +38,13 @@ RUN mkdir /httpclient && cd /httpclient && chown _apt . \
 RUN --network=none cd /httpclient \
  && echo '302566fba3d59da280849842a46a55724fa8d3f221827e446ec1293e424177d7  libcommons-httpclient-java_3.1-16_all.deb' | sha256sum --strict -c - \
  && dpkg-deb -x libcommons-httpclient-java_3.1-16_all.deb .
-COPY rebuild/build_zap.py /
+# Keep the net.sf.json ABI. The pinned bookworm archive and source are
+# authenticated independently of Maven and patched in the offline stage.
+RUN install -d -o _apt /java-inputs && cd /java-inputs \
+ && apt-get -o Acquire::Retries=3 download libcommons-lang-java=2.6-10+deb13u1 libezmorph-java=1.0.6-4
+ADD --checksum=sha256:7aa1be07061f740fc891a95821bdb2378f8ceffc18173f356dbe0ef1f9ae4d7c https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/libj/libjson-java/libjson-java_2.4-3.1_all.deb /java-inputs/
+ADD --checksum=sha256:2d1efba89953fea8d0883d41e9422ebb5b498f310e2f8275fc0bfc8ef4d0baf0 https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/libj/libjson-java/libjson-java_2.4.orig.tar.xz /java-inputs/json.tar.xz
+COPY rebuild/build_zap.py rebuild/patch_json.py runtime-components.lock.json /
 
 
 ADD --checksum=sha256:2701b3e6b2df74d6c68af6aa3a1bbe0185eb3ba56c304fd48e921c4beefa5070 https://github.com/zaproxy/zaproxy/releases/download/v2.17.1/ZAP_2.17.1_Core.zip /core.zip
@@ -54,13 +60,14 @@ RUN --network=none python3 -I /verify_zap.py && mv /build/ZAP_2.17.1 /zap && cp 
 RUN --network=none python3 -I /build_zap.py
 
 FROM scratch
-LABEL org.opencontainers.image.base.name="public.ecr.aws/docker/library/python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76" org.vibeaudit.zap.jar="49458d1a9b43a3187b0a674ab835bf71e2bc07229cf2abb224402eedade8e90b"
+LABEL org.opencontainers.image.base.name="public.ecr.aws/docker/library/python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76" org.vibeaudit.zap.replacements="de0efa917fea9aab58ff49f22e6b46cdb67a18ebbe15edac466148fb8c5d198b" org.vibeaudit.zap.jar="49458d1a9b43a3187b0a674ab835bf71e2bc07229cf2abb224402eedade8e90b"
 COPY --from=verified /zap/build.json /zap/
 COPY --from=verified /rootfs/ /
 COPY --from=verified /zap/zap-2.17.1.jar /zap/
 COPY --from=verified /zap/lib/ /zap/lib/
 COPY --from=verified /zap/license/ /zap/license/
 COPY --from=verified /httpclient/usr/share/doc/libcommons-httpclient-java/copyright /zap/license/httpclient-debian.txt
+COPY --from=verified /java-inputs/licenses/ /zap/license/
 COPY --from=verified /zap/db/ /zap/db/
 COPY --from=verified /zap/lang/ /zap/lang/
 COPY --from=verified /zap/xml/ /zap/xml/

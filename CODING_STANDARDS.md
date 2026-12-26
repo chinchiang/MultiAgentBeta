@@ -1,4 +1,4 @@
-# 程式碼審查規範 — 0.2.2
+# 程式碼審查規範 — 0.2.3
 
 審查（review）一份 diff 時讀這份規範，實作時不必讀。這裡只收工具抓不到的判斷題；lint、型別、測試、manifest、雙語文件結構與模組對照表，已經由 `ruff`、`mypy`、pytest 與 CI 檢查，不在這裡重複。每一條都要對照 diff 檢查過；回報時寫明理由，並引用 diff 裡的那一段，沒有問題的條目不用回報。
 
@@ -30,7 +30,7 @@
 
 ---
 
-# Code review standards — 0.2.2
+# Code review standards — 0.2.3
 
 Read these when reviewing a diff; implementation does not need them. They hold only the judgement calls no tool catches; lint, types, tests, the manifest, the bilingual document structure and the module map are checked by `ruff`, `mypy`, pytest and CI and are not repeated here. Check the diff against every item; report each finding with the reason and quote the hunk, and leave out items with nothing to report.
 

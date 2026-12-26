@@ -14,7 +14,7 @@ sh scripts/dev-env.sh venv
 
 # Frontend: install exactly the lockfile once; later sessions reuse the cached node_modules.
 if [ ! -d frontend/node_modules ]; then
-  (cd frontend && npm ci --no-audit --no-fund)
+  (cd frontend && npm ci --ignore-scripts --no-audit --no-fund)
 fi
 
 if [ -n "${CLAUDE_ENV_FILE:-}" ]; then

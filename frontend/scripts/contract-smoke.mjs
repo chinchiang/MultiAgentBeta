@@ -118,8 +118,10 @@ const extensions = compile(await readFile(resolve(root, 'src/extensions.tsx'), '
 // The screens, each compiled with the modules it imports, as the bundle links them.
 const ui = compile(await readFile(resolve(root, 'src/ui.tsx'), 'utf8'), 'ui.tsx', { './i18n': i18n });
 const screens = { './api': api, './extensions': extensions, './i18n': i18n, './messages': messages, './ui': ui };
-const runDetail = compile(await readFile(resolve(root, 'src/run-detail.tsx'), 'utf8'), 'run-detail.tsx', screens);
-const createForm = compile(await readFile(resolve(root, 'src/create-form.tsx'), 'utf8'), 'create-form.tsx', screens);
+const runDetailPanels = compile(await readFile(resolve(root, 'src/run-detail-panels.tsx'), 'utf8'), 'run-detail-panels.tsx', screens);
+const createFormHelpers = compile(await readFile(resolve(root, 'src/create-form-helpers.tsx'), 'utf8'), 'create-form-helpers.tsx', screens);
+const runDetail = compile(await readFile(resolve(root, 'src/run-detail.tsx'), 'utf8'), 'run-detail.tsx', { ...screens, './run-detail-panels': runDetailPanels });
+const createForm = compile(await readFile(resolve(root, 'src/create-form.tsx'), 'utf8'), 'create-form.tsx', { ...screens, './create-form-helpers': createFormHelpers });
 const governance = compile(await readFile(resolve(root, 'src/governance.tsx'), 'utf8'), 'governance.tsx', {
   './i18n': i18n, './governance.css': {},
   './governance-baseline.json': JSON.parse(await readFile(resolve(root, 'src/governance-baseline.json'), 'utf8')),

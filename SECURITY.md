@@ -2,14 +2,14 @@
 
 ## 支援的版本
 
-**安全提醒**　請從 [v0.2.2](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.2) 下載 `vibe-audit-0.2.2.zip`，依發行說明驗證來源證明及雜湊後再解壓。ZIP 內的發行前提醒保留建置當時的狀態。避免部署含已知相依公告的 v0.2.1。
+**安全提醒**　僅使用 [v0.2.3 發行頁](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.3) 公開的 `vibe-audit-0.2.3.zip`。若尚未公開，請等待獨立核准與正式發布。驗證建置來源證明和雜湊後再解壓。舊版缺少後續安全修正。
 
-只有 0.2.2 會收到安全修補。更早的版本不在支援範圍內，請先升級到 0.2.2 再回報問題。
+只有 0.2.3 會收到安全修補。更早的版本不在支援範圍內，請先升級到 0.2.3 再回報問題。
 
 | 版本 | 是否支援 |
 | --- | --- |
-| 0.2.2 | 是 |
-| 低於 0.2.2 | 否 |
+| 0.2.3 | 是 |
+| 低於 0.2.3 | 否 |
 
 ## Phase 2.7.0 持續稽核與復原
 
@@ -17,7 +17,7 @@
 
 - glibc：只要 Debian trixie 或 trixie-security 套件版本、修補版或狀態改變，稽核就要求審查。等 [Debian](https://security-tracker.debian.org/tracker/CVE-2026-146838) 確認穩定版已修補，固定簽署快照和雙架構摘要。先重建 16 個映像，重驗載入器、套件清單、掃描、跨主機重建和整合測試，再於同一 PR 移除 sid 來源及專用判定。不可僅憑版本號自動切換。
 - SQLite：五筆 FTS5 公告需同時比對編譯選項、模組及實際建表結果。CVE-2025-70873 涉及 ZIP 擴充，檢查模組及函式。CVE-2021-45346 涉及損毀的資料庫，禁止匯入不受信任的資料庫檔案。記憶體內測試不能排除此風險。七筆均持續追蹤。
-- Semgrep：在驗證 wheel 發布者及鎖定雜湊後，從最終映像讀取 Core 全目錄比對，僅排除 wheel 內已由系統替代的 libm 與 libresolv。證據連結至映像、wheel 與各檔案摘要。此驗證無法證明每個內嵌函式庫均有獨立簽章，仍需辨識其上游版本與公告。
+- Semgrep：在驗證 wheel 發布者及鎖定雜湊後，從最終映像讀取 Core 全目錄比對，僅排除 wheel 內已由系統替代的 libm、libresolv 與 libgcc_s。證據連結至映像、wheel 與各檔案摘要。此驗證無法證明每個內嵌函式庫均有獨立簽章，仍需辨識其上游版本與公告。
 
 ### 復原程序與限制
 
@@ -92,14 +92,14 @@ gh attestation verify vibe-audit-<版本>.zip --repo chinchiang/MultiAgentBeta
 
 ## Supported Versions
 
-**Security notice**  Download `vibe-audit-0.2.2.zip` from [v0.2.2](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.2). Follow the release notes to verify provenance and checksums before extraction. Pre-release notices inside the ZIP reflect the build date. Avoid deploying v0.2.1 due to known dependency advisories.
+**Security notice**  Use only the published `vibe-audit-0.2.3.zip` from the [v0.2.3 release](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.3). If unavailable, wait for independent approval and publication. Verify provenance and hashes before extraction. Older releases lack subsequent security fixes.
 
-Only 0.2.2 receives security fixes. Earlier versions are out of support; please upgrade to 0.2.2 before reporting an issue.
+Only 0.2.3 receives security fixes. Earlier versions are out of support; please upgrade to 0.2.3 before reporting an issue.
 
 | Version | Supported |
 | --- | --- |
-| 0.2.2 | Yes |
-| < 0.2.2 | No |
+| 0.2.3 | Yes |
+| < 0.2.3 | No |
 
 ## Phase 2.7.0 Continuous audits and recovery
 
@@ -107,7 +107,7 @@ Daily schedules target 03:43 UTC for image-audit and 04:17 UTC for dependency-dr
 
 - glibc — changes in trixie or trixie-security packages, fixed version or status require review. Once [Debian](https://security-tracker.debian.org/tracker/CVE-2026-146838) confirms a stable fix, pin signed snapshots and both architecture hashes. Rebuild all 16 images and verify loaders, inventories, scans, cross-host builds and integration tests before removing sid inputs and special handling in the same PR. Never switch on version alone.
 - SQLite — check compile flags, module registration and table creation against five FTS5 reports. Check modules and functions for the ZIP extension in CVE-2025-70873. Reject untrusted database imports because CVE-2021-45346 concerns damaged databases. An in-memory check cannot rule it out. Keep watching all seven.
-- Semgrep — verify wheel publisher and hash, then compare the entire Core directory from the final image, excluding only the two wheel copies of libm and libresolv replaced by system libraries. Bind the image, wheel and file hashes together. Upstream versions, individual library signatures and advisories remain separate concerns.
+- Semgrep — verify wheel publisher and hash, then compare the entire Core directory from the final image, excluding only the three wheel copies of libm, libresolv and libgcc_s replaced by system libraries. Bind the image, wheel and file hashes together. Upstream versions, individual library signatures and advisories remain separate concerns.
 
 ### Recovery procedure and limits
 
