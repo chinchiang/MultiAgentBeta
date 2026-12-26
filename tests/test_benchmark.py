@@ -51,8 +51,10 @@ def test_every_gold_id_of_the_bundled_dataset_can_be_named_from_its_input(sample
             scenario, slug = issue.split(":")
             assert scenario == sample["input"]["scenario"] and slug in convention["weakness_slugs"]
             slugs.add(slug)
-    # The vocabulary names weakness classes, not answers: it offers classes the gold does not hold.
-    assert set(convention["weakness_slugs"]) - slugs
+    # Every class a model may name is labeled, so a valid name never leaves precision undefined; the list mixes true issues
+    # and decoys, so it names classes, not answers.
+    decoys = {issue.split(":")[1] for issue in sample["gold"]["negative_ids"] if not issue.startswith("ast:")}
+    assert set(convention["weakness_slugs"]) == slugs and decoys
 
 
 def test_family_split_prevents_fork_leakage(tmp_path):

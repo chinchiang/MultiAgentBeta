@@ -24,11 +24,7 @@
               "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs.",
               "weakness_slugs": [
                 "object-authorization",
-                "sql-injection",
-                "path-traversal",
-                "missing-authentication",
-                "command-injection",
-                "hardcoded-secret"
+                "sql-injection"
               ]
             }
           },
@@ -256,11 +252,7 @@
               "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs.",
               "weakness_slugs": [
                 "object-authorization",
-                "sql-injection",
-                "path-traversal",
-                "missing-authentication",
-                "command-injection",
-                "hardcoded-secret"
+                "sql-injection"
               ]
             }
           },
@@ -488,11 +480,7 @@
               "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs.",
               "weakness_slugs": [
                 "object-authorization",
-                "sql-injection",
-                "path-traversal",
-                "missing-authentication",
-                "command-injection",
-                "hardcoded-secret"
+                "sql-injection"
               ]
             }
           },
@@ -720,11 +708,7 @@
               "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs.",
               "weakness_slugs": [
                 "object-authorization",
-                "sql-injection",
-                "path-traversal",
-                "missing-authentication",
-                "command-injection",
-                "hardcoded-secret"
+                "sql-injection"
               ]
             }
           },
