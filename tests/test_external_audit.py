@@ -633,6 +633,8 @@ def test_supplemental_glibc_status_is_specific_to_sid():
     risk = runpy.run_path("scripts/runtime-risk.py")
     client = dict(status="resolved", fixed_version="3.1-10.1", repositories={"trixie": "3.1-16"})
     feed = {"commons-httpclient": {"CVE-2012-5783": {"releases": {"trixie": client}}}}
+    lang = dict(status="resolved", fixed_version="2.6-10+deb13u1", repositories={"trixie": "2.6-10+deb13u1"})
+    feed["libcommons-lang-java"] = {"CVE-2025-48924": {"releases": {"trixie": lang}}}
     for key in risk["baseline"]():
         if key[0] == "debian":
             source = risk["SOURCES"][key[1]]
@@ -650,6 +652,10 @@ def test_supplemental_glibc_status_is_specific_to_sid():
         with pytest.raises(ValueError, match="CVE-2026-146837"):
             risk["check_tracker"](feed)
         catopen[field] = original
+    lang["status"] = "open"
+    with pytest.raises(ValueError, match="Commons Lang"):
+        risk["check_tracker"](feed)
+    lang["status"] = "resolved"
     client["status"] = "open"
     with pytest.raises(ValueError):
         risk["check_tracker"](feed)
@@ -743,8 +749,8 @@ def test_native_and_java_presence_only_never_close_the_remaining_paths():
     risk = runpy.run_path("scripts/runtime-risk.py")
     vex = runpy.run_path("scripts/runtime-vex.py")
     runtime = dict(glibc=dict(paths=dict(mapped=["/lib/libssl.so.3"], executable_paths=["/bin/sort"])), classes={})
-    rows = [r for r in risk["baseline"]().values() if r["disposition"] not in {"patched-sid", "debian-backport"}]
-    assert len(rows) == 36
+    rows = [r for r in risk["baseline"]().values() if r["disposition"] not in {"patched-sid", "debian-backport", "parser-backport"}]
+    assert len(rows) == 34
     assert all(vex["analysis"](r, runtime)["state"] == "in_triage" for r in rows)
 
 
@@ -823,3 +829,73 @@ def test_dashboard_baseline_tracks_reviewed_risk_identities_and_deadlines():
         row = approved.pop((item["advisory"], item["package"], version))
         assert all(row[key] == item[key] for key in ("severity", "owner", "review_due"))
         assert sorted(item["targets"]) == row["targets"].split("|")
+
+
+def test_libgcc_requires_signed_package_bytes_and_never_clears_cpp_findings():
+    vex = runpy.run_path("scripts/runtime-vex.py")
+    rows = runpy.run_path("scripts/runtime-risk.py")["baseline"]().values()
+    gcc = [r for r in rows if r["package"] == "libgcc-s1"]
+    assert len(gcc) == 7
+    for arch, sha in vex["LIBGCC"].items():
+        evidence = dict(image="current", files={"libgcc_s.so.1": sha})
+        runtime = dict(architecture=arch, image="current", glibc=dict(paths=dict(mapped=[]), libgcc=evidence))
+        for row in gcc:
+            assert vex["analysis"](row, runtime)["state"] == "not_affected"
+            for change in (dict(package="libstdc++6"), dict(advisory="new"), dict(version="new")):
+                assert vex["analysis"](dict(row, **change), runtime)["state"] == "in_triage"
+        for change in (dict(files={}), dict(files={"libgcc_s.so.1": "other"}), dict(image="old")):
+            runtime["glibc"]["libgcc"] = dict(evidence, **change)
+            assert vex["analysis"](gcc[0], runtime)["state"] == "in_triage"
+
+
+@pytest.mark.parametrize("cve,jar,loaded", [
+    ("CVE-2025-48924", "commons-lang-2.6.jar", "org.apache.commons.lang.StringUtils"),
+    ("CVE-2024-47855", "json-lib-2.4-jdk15.jar", "net.sf.json.util.JSONTokener"),
+])
+def test_zap_backports_require_compiled_and_loaded_replacements(cve, jar, loaded):
+    vex = runpy.run_path("scripts/runtime-vex.py")
+    rows = runpy.run_path("scripts/runtime-risk.py")["baseline"]().values()
+    row, = [r for r in rows if r["advisory"] == cve]
+    proof = json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["zap"]
+    runtime = dict(glibc=dict(paths={}), classes={jar: [loaded]}, build=proof)
+    assert vex["analysis"](row, runtime)["state"] == "resolved"
+    for field in (proof["classpath"], proof["dependencies"]["libraries"]):
+        original = field[jar]
+        field[jar] = proof["replacements"][jar]["original"]
+        with pytest.raises(ValueError, match="replacement"):
+            vex["analysis"](row, runtime)
+        field[jar] = original
+    with pytest.raises(ValueError, match="replacement"):
+        vex["analysis"](row, dict(runtime, classes={}))
+
+
+def test_json_parser_patch_requires_exact_source_and_unique_edit(tmp_path):
+    parser = runpy.run_path("deploy/rebuild/patch_json.py")
+    archive = tmp_path / "wrong.tar.xz"
+    archive.write_bytes(b"unexpected")
+    with pytest.raises(ValueError, match="Unexpected json-lib source"):
+        parser["rebuild"](archive, None, None)
+    marker = "                        back();"
+    for text in ("", marker * 2):
+        with pytest.raises(ValueError, match="Unexpected JSONTokener"):
+            parser["patch"](text)
+    assert parser["patch"](marker).strip().splitlines()[0] == "if (!more()) return 0;"
+
+
+def test_zap_launcher_restricts_configuration_to_generated_plan(monkeypatch):
+    import os
+    import sys
+
+    args = ["zap.sh", "-cmd", "-dir", "/tmp/zap", "-config", "autoupdate.checkOnStart=false",
+            "-config", "autoupdate.installAddonUpdates=false", "-autorun", "/tmp/vibeaudit-inputs/zap.yaml"]
+    calls = []
+    monkeypatch.setattr(os, "chdir", lambda path: None)
+    monkeypatch.setattr(os, "execv", lambda path, cmd: calls.append(cmd))
+    for invalid in (args[:-1], args[:-1] + ["/tmp/other.yaml"], args + ["-config", "foo=bar"]):
+        monkeypatch.setattr(sys, "argv", invalid)
+        with pytest.raises(SystemExit, match="generated"):
+            runpy.run_path("deploy/external/zap_launcher.py")
+    assert calls == []
+    monkeypatch.setattr(sys, "argv", args)
+    runpy.run_path("deploy/external/zap_launcher.py")
+    assert len(calls) == 1 and calls[0][-9:] == args[1:]

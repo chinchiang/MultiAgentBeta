@@ -14,7 +14,7 @@ Python 3.12+、Node 24（建置 UI／TS fixture）、PostgreSQL、支援 recursi
 python3 -m venv .venv
 .venv/bin/python -m pip install --require-hashes -r requirements.lock.txt
 cd frontend
-npm ci
+npm ci --ignore-scripts --no-audit
 npm run build
 cd ..
 ```
@@ -53,7 +53,7 @@ bash scripts/verify-semgrep-wheel.sh
 docker build -f deploy/rebuild/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-core1 deploy
 python scripts/semgrep-equivalence.py vibeaudit-semgrep:1.190.0-va1 vibeaudit-semgrep:1.190.0-core1
 python scripts/verify-publishers.py --zap
-docker build -f deploy/rebuild/Dockerfile.zap -t vibeaudit-zap:2.17.1-src1 deploy
+docker build -f deploy/rebuild/Dockerfile.zap -t vibeaudit-zap:2.17.1-src2 deploy
 ```
 
 分別建置三個工具映像。PyRIT 使用 `tools-python`，Schemathesis 使用獨立的 `schemathesis`。Promptfoo、Playwright 使用 `tools-node`，僅保留隔離入口需要的 Python 環境。Promptfoo 啟動檔的第一行改為直接使用固定的 Node 路徑。此變更保留套件來源雜湊，實際映像以 ID 驗證。重新執行下節的設定產生器，舊的共用映像 ID 不適用。
@@ -126,7 +126,7 @@ Run from the project root:
 python3 -m venv .venv
 .venv/bin/python -m pip install --require-hashes -r requirements.lock.txt
 cd frontend
-npm ci
+npm ci --ignore-scripts --no-audit
 npm run build
 cd ..
 ```
@@ -165,7 +165,7 @@ bash scripts/verify-semgrep-wheel.sh
 docker build -f deploy/rebuild/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-core1 deploy
 python scripts/semgrep-equivalence.py vibeaudit-semgrep:1.190.0-va1 vibeaudit-semgrep:1.190.0-core1
 python scripts/verify-publishers.py --zap
-docker build -f deploy/rebuild/Dockerfile.zap -t vibeaudit-zap:2.17.1-src1 deploy
+docker build -f deploy/rebuild/Dockerfile.zap -t vibeaudit-zap:2.17.1-src2 deploy
 ```
 
 Build all three targets. PyRIT uses `tools-python`. Schemathesis uses the isolated `schemathesis` image. Promptfoo and Playwright use `tools-node` with a minimal Python worker entry point. The Promptfoo launcher uses the pinned Node path directly. Package hashes identify source artifacts. Verify deployed images by ID. Regenerate the runtime profile below to replace shared IDs.

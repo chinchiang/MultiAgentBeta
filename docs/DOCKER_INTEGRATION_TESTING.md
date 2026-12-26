@@ -37,7 +37,7 @@ export VIBEAUDIT_FIXTURE_IMAGE="$VIBEAUDIT_TEST_WORKER_IMAGE"
 export VIBEAUDIT_INTEGRATION_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools-python:integration)"
 export VIBEAUDIT_SCHEMATHESIS_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-schemathesis:integration)"
 export VIBEAUDIT_NODE_TOOLS_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools-node:integration)"
-export VIBEAUDIT_ZAP_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-zap:2.17.1-src1)"
+export VIBEAUDIT_ZAP_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-zap:2.17.1-src2)"
 export VIBEAUDIT_TEST_NODE="$(command -v node)"   # 必須是 Node 24
 .venv/bin/python -m pytest tests -q -rfEs
 ```
@@ -121,7 +121,7 @@ export VIBEAUDIT_FIXTURE_IMAGE="$VIBEAUDIT_TEST_WORKER_IMAGE"
 export VIBEAUDIT_INTEGRATION_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools-python:integration)"
 export VIBEAUDIT_SCHEMATHESIS_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-schemathesis:integration)"
 export VIBEAUDIT_NODE_TOOLS_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-tools-node:integration)"
-export VIBEAUDIT_ZAP_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-zap:2.17.1-src1)"
+export VIBEAUDIT_ZAP_IMAGE="$(docker image inspect --format '{{.Id}}' vibeaudit-zap:2.17.1-src2)"
 export VIBEAUDIT_TEST_NODE="$(command -v node)"   # must be Node 24
 .venv/bin/python -m pytest tests -q -rfEs
 ```

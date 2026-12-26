@@ -41,7 +41,7 @@ import uuid
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 MANIFEST = "source-manifest.sha256"
 PRIVATE = (".env", "local-secrets.", ".data")
 # Claude Code configuration for cloud sessions is committed but is not part of the product.

@@ -1,4 +1,4 @@
-# 實作契約 — 0.2.2
+# 實作契約 — 0.2.3
 
 權威驗證依據：backend/vibe_audit/domain.py、contracts.py、policy.py 與 docs/run-input.schema.json（schema 版本 2）。
 
@@ -79,7 +79,7 @@ Case 會綁定威脅模型、需求、原始碼、fixture 與 case 的雜湊。C
 請參閱 docs/LINUX_SETUP.md、docs/VALIDATION.md 與 docs/DELIVERY.md。
 
 ---
-# Implementation contract — 0.2.2
+# Implementation contract — 0.2.3
 
 Authoritative validation: backend/vibe_audit/domain.py, contracts.py, policy.py and docs/run-input.schema.json (schema version 2).
 

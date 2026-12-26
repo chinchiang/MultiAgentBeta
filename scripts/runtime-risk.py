@@ -41,6 +41,10 @@ def check_tracker(feed):
     if (client["status"] != "resolved" or client["fixed_version"] != "3.1-10.1"
             or client["repositories"]["trixie"] != "3.1-16"):
         raise ValueError("Reassess the Debian HttpClient backport")
+    lang = feed["libcommons-lang-java"]["CVE-2025-48924"]["releases"]["trixie"]
+    if (lang["status"] != "resolved" or lang.get("fixed_version") != "2.6-10+deb13u1"
+            or lang["repositories"]["trixie"] != "2.6-10+deb13u1"):
+        raise ValueError("Reassess the Debian Commons Lang backport")
     for row in baseline().values():
         if row["type"] != "debian":
             continue

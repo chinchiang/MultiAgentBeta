@@ -1,4 +1,4 @@
-# 架構與方法論 — 0.2.2
+# 架構與方法論 — 0.2.3
 
 ## 控制平面與資料平面
 
@@ -139,7 +139,7 @@ ZAP 只執行經審查的 requestor/passive 計畫。Schemathesis 使用明確�
 沒有完整的語意呼叫圖或窮盡的原始碼閱讀、沒有經證明的模型獨立性、不能以合成基準宣稱有效性、沒有遠端 fleet／SaaS、沒有任意的瀏覽器自動化、沒有正式環境的部署／修補。透過操作者提供的標頭進行的原始碼對部署比對，只證明該標頭相等，而非與原始碼的密碼學對應。主機管理員仍然受信任；檔案雜湊不是鑑識等級的不可變性。
 
 ---
-# Architecture and methodology — 0.2.2
+# Architecture and methodology — 0.2.3
 
 ## Control and data planes
 

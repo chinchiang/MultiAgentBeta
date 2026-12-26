@@ -11,5 +11,5 @@ base_python="${VIBEAUDIT_PYTHON:-python3}"
 venv_python=.venv/bin/python
 [ -x .venv/Scripts/python.exe ] && venv_python=.venv/Scripts/python.exe
 "$venv_python" -m pip install --require-hashes -r requirements.lock.txt
-(cd frontend && npm ci && npm run build)
+(cd frontend && npm ci --ignore-scripts --no-audit && npm run build)
 printf '%s\n' 'Setup complete. Run scripts/start-local.sh and open the printed http://127.0.0.1:8000/#token=... URL'

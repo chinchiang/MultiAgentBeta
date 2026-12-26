@@ -1,5 +1,15 @@
 # Phase 2.5 已知安全風險清理與發布驗收
 
+## 0.2.3 第三方工具與剩餘風險
+
+升級前停止派送並依 SECURITY.md 備份。重建兩架構的映像與設定，停用舊的設定副本。ZAP 使用 `2.17.1-src2`，設定工具會檢查替換清單摘要。標籤為自述，發行時另驗逐檔摘要、編譯類別路徑、載入紀錄、離線報告及雙主機重建。保留第 231 號 PR 歷史基準，當次狀態以該提交的 runtime 收據為準。
+
+- ZAP 的 [Commons Lang](https://security-tracker.debian.org/tracker/CVE-2025-48924) 以 trixie 2.6-10+deb13u1 替換。兩個無獨立簽章的 Maven 輸入仍核對原封存檔，編譯及執行時改用 Debian ezmorph 1.0.6-4 及 JSON-lib 2.4-3.1。JSON-lib 3.x 改用不同命名空間，因此在 bookworm 的 2.4 原始碼回移[上游修正](https://github.com/kordamp/json-lib/commit/a0c4a0eae277130e22979cf307c95dec4005a78e)，離線重編 JSONTokener。兩套 Debian 索引取自 20261220T000000Z 簽署快照。原始命中保留，掃描器不再回報時仍核對替換收據。
+- 57 組 Maven 原始輸入逐檔比對。21 份未綁定發布者的 SHA-2 簽章每次以 `deploy/maven-continuity.asc` 與鎖定指紋重驗。公鑰取自 keys.openpgp.org 與 Ubuntu 金鑰伺服器，僅證明連續性。另有 10 份 SHA-1、1 份過期及 2 份缺簽章。維護者更新時另查金鑰歸屬、到期及撤銷。不得將這些算成完整發布者認證。
+- Commons Configuration 1.10 僅供隔離工具使用，啟動器只接受固定參數及工作台產生的計畫。保留容器記憶體、網路與時限控制。仍須遷移使用端至 2.x 並驗收外掛，CVE-2025-46392 保持待查。
+- Debian gcc-14 同時產生 libgcc 與 libstdc++。七項 C++ 公告只在匯出檔案中唯一的 libgcc_s.so.1 符合同架構 14.2.0-19 簽署套件摘要時，對 libgcc-s1 判為不受影響。libstdc++6 與其他內嵌副本獨立評估。保留 glibc、libstdc++、OpenSSL、XZ 暫編公告及 unixODBC 未排除的風險。每次核對 trixie 狀態，更新需重驗雙架構。未觀測到呼叫不構成排除證據。
+- `deploy/runtime-risks.csv` 的負責人及期限不展延。中風險及未知項目自 2027-01-24 UTC、低風險自 2027-03-25 UTC 起若仍待查即阻擋發布。保留 Semgrep 內嵌函式庫與 SQLite 的獨立追蹤。
+
 ## glibc 2.44-7 驗收條件
 
 amd64 與 arm64 均鎖定 Debian sid 20261225T210000Z 快照。以簽署索引獨立核對 libc6 套件，逐一比對八種映像內的函式庫、載入器及實際映射。保留掃描原始命中。[CVE-2026-146837](https://security-tracker.debian.org/tracker/CVE-2026-146837) 的 sid 修補版本為 2.44-7，另兩筆中風險與原高風險公告仍須核對 2.43-10。trixie 狀態、sid 版本或修補資訊改變均須重新審查。控制台第 231 號 PR 的歷史基準仍記錄 2.44-6。
@@ -211,6 +221,16 @@ PyPI 的 base2048 0.1.3 缺少 Linux arm64 wheel，原始碼要求的 PyO3 0.17 
 ---
 
 # Phase 2.5 security remediation and release acceptance
+
+## Third-party tools and residual risks in 0.2.3
+
+Stop dispatch and back up as described in SECURITY.md. Rebuild both architectures and replace stale runtime profiles. Provisioning checks the replacement digest on ZAP `2.17.1-src2`. Labels are self-reported. Release checks also require file digests, compiler classpaths, class loads, offline reports and cross-host rebuilds. The dashboard retains the historical PR #231 baseline. Use the runtime receipt for the actual commit.
+
+- ZAP uses trixie [Commons Lang](https://security-tracker.debian.org/tracker/CVE-2025-48924) 2.6-10+deb13u1. The two unsigned Maven inputs are still checked against the original archive. Compilation and execution use Debian ezmorph 1.0.6-4 and JSON-lib 2.4-3.1. JSON-lib 3.x changed namespaces. Backport the [upstream fix](https://github.com/kordamp/json-lib/commit/a0c4a0eae277130e22979cf307c95dec4005a78e) to bookworm 2.4 source and recompile JSONTokener offline. Both Debian indexes use the signed 20261220T000000Z snapshot. Retain raw matches and verify replacements even when the scanner stops reporting an issue.
+- Compare all 57 original Maven inputs. Recheck 21 unbound SHA-2 signatures against `deploy/maven-continuity.asc` and pinned fingerprints on every audit. These public keys from keys.openpgp.org and the Ubuntu keyserver establish continuity only. Ten signatures use SHA-1, one key expired and two signatures are missing. Recheck ownership, expiry and revocation on updates. These categories remain outside full publisher authentication.
+- Isolate Commons Configuration 1.10. The launcher accepts only fixed arguments and the workbench plan. Retain memory, network and timeout controls. Migrate callers to 2.x and retest plugins before closing CVE-2025-46392.
+- Debian gcc-14 builds both libgcc and libstdc++. Exclude seven C++ findings for libgcc-s1 only when the sole exported libgcc_s.so.1 matches the signed 14.2.0-19 binary for the same architecture. Assess libstdc++6 and other bundled copies separately. Keep unresolved glibc, libstdc++, OpenSSL, temporary XZ and unixODBC findings open. Check trixie status on each audit and retest updates on both architectures. Absence of observed calls cannot exclude impact.
+- Preserve owners and deadlines in `deploy/runtime-risks.csv`. Pending medium and unknown findings block release from 2027-01-24 UTC and low findings from 2027-03-25 UTC. Continue tracking embedded Semgrep libraries and SQLite separately.
 
 ## Acceptance criteria for glibc 2.44-7
 

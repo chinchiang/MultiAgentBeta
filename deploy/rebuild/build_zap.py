@@ -2,6 +2,8 @@
 import hashlib
 import json
 from pathlib import Path
+import runpy
+import shutil
 import subprocess
 import tarfile
 import zipfile
@@ -67,6 +69,37 @@ def replace_httpclient(root, zap):
     return receipt
 
 
+def replace_libraries(root, zap):
+    inputs = root / "java-inputs"
+    licenses = inputs / "licenses"
+    licenses.mkdir()
+    expected = json.loads((root / "runtime-components.lock.json").read_bytes())["zap"]["replacements"]
+    sources = {"commons-lang-2.6.jar": "commons-lang.jar", "ezmorph-1.0.6.jar": "ezmorph.jar",
+               "json-lib-2.4-jdk15.jar": "json-lib.jar"}
+    if sources.keys() != expected.keys():
+        raise ValueError("Incomplete ZAP replacements")
+    for name, source in sources.items():
+        row = expected[name]
+        target = zap / "lib" / name
+        package = row["package"]
+        deb = inputs / f"{package}_{row['version']}_all.deb"
+        if digest(target) != row["original"] or digest(deb) != row["package_sha256"]:
+            raise ValueError("Unexpected ZAP input for " + name)
+        folder = inputs / package
+        subprocess.run(["/usr/bin/dpkg-deb", "-x", deb, folder], check=True)  # noqa: S603
+        shutil.copyfile(folder / "usr/share/doc" / package / "copyright", licenses / (package + ".txt"))
+        target.write_bytes((folder / "usr/share/java" / source).read_bytes())
+        if source == "json-lib.jar":
+            parser = runpy.run_path(str(root / "patch_json.py"))
+            compiled = parser["rebuild"](inputs / "json.tar.xz", target, zap / "lib/commons-lang-2.6.jar")
+            if (compiled != row["class_sha256"] or parser["SOURCE"] != row["source_sha256"]
+                    or parser["FIX"] != row["fix"]):
+                raise ValueError("Unexpected JSON-lib backport")
+        if digest(target) != row["sha256"]:
+            raise ValueError("Unexpected replacement for " + name)
+    return expected
+
+
 def build(root):
     archive = root / "zap.tar.gz"
     if digest(archive) != SOURCE:
@@ -84,6 +117,7 @@ def build(root):
     sources.write_text("".join(str(f) + "\n" for f in files))
     zap = root / "zap"
     replacement = replace_httpclient(root, zap)
+    replacements = replace_libraries(root, zap)
     libs = sorted((zap / "lib").glob("*.jar"))
     annotations = sorted((root / "compile").glob("*.jar"))
     if len(libs) != 30 or len(annotations) != 2:
@@ -112,6 +146,7 @@ def build(root):
         for name, path in sorted((classes | payload).items()):
             result.writestr(zipfile.ZipInfo(name), path.read_bytes())
     receipt["httpclient"] = replacement
+    receipt["replacements"] = replacements
     receipt["dependencies"] = dependencies(zap, root / "catalog.xml")
     receipt["dependencies"]["linux_archive"] = digest(root / "linux.tar.gz")
     receipt["jar_sha256"] = digest(jar)

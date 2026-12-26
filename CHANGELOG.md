@@ -7,6 +7,11 @@
 ### 變更
 - 更新 v0.2.2 公開下載驗收與回復演練紀錄。
 
+## [0.2.3]
+
+- 安全修正包括模型端點與目標檢查、憑證遮罩、控制台內容安全政策、串流上限、工作程序清理及 glibc 2.44-7。安裝前端時停用相依套件的安裝腳本。
+- ZAP 改用 Debian Commons Lang、ezmorph 和經回移修補的 JSON-lib。升級時重建 `vibeaudit-zap:2.17.1-src2` 並重產執行設定。映像稽核增加 Maven 金鑰連續性、載入類別與 libgcc 檔案核對。剩餘限制見發布驗收文件。
+
 ## [0.2.2] - 2026-12-24
 
 - [v0.2.2](https://github.com/chinchiang/MultiAgentBeta/releases/tag/v0.2.2) — 八種執行映像在 amd64、arm64 驗證 libc6 2.44-6。改用 Semgrep Core、從原始碼建置 ZAP Core、獨立執行 Schemathesis。文字版 PyRIT 移除 Pillow 與 ReportLab，SQLite 3.55.0 停用 FTS5。
@@ -95,6 +100,11 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 
 ### Changed
 - Document public download verification and the v0.2.2 recovery rehearsal.
+
+## [0.2.3]
+
+- Harden model and target checks, credential redaction, console CSP, stream limits and worker teardown. Update glibc to 2.44-7 and disable dependency lifecycle scripts during frontend installation.
+- Use Debian Commons Lang, ezmorph and a patched JSON-lib in ZAP. Rebuild `vibeaudit-zap:2.17.1-src2` and regenerate runtime profiles on upgrade. Image audits check Maven key continuity, loaded classes and libgcc files. See release acceptance for remaining limitations.
 
 ## [0.2.2] - 2026-12-24
 

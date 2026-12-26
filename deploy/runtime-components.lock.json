@@ -581,11 +581,11 @@
       "commons-csv-1.14.1.jar": "32be0e1e76673092f5d12cb790bd2acb6c2ab04c4ea6efc69ea5ee17911c24fe",
       "commons-httpclient-3.1.jar": "3ab7a6fb2b5de6b86c83b0b8c11a8e5c8d9d8965441d039ff6451395b0b96ead",
       "commons-io-2.22.0.jar": "2b9a7b1f726fb86216dbd2c8321eabe0221dbd5b1be81c18e1cb53811b104758",
-      "commons-lang-2.6.jar": "50f11b09f877c294d56f24463f47d28f929cf5044f648661c0f0cfbae9a2f49c",
+      "commons-lang-2.6.jar": "30403ff0d66bb0174bcff17cd6a32eec21b89759cbaeafada007103fc41153e7",
       "commons-lang3-3.21.0.jar": "a2af247ec4db6eb8947e18e23e0433e4871a7c5d0a40e1f92e46ede54ae1defe",
       "commons-logging-1.4.0.jar": "d175dbd751dd782a63bde28c7a039520e971f25e84b79c19b8435edc3603e0dc",
       "commons-text-1.15.0.jar": "58d2da30f058512a1e7f914e39241deca4dff5c27a085b4ed2faa9e7208067f6",
-      "ezmorph-1.0.6.jar": "2be06a2380f8656426b5c610db694bbd75314caf3e9191affcd7942721398ed7",
+      "ezmorph-1.0.6.jar": "3129120ce64bce8f8127baf4d7df7b19c53394a3d09a5deb12342d842a77c25a",
       "findbugs-annotations-3.0.1.jar": "8de57cec5c240788a4d5301f67d51921d584fb25bff3899695a53e7e46205a71",
       "flatlaf-3.8.jar": "8d8489dee6b9512a669be7670fd2d010f6a7dcfb23b622329ce3c61f8529e76b",
       "flatlaf-swingx-3.8.jar": "4baf31f557e3657b51e05720d745aaea55bf6711384c1cbfc5c04e656640f604",
@@ -597,7 +597,7 @@
       "jericho-html-3.4.jar": "20631d4b755e89dfb906c0dd3ca0b5212d9a6d446e4598849d652faa082bc73a",
       "jfreechart-1.5.6.jar": "be7ae6310ca005ac98eceb74fa514af88cad098c808845786f762ca08a5b4bb3",
       "jgrapht-core-0.9.2.jar": "1a28d0c0c06c66e191088e32716c027951da061da0a78a53196e12d47a4d8f7b",
-      "json-lib-2.4-jdk15.jar": "8290f8871ebd3db52e36c6fa844fe172895b2c714ea589cfed3d78ad9c01a924",
+      "json-lib-2.4-jdk15.jar": "ec34ad35ccd6cd379f7cf9a98ae184d20a380b6803a780e43d9dbc3a257990d5",
       "log4j-1.2-api-2.26.1.jar": "6f063c9c533788cb548d88ddb4bc7c59fbdb830182fc23d19e8d16ed0d8e2986",
       "log4j-api-2.26.1.jar": "f1810a4704ccce019d02bba029dc02a4f2ac0c997f647b465e7d409c1927f822",
       "log4j-core-2.26.1.jar": "2ec8c3bf5a6d7c89be8620116a2fc973f7dda1ad0261ad393c4d4726edfd3dcb",
@@ -617,11 +617,11 @@
         "commons-csv-1.14.1.jar": "32be0e1e76673092f5d12cb790bd2acb6c2ab04c4ea6efc69ea5ee17911c24fe",
         "commons-httpclient-3.1.jar": "3ab7a6fb2b5de6b86c83b0b8c11a8e5c8d9d8965441d039ff6451395b0b96ead",
         "commons-io-2.22.0.jar": "2b9a7b1f726fb86216dbd2c8321eabe0221dbd5b1be81c18e1cb53811b104758",
-        "commons-lang-2.6.jar": "50f11b09f877c294d56f24463f47d28f929cf5044f648661c0f0cfbae9a2f49c",
+        "commons-lang-2.6.jar": "30403ff0d66bb0174bcff17cd6a32eec21b89759cbaeafada007103fc41153e7",
         "commons-lang3-3.21.0.jar": "a2af247ec4db6eb8947e18e23e0433e4871a7c5d0a40e1f92e46ede54ae1defe",
         "commons-logging-1.4.0.jar": "d175dbd751dd782a63bde28c7a039520e971f25e84b79c19b8435edc3603e0dc",
         "commons-text-1.15.0.jar": "58d2da30f058512a1e7f914e39241deca4dff5c27a085b4ed2faa9e7208067f6",
-        "ezmorph-1.0.6.jar": "2be06a2380f8656426b5c610db694bbd75314caf3e9191affcd7942721398ed7",
+        "ezmorph-1.0.6.jar": "3129120ce64bce8f8127baf4d7df7b19c53394a3d09a5deb12342d842a77c25a",
         "flatlaf-3.8.jar": "8d8489dee6b9512a669be7670fd2d010f6a7dcfb23b622329ce3c61f8529e76b",
         "flatlaf-swingx-3.8.jar": "4baf31f557e3657b51e05720d745aaea55bf6711384c1cbfc5c04e656640f604",
         "harlib-1.1.3.jar": "392abbd52c66061e872712c0572247f97e70485fc3881b453f0bc1e56a2373b6",
@@ -632,7 +632,7 @@
         "jericho-html-3.4.jar": "20631d4b755e89dfb906c0dd3ca0b5212d9a6d446e4598849d652faa082bc73a",
         "jfreechart-1.5.6.jar": "be7ae6310ca005ac98eceb74fa514af88cad098c808845786f762ca08a5b4bb3",
         "jgrapht-core-0.9.2.jar": "1a28d0c0c06c66e191088e32716c027951da061da0a78a53196e12d47a4d8f7b",
-        "json-lib-2.4-jdk15.jar": "8290f8871ebd3db52e36c6fa844fe172895b2c714ea589cfed3d78ad9c01a924",
+        "json-lib-2.4-jdk15.jar": "ec34ad35ccd6cd379f7cf9a98ae184d20a380b6803a780e43d9dbc3a257990d5",
         "log4j-1.2-api-2.26.1.jar": "6f063c9c533788cb548d88ddb4bc7c59fbdb830182fc23d19e8d16ed0d8e2986",
         "log4j-api-2.26.1.jar": "f1810a4704ccce019d02bba029dc02a4f2ac0c997f647b465e7d409c1927f822",
         "log4j-core-2.26.1.jar": "2ec8c3bf5a6d7c89be8620116a2fc973f7dda1ad0261ad393c4d4726edfd3dcb",
@@ -748,6 +748,32 @@
       "-g"
     ],
     "reference_sha256": "6592d3a4fa08069326f2b3c79949bd8230e64c76b8ddaf3b4cbd9d4c3da8f267",
+    "replacements": {
+      "commons-lang-2.6.jar": {
+        "original": "50f11b09f877c294d56f24463f47d28f929cf5044f648661c0f0cfbae9a2f49c",
+        "package": "libcommons-lang-java",
+        "package_sha256": "72e6e589eb339f53a2f91010828c8c666ace6cbe560917a65045fc97c50364e7",
+        "sha256": "30403ff0d66bb0174bcff17cd6a32eec21b89759cbaeafada007103fc41153e7",
+        "version": "2.6-10+deb13u1"
+      },
+      "ezmorph-1.0.6.jar": {
+        "original": "2be06a2380f8656426b5c610db694bbd75314caf3e9191affcd7942721398ed7",
+        "package": "libezmorph-java",
+        "package_sha256": "4f62603909795bd45099bb1173a705ad062c9572a8fe7b14a68bf67f448c1f92",
+        "sha256": "3129120ce64bce8f8127baf4d7df7b19c53394a3d09a5deb12342d842a77c25a",
+        "version": "1.0.6-4"
+      },
+      "json-lib-2.4-jdk15.jar": {
+        "class_sha256": "a41845462378ea23358ff05129406c3d9c4f7036246538c32200d01fcf7b7129",
+        "fix": "a0c4a0eae277130e22979cf307c95dec4005a78e",
+        "original": "8290f8871ebd3db52e36c6fa844fe172895b2c714ea589cfed3d78ad9c01a924",
+        "package": "libjson-java",
+        "package_sha256": "7aa1be07061f740fc891a95821bdb2378f8ceffc18173f356dbe0ef1f9ae4d7c",
+        "sha256": "ec34ad35ccd6cd379f7cf9a98ae184d20a380b6803a780e43d9dbc3a257990d5",
+        "source_sha256": "2d1efba89953fea8d0883d41e9422ebb5b498f310e2f8275fc0bfc8ef4d0baf0",
+        "version": "2.4-3.1"
+      }
+    },
     "resources": 567,
     "source": "4e3ddc14f423d433dccc6ebd81c474beb3f8078c"
   }

@@ -252,7 +252,9 @@ def run(role, arch, directory, cache):
     if role == "zap":
         proof = subprocess.check_output([*flags, "--entrypoint", "python3", image, "-I", "-c",
                                          'print(open("/zap/build.json").read())'], timeout=60)
-        if json.loads(proof)["jar_sha256"] != labels["org.vibeaudit.zap.jar"]:
+        build = json.loads(proof)
+        replacements = hashlib.sha256(json.dumps(build["replacements"], sort_keys=True).encode()).hexdigest()
+        if build["jar_sha256"] != labels["org.vibeaudit.zap.jar"] or replacements != labels["org.vibeaudit.zap.replacements"]:
             raise ValueError("Unexpected ZAP JAR")
         (out / "build.json").write_bytes(proof)
         probe = subprocess.run([*flags, "-e", "JAVA_TOOL_OPTIONS=-Xlog:class+load=info", "--tmpfs", "/out:mode=1777", "-v", f"{ROOT}/deploy/external/check_zap.py:/check_zap.py:ro",
