@@ -69,6 +69,17 @@ def test_worksheet_is_blinded_and_complete(tmp_path):
     assert worksheet["results_hash"] == _digest(records)
 
 
+def test_a_finding_reviews_reported_and_the_final_answer_dropped_is_still_queued_for_review(tmp_path):
+    # An unknown finding the arbiter removed would otherwise never be adjudicated, never join the gold, and never count
+    # as a dropped true issue in supported_retention.
+    dataset, records, _ = _run(tmp_path, _mini_dataset())
+    debate = [r for r in records if r["arm"] == "debate"]
+    assert all("alpha:unknown-2" not in r["finding_ids"] for r in debate if r["sample_id"] == "alpha")
+    worksheet = build_worksheet(dataset, debate)
+    alpha = next(entry for entry in worksheet["samples"] if entry["sample_id"] == "alpha")
+    assert {f["finding_id"] for f in alpha["unknown_findings"]} == {"alpha:unknown-1", "alpha:unknown-2"}
+
+
 def test_bundled_dataset_worksheet_round_trips_idempotently(tmp_path):
     dataset, records, report = _run(tmp_path, load_dataset(DEFAULT_DATASET))
     worksheet = build_worksheet(dataset, records)

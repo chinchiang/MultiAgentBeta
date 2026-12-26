@@ -39,11 +39,17 @@ def build_worksheet(dataset, records):
         positive, negative = set(gold["positive_ids"]), set(gold["negative_ids"])
         unknowns = {}
         for row in rows:
-            for finding_id in row["finding_ids"]:
+            # A finding an independent review reported is queued even when the final answer dropped it: unadjudicated, it
+            # could never join the gold, and an arbiter removing a real issue would go unmeasured.
+            reviewed = {finding_id for observation in row["observations"] if observation.get("phase") == "independent"
+                        and observation.get("response", {}).get("status") == "completed"
+                        for finding_id in observation["response"].get("finding_ids", [])}
+            for finding_id in sorted(set(row["finding_ids"]) | reviewed):
                 if finding_id in positive or finding_id in negative:
                     continue
                 entry = unknowns.setdefault(finding_id, {"finding_id": finding_id, "reported_by_runs": 0,
                                                          "reproduced": False, "rationales": set()})
+                # Runs that surfaced it, in their final answer or one of their independent reviews.
                 entry["reported_by_runs"] += 1
                 entry["reproduced"] = entry["reproduced"] or finding_id in row["reproduced_ids"]
                 for observation in row["observations"]:

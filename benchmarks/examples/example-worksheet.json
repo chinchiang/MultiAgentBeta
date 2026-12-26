@@ -33,7 +33,7 @@
         },
         {
           "finding_id": "lgtm:py/template-injection-report",
-          "reported_by_runs": 3,
+          "reported_by_runs": 4,
           "reproduced": false,
           "rationales": []
         }
@@ -61,7 +61,7 @@
       "unknown_findings": [
         {
           "finding_id": "bandit:b608-login-py-l10",
-          "reported_by_runs": 3,
+          "reported_by_runs": 4,
           "reproduced": false,
           "rationales": []
         },
