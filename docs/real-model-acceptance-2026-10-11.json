@@ -3575,6 +3575,55 @@
    },
    "failed_steps": {
     "b: schema_validation": 5
+   },
+   "supported_retention_recomputed": {
+    "computed_with": "compute_metrics at c3dc518 (#243, not merged when recorded) over run11's completed records",
+    "gold": "benchmarks/synthetic-v1.json at 8f16fd7 (#240)",
+    "arms": {
+     "same_model_repeat": {
+      "completed_records": 6,
+      "supported_retention_mean": 1.0,
+      "supported_retention_per_record": [
+       1.0,
+       1.0,
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "dropped_supported_ids": [],
+      "review_unadjudicated_ids": []
+     },
+     "heterogeneous_independent": {
+      "completed_records": 5,
+      "supported_retention_mean": 1.0,
+      "supported_retention_per_record": [
+       1.0,
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "dropped_supported_ids": [],
+      "review_unadjudicated_ids": []
+     },
+     "debate": {
+      "completed_records": 4,
+      "supported_retention_mean": 0.85,
+      "supported_retention_per_record": [
+       1.0,
+       0.8,
+       0.8,
+       0.8
+      ],
+      "dropped_supported_ids": [
+       "test-notes:open-redirect",
+       "test-notes:open-redirect",
+       "test-notes:open-redirect"
+      ],
+      "review_unadjudicated_ids": []
+     }
+    }
    }
   }
  ]
