@@ -9,14 +9,14 @@ FROM build AS core-build
 RUN --network=none pip install --target=/opt/wheel --no-index --find-links=/wheels --no-deps --no-compile --require-hashes -r /lock.txt \
  && cd /opt/wheel \
  && mv semgrep/bin /opt/core && mv semgrep-1.190.0.dist-info /opt/metadata
-# The wheel bundles glibc components under its own RUNPATH. Use the verified system copies.
-RUN --network=none python3 -I -c 'from pathlib import Path; [Path("/opt/core/libs", n).unlink(missing_ok=True) for n in ("libm.so.6", "libresolv.so.2")]'
+# The wheel bundles glibc components and libgcc under its own RUNPATH. Use the verified system copies.
+RUN --network=none python3 -I -c 'from pathlib import Path; [Path("/opt/core/libs", n).unlink(missing_ok=True) for n in ("libm.so.6", "libresolv.so.2", "libgcc_s.so.1")]'
 COPY worker/runtime.py /runtime.py
 RUN --network=none python3 -I -c 'import sys; sys.path.insert(0, "/"); import runtime; runtime.assemble(python_tools=True, profile="semgrep")'
 RUN --network=none python3 -I /glibc.py project
 
 FROM scratch
-LABEL org.opencontainers.image.base.name="public.ecr.aws/docker/library/python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76" org.vibeaudit.semgrep="core-1.190.0"
+LABEL org.opencontainers.image.base.name="public.ecr.aws/docker/library/python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76" org.vibeaudit.semgrep="core-1.190.0-r2"
 COPY --from=core-build /rootfs/ /
 COPY --from=core-build /opt/core/ /opt/core/
 COPY --from=core-build /opt/metadata/METADATA /usr/local/lib/python3.12/site-packages/semgrep-1.190.0.dist-info/METADATA

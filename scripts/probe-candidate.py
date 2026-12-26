@@ -19,7 +19,7 @@ def missing(*names):
 
 def semgrep():
     missing("mcp", "wcmatch", "semgrep")
-    for name in ("libm.so.6", "libresolv.so.2"):
+    for name in ("libm.so.6", "libresolv.so.2", "libgcc_s.so.1"):
         assert not (Path("/opt/core/libs") / name).exists()
     source = Path("/tmp/sample")
     source.mkdir()

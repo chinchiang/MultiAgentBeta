@@ -17,7 +17,7 @@ SEMGREP_IMAGE="semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba5
 ZAP_REPLACEMENTS="de0efa917fea9aab58ff49f22e6b46cdb67a18ebbe15edac466148fb8c5d198b"
 ZAP_JAR="49458d1a9b43a3187b0a674ab835bf71e2bc07229cf2abb224402eedade8e90b"
 ZAP_IMAGE="ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c"  # 2.17.1
-REFERENCES={"worker":"vibeaudit-worker:test","semgrep":"vibeaudit-semgrep:1.190.0-core1",
+REFERENCES={"worker":"vibeaudit-worker:test","semgrep":"vibeaudit-semgrep:1.190.0-core2",
     "gitleaks":"vibeaudit-gitleaks:8.30.1-va2","osv":"vibeaudit-osv:2.8.0-va2",
     "zap":"vibeaudit-zap:2.17.1-src2","pyrit":"vibeaudit-tools-python:integration",
     "schemathesis":"vibeaudit-schemathesis:integration",
@@ -50,7 +50,7 @@ def provenance(tool,reference,image):
         if tool == "zap" and (labels.get("org.vibeaudit.zap.jar") != ZAP_JAR
                               or labels.get("org.vibeaudit.zap.replacements") != ZAP_REPLACEMENTS):
             raise SystemExit("Expected source-built ZAP")
-        if tool == "semgrep" and (image["Config"].get("Labels") or {}).get(SEMGREP_LABEL) != "core-1.190.0":
+        if tool == "semgrep" and (image["Config"].get("Labels") or {}).get(SEMGREP_LABEL) != "core-1.190.0-r2":
             raise SystemExit("Expected native Semgrep Core")
         if worker_base(image) != expected:
             raise SystemExit("Unexpected upstream image for " + tool)

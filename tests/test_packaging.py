@@ -209,6 +209,9 @@ def test_provisioning_writes_nothing_for_a_worker_without_a_digest_pinned_base(t
     with pytest.raises(SystemExit, match="native Semgrep"):
         provision.main()
     labels["semgrep"][provision.SEMGREP_LABEL] = "core-1.190.0"
+    with pytest.raises(SystemExit, match="native Semgrep"):
+        provision.main()
+    labels["semgrep"][provision.SEMGREP_LABEL] = "core-1.190.0-r2"
     provision.main()
     import json
     assert json.loads(out.with_suffix(".images.json").read_text())["worker"]["base_image_label"] == DIGEST
@@ -337,7 +340,7 @@ def test_dynamic_provisioning_refuses_shared_python_and_node_image(tmp_path, mon
     assert len({refs[k] for k in ("schemathesis", "pyrit", "promptfoo")}) == 3
     def inspect(method, path, **kwargs):
         upstream = (provision.SCANNER_BASE if "vibeaudit-semgrep" in path or "vibeaudit-zap" in path else DIGEST)
-        return 200, {"Id": "sha256:" + "c" * 64, "Config": {"Labels": {provision.BASE_LABEL: upstream, provision.SEMGREP_LABEL: "core-1.190.0", "org.vibeaudit.zap.jar": provision.ZAP_JAR, "org.vibeaudit.zap.replacements": provision.ZAP_REPLACEMENTS}}}
+        return 200, {"Id": "sha256:" + "c" * 64, "Config": {"Labels": {provision.BASE_LABEL: upstream, provision.SEMGREP_LABEL: "core-1.190.0-r2", "org.vibeaudit.zap.jar": provision.ZAP_JAR, "org.vibeaudit.zap.replacements": provision.ZAP_REPLACEMENTS}}}
     monkeypatch.setattr(provision, "docker_api", inspect)
     out = tmp_path / "profile.json"
     monkeypatch.setattr(sys, "argv", ["provision-runtime.py", "--output", str(out)])

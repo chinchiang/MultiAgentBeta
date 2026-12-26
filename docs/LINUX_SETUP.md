@@ -50,8 +50,8 @@ docker pull semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba5330
 docker pull ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c  # 2.17.1
 docker build -f deploy/external/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-va1 deploy
 bash scripts/verify-semgrep-wheel.sh
-docker build -f deploy/rebuild/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-core1 deploy
-python scripts/semgrep-equivalence.py vibeaudit-semgrep:1.190.0-va1 vibeaudit-semgrep:1.190.0-core1
+docker build -f deploy/rebuild/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-core2 deploy
+python scripts/semgrep-equivalence.py vibeaudit-semgrep:1.190.0-va1 vibeaudit-semgrep:1.190.0-core2
 python scripts/verify-publishers.py --zap
 docker build -f deploy/rebuild/Dockerfile.zap -t vibeaudit-zap:2.17.1-src2 deploy
 ```
@@ -162,8 +162,8 @@ docker pull semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba5330
 docker pull ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c  # 2.17.1
 docker build -f deploy/external/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-va1 deploy
 bash scripts/verify-semgrep-wheel.sh
-docker build -f deploy/rebuild/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-core1 deploy
-python scripts/semgrep-equivalence.py vibeaudit-semgrep:1.190.0-va1 vibeaudit-semgrep:1.190.0-core1
+docker build -f deploy/rebuild/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-core2 deploy
+python scripts/semgrep-equivalence.py vibeaudit-semgrep:1.190.0-va1 vibeaudit-semgrep:1.190.0-core2
 python scripts/verify-publishers.py --zap
 docker build -f deploy/rebuild/Dockerfile.zap -t vibeaudit-zap:2.17.1-src2 deploy
 ```

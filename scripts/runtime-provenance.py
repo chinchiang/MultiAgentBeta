@@ -192,7 +192,7 @@ def collect(root, revision):
                         (ROOT / "deploy/rebuild/semgrep.txt").read_text().split()
                         or not all(re.fullmatch("[0-9a-f]{64}", v) for v in core["files"].values())
                         or "semgrep-core" not in core["files"] or not any(k.startswith("libs/") for k in core["files"])
-                        or {"libs/libm.so.6", "libs/libresolv.so.2"} & core["files"].keys()):
+                        or {"libs/libm.so.6", "libs/libresolv.so.2", "libs/libgcc_s.so.1"} & core["files"].keys()):
                     raise ValueError("Unbound Semgrep Core inventory")
                 row["core"] = core
                 row["osv"] = read(folder / "osv.json")

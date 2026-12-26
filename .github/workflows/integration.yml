@@ -211,14 +211,14 @@ jobs:
           bash scripts/retry-rate-limited.sh docker build --target schemathesis -f deploy/rebuild/Dockerfile.tools -t vibeaudit-schemathesis:integration deploy
           bash scripts/retry-rate-limited.sh docker build --target tools-node -f deploy/worker/Dockerfile.tools.locked -t vibeaudit-tools-node:integration deploy/worker
           bash scripts/retry-rate-limited.sh bash scripts/verify-semgrep-wheel.sh
-          bash scripts/retry-rate-limited.sh docker build -f deploy/rebuild/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-core1 deploy
+          bash scripts/retry-rate-limited.sh docker build -f deploy/rebuild/Dockerfile.semgrep -t vibeaudit-semgrep:1.190.0-core2 deploy
       - name: Compare historical CLI outside release tags
         if: github.ref_type != 'tag'
         run: |
           python scripts/pull-pinned.py --historical semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402 --recipe "$RUNNER_TEMP/Dockerfile.semgrep"
           python scripts/pull-pinned.py --historical ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
           bash scripts/retry-rate-limited.sh docker build -f "$RUNNER_TEMP/Dockerfile.semgrep" -t vibeaudit-semgrep:1.190.0-va1 deploy
-          python scripts/semgrep-equivalence.py vibeaudit-semgrep:1.190.0-va1 vibeaudit-semgrep:1.190.0-core1
+          python scripts/semgrep-equivalence.py vibeaudit-semgrep:1.190.0-va1 vibeaudit-semgrep:1.190.0-core2
       - name: Verify signed ZAP inputs
         env:
           GH_TOKEN: ${{ github.token }}

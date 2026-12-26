@@ -17,7 +17,7 @@
 
 - glibc：只要 Debian trixie 或 trixie-security 套件版本、修補版或狀態改變，稽核就要求審查。等 [Debian](https://security-tracker.debian.org/tracker/CVE-2026-146838) 確認穩定版已修補，固定簽署快照和雙架構摘要。先重建 16 個映像，重驗載入器、套件清單、掃描、跨主機重建和整合測試，再於同一 PR 移除 sid 來源及專用判定。不可僅憑版本號自動切換。
 - SQLite：五筆 FTS5 公告需同時比對編譯選項、模組及實際建表結果。CVE-2025-70873 涉及 ZIP 擴充，檢查模組及函式。CVE-2021-45346 涉及損毀的資料庫，禁止匯入不受信任的資料庫檔案。記憶體內測試不能排除此風險。七筆均持續追蹤。
-- Semgrep：在驗證 wheel 發布者及鎖定雜湊後，從最終映像讀取 Core 全目錄比對，僅排除 wheel 內已由系統替代的 libm 與 libresolv。證據連結至映像、wheel 與各檔案摘要。此驗證無法證明每個內嵌函式庫均有獨立簽章，仍需辨識其上游版本與公告。
+- Semgrep：在驗證 wheel 發布者及鎖定雜湊後，從最終映像讀取 Core 全目錄比對，僅排除 wheel 內已由系統替代的 libm、libresolv 與 libgcc_s。證據連結至映像、wheel 與各檔案摘要。此驗證無法證明每個內嵌函式庫均有獨立簽章，仍需辨識其上游版本與公告。
 
 ### 復原程序與限制
 
@@ -107,7 +107,7 @@ Daily schedules target 03:43 UTC for image-audit and 04:17 UTC for dependency-dr
 
 - glibc — changes in trixie or trixie-security packages, fixed version or status require review. Once [Debian](https://security-tracker.debian.org/tracker/CVE-2026-146838) confirms a stable fix, pin signed snapshots and both architecture hashes. Rebuild all 16 images and verify loaders, inventories, scans, cross-host builds and integration tests before removing sid inputs and special handling in the same PR. Never switch on version alone.
 - SQLite — check compile flags, module registration and table creation against five FTS5 reports. Check modules and functions for the ZIP extension in CVE-2025-70873. Reject untrusted database imports because CVE-2021-45346 concerns damaged databases. An in-memory check cannot rule it out. Keep watching all seven.
-- Semgrep — verify wheel publisher and hash, then compare the entire Core directory from the final image, excluding only the two wheel copies of libm and libresolv replaced by system libraries. Bind the image, wheel and file hashes together. Upstream versions, individual library signatures and advisories remain separate concerns.
+- Semgrep — verify wheel publisher and hash, then compare the entire Core directory from the final image, excluding only the three wheel copies of libm, libresolv and libgcc_s replaced by system libraries. Bind the image, wheel and file hashes together. Upstream versions, individual library signatures and advisories remain separate concerns.
 
 ### Recovery procedure and limits
 

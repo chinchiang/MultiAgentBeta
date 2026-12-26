@@ -30,7 +30,7 @@ def wheel_inventory(wheel):
     with zipfile.ZipFile(wheel) as archive:
         for item in archive.infolist():
             _, sep, name = item.filename.rpartition("semgrep/bin/")
-            if not sep or item.is_dir() or name in {"libs/libm.so.6", "libs/libresolv.so.2"}:
+            if not sep or item.is_dir() or name in {"libs/libm.so.6", "libs/libresolv.so.2", "libs/libgcc_s.so.1"}:
                 continue
             if name in files or ".." in Path(name).parts or name.startswith("/"):
                 raise ValueError("Ambiguous Semgrep wheel member")
@@ -65,7 +65,7 @@ def verify_core(image, directory):
 
 def check_core(expected, actual):
     if ("semgrep-core" not in actual or not any(n.startswith("libs/") for n in actual)
-            or {"libs/libm.so.6", "libs/libresolv.so.2"} & actual.keys() or actual != expected):
+            or {"libs/libm.so.6", "libs/libresolv.so.2", "libs/libgcc_s.so.1"} & actual.keys() or actual != expected):
         raise ValueError("Core or bundled library mismatch")
 
 
@@ -262,7 +262,7 @@ def run(role, arch, directory, cache):
                         image, "-I", "/probe.py", "zap"], check=True, stdout=subprocess.PIPE, text=True, timeout=180)
         (out / "classes.json").write_text(json.dumps(loaded_jars(probe.stdout), sort_keys=True))
     else:
-        if labels["org.vibeaudit.semgrep"] != "core-1.190.0":
+        if labels["org.vibeaudit.semgrep"] != "core-1.190.0-r2":
             raise ValueError("Wrong native Semgrep runtime")
         core = verify_core(image, Path(os.environ["VERIFIED_WHEEL_DIR"]))
         (out / "core.json").write_text(json.dumps(core, sort_keys=True, indent=2) + "\n")

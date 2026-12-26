@@ -471,7 +471,7 @@ def test_core_rejects_unknown_modified_removed_or_reintroduced_files(tmp_path):
                    dict(expected, **{"libs/libcurl.so.4": "c"})):
         with pytest.raises(ValueError):
             EXTERNAL["check_core"](expected, actual)
-    for name in ("libm.so.6", "libresolv.so.2"):
+    for name in ("libm.so.6", "libresolv.so.2", "libgcc_s.so.1"):
         files = dict(expected, **{"libs/" + name: "bad"})
         with pytest.raises(ValueError):
             EXTERNAL["check_core"](files, files)
@@ -843,7 +843,8 @@ def test_libgcc_requires_signed_package_bytes_and_never_clears_cpp_findings():
             assert vex["analysis"](row, runtime)["state"] == "not_affected"
             for change in (dict(package="libstdc++6"), dict(advisory="new"), dict(version="new")):
                 assert vex["analysis"](dict(row, **change), runtime)["state"] == "in_triage"
-        for change in (dict(files={}), dict(files={"libgcc_s.so.1": "other"}), dict(image="old")):
+        for change in (dict(files={}), dict(files={"libgcc_s.so.1": "other"}),
+                       dict(files={"libgcc_s.so.1": sha, "opt/core/libs/libgcc_s.so.1": sha}), dict(image="old")):
             runtime["glibc"]["libgcc"] = dict(evidence, **change)
             assert vex["analysis"](gcc[0], runtime)["state"] == "in_triage"
 
