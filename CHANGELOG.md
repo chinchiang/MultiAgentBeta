@@ -6,6 +6,7 @@
 
 ### 變更
 - 更新 v0.2.2 公開下載驗收與回復演練紀錄。
+- live 比較評估（`vibe_audit.benchmark --mode live`）的預設時間預算依最長組的步數放大：`max_seconds` 從 60 改為每步 60 秒 × 4 步＝240。真模型校準時單次呼叫最長約 13 秒，原本 debate 每步只有 15 秒，需要 schema 重試的步驟必定逾時。自行傳入的 budget 不受影響。
 
 ## [0.2.3]
 
@@ -100,6 +101,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 
 ### Changed
 - Document public download verification and the v0.2.2 recovery rehearsal.
+- The live comparison (`vibe_audit.benchmark --mode live`) scales its default time budget by the longest arm's steps: `max_seconds` goes from 60 to 60 a step × 4 steps = 240. In a real-model calibration one call took up to about 13 seconds, while debate had 15 seconds a step, so a step needing a schema retry always timed out. A budget passed in is unchanged.
 
 ## [0.2.3]
 

@@ -20,6 +20,9 @@ ARMS = ("traditional", "single_a", "single_b", "single_c", "same_model_repeat", 
 DEFAULT_BUDGET = {"max_tokens": 12000, "max_seconds": 60, "max_requests": 12, "max_model_calls": 6}
 # The live default's tokens for each model step of the longest arm (see _live_budget).
 LIVE_STEP_TOKENS = 15000
+# The live default's seconds for each model step of the longest arm: real models took up to 13 seconds a call, so a step
+# with a schema retry needs room for two.
+LIVE_STEP_SECONDS = 60
 DEFAULT_DATASET = Path(__file__).resolve().parents[2] / "benchmarks" / "synthetic-v1.json"
 
 
@@ -315,7 +318,8 @@ def _live_budget(budget):
     longest = max(len(arm_steps(arm)) for arm in ARMS if arm != "traditional")
     # A step holds a reservation for each attempt: its request, the fixed margin and its output limit. On the bundled dataset
     # that is under 7000 tokens for a 3000-token output, so 15000 a step leaves room for the retry.
-    budget = dict(DEFAULT_BUDGET | {"max_tokens": LIVE_STEP_TOKENS * longest, "max_model_calls": MAX_ATTEMPTS * longest} if budget is None else budget)
+    budget = dict(DEFAULT_BUDGET | {"max_tokens": LIVE_STEP_TOKENS * longest, "max_seconds": LIVE_STEP_SECONDS * longest,
+                                    "max_model_calls": MAX_ATTEMPTS * longest} if budget is None else budget)
     if set(budget) != set(DEFAULT_BUDGET) or any(type(v) is not int or v <= 0 for v in budget.values()):
         raise BenchmarkError("All four positive integer budget limits are required")
     if budget["max_model_calls"] < MAX_ATTEMPTS * longest:
