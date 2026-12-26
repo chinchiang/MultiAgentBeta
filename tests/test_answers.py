@@ -94,6 +94,17 @@ async def test_an_answer_empty_every_time_fails_as_empty_not_as_invalid_and_is_p
     assert run["reserved_tokens"] == 0
 
 
+async def test_an_empty_answer_after_an_invalid_one_fails_as_invalid_because_the_model_did_answer(run, store):
+    port = FakePort([reply('{"ok":"x"}', tokens=12), reply(None, tokens=920)])
+    profile = run["manifest"]["models"][0]
+    with pytest.raises(ProviderError) as error:
+        await answers(run, store, port).ask(profile, "Review", {}, contract=Ok)
+    assert error.value.code == "schema_validation"
+    assert run["usage"]["model_calls"] == 2
+    assert run["usage"]["tokens"] == 932
+    assert run["reserved_tokens"] == 0
+
+
 async def test_a_second_invalid_answer_fails_naming_the_field_and_rule_but_never_the_answer(run, store):
     port = FakePort([reply('{"ok":"leaked model text"}', tokens=12), reply('{"ok":"leaked model text"}', tokens=13)])
     profile = run["manifest"]["models"][0]
