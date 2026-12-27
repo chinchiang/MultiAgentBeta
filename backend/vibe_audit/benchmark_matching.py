@@ -39,13 +39,21 @@ def build_worksheet(dataset, records):
         positive, negative = set(gold["positive_ids"]), set(gold["negative_ids"])
         unknowns = {}
         for row in rows:
-            for finding_id in row["finding_ids"]:
+            # A finding an independent review reported is queued even when the final answer dropped it: unadjudicated, it
+            # could never join the gold, and an arbiter removing a real issue would go unmeasured.
+            reviews = [observation["response"] for observation in row["observations"] if observation.get("phase") == "independent"
+                       and observation.get("response", {}).get("status") == "completed"]
+            reviewed = {finding_id for review in reviews for finding_id in review.get("finding_ids", [])}
+            # The row's reproduced IDs are cut down to its final answer; a review's own reproduction still counts.
+            reproduced = set(row["reproduced_ids"]) | {finding_id for review in reviews for finding_id in review.get("reproduced_ids", [])}
+            for finding_id in sorted(set(row["finding_ids"]) | reviewed):
                 if finding_id in positive or finding_id in negative:
                     continue
                 entry = unknowns.setdefault(finding_id, {"finding_id": finding_id, "reported_by_runs": 0,
                                                          "reproduced": False, "rationales": set()})
+                # Runs that surfaced it, in their final answer or one of their independent reviews.
                 entry["reported_by_runs"] += 1
-                entry["reproduced"] = entry["reproduced"] or finding_id in row["reproduced_ids"]
+                entry["reproduced"] = entry["reproduced"] or finding_id in reproduced
                 for observation in row["observations"]:
                     # Debate rationales discuss peer reviews and would unblind strategy identity;
                     # only independent steps that actually reported this finding may contribute.
@@ -172,7 +180,18 @@ def apply_adjudications(dataset, records, reviewer_paths, arbiter_paths=(), mode
         used = {d["arbiter"] for d in decisions.values() if d["resolution"] == "arbitrated"}
         gold["reviewers"] = sorted(set(gold["reviewers"]) | set(names) | used)
     validate(dataset, BENCHMARK_DATASET_SCHEMA)
-    updated_records = [_recompute(record, samples[record["sample_id"]]["gold"], mode) for record in records]
+    # Each matches_positive finding names a gold issue; one whose target is itself an alias decided earlier follows it.
+    aliases = {}
+    for item in applied:
+        if item["verdict"] == "matches_positive":
+            aliases.setdefault(item["sample_id"], {})[item["finding_id"]] = item["matched_gold_id"]
+    for sample_aliases in aliases.values():
+        for finding_id, target in sample_aliases.items():
+            while target in sample_aliases:
+                target = sample_aliases[target]
+            sample_aliases[finding_id] = target
+    updated_records = [_recompute(record, samples[record["sample_id"]]["gold"], mode, aliases.get(record["sample_id"]))
+                       for record in records]
     counts = {"decisions": len(applied), "agreed": sum(a["resolution"] == "agreed" for a in applied),
               "arbitrated": sum(a["resolution"] == "arbitrated" for a in applied)}
     record = {"schema_version": 1, "dataset_id": dataset["id"], "original_dataset_hash": worksheet["dataset_hash"],
@@ -183,13 +202,13 @@ def apply_adjudications(dataset, records, reviewer_paths, arbiter_paths=(), mode
     return dataset, updated_records, record
 
 
-def _recompute(record, gold, mode):
-    """Recompute one record's metrics against updated gold; run status and usage are preserved."""
+def _recompute(record, gold, mode, aliases=None):
+    """Recompute one record's metrics against updated gold, reading aliases as the gold IDs they name; run status and usage are preserved."""
     final, reproduced = record["finding_ids"], record["reproduced_ids"]
     reviews = [o["response"]["finding_ids"] for o in record["observations"]
                if o["phase"] == "independent" and o["response"]["status"] == "completed"]
     completed = record["status"] == "completed"
-    computed = compute_metrics(set(final), set(reproduced), reviews, gold, completed)
+    computed = compute_metrics(set(final), set(reproduced), reviews, gold, completed, aliases)
     # Live runs with no tool-side reproduction must keep "not attempted" (null), not 0.0.
     if record.get("tool_context_hash") is not None and not reproduced:
         computed["reproduce_rate"] = None

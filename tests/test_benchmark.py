@@ -77,6 +77,54 @@ def test_the_test_samples_swap_true_issues_and_decoys():
     assert slugs(second, "positive_ids") & slugs(first, "negative_ids")
 
 
+def test_a_true_issue_two_reviews_found_and_the_final_answer_dropped_is_measured():
+    # run11: two of three reviewers found open-redirect and the arbiter dropped it; minority_retention counts only
+    # issues exactly one review found, so only recall moved.
+    gold = {"positive_ids": ["one", "two", "missed"], "negative_ids": ["false"]}
+    reviews = [["one", "two"], ["two"], ["one", "false"]]
+    metrics = compute_metrics(["one"], [], reviews, gold, True)
+    # Found by some review: one and two. Still in the final answer: one.
+    assert metrics["supported_retention"] == .5
+    assert metrics["dropped_supported_ids"] == ["two"]
+    assert metrics["minority_retention"] is None
+
+
+def test_retention_waits_for_review_findings_nobody_has_adjudicated():
+    # "maybe" could be a true issue one review found and the final answer dropped; until it is adjudicated the
+    # retention metrics would only look complete, as precision does with an unadjudicated final finding.
+    gold = {"positive_ids": ["one", "two"], "negative_ids": ["false"]}
+    metrics = compute_metrics(["one", "two"], [], [["one", "maybe"], ["two"], ["one"]], gold, True)
+    assert metrics["supported_retention"] is None
+    assert metrics["minority_retention"] is None
+    assert metrics["review_unadjudicated_ids"] == ["maybe"]
+    assert metrics["unadjudicated_ids"] == []
+    assert metrics["precision"] == 1.0
+
+
+def test_an_adjudicated_alias_counts_as_the_gold_issue_it_names():
+    # Adjudication adds "semgrep:sqli" to positive_ids as another name for "sqli"; one issue must not score as two.
+    gold = {"positive_ids": ["semgrep:sqli", "sqli", "other"], "negative_ids": ["false"]}
+    aliases = {"semgrep:sqli": "sqli"}
+    metrics = compute_metrics(["sqli"], ["semgrep:sqli"], [["semgrep:sqli", "sqli"], ["sqli"], ["other"]], gold, True, aliases)
+    assert (metrics["tp"], metrics["fn"], metrics["recall"]) == (1, 1, .5)
+    assert metrics["supported_retention"] == .5
+    assert metrics["dropped_supported_ids"] == ["other"]
+    assert metrics["minority_positive_ids"] == ["other"]
+    assert metrics["reproduce_rate"] == 1.0
+    # Only the alias is in the final answer: the issue is still kept.
+    alias_only = compute_metrics(["semgrep:sqli", "other"], [], [["sqli"], ["other"]], gold, True, aliases)
+    assert alias_only["recall"] == 1.0 and alias_only["supported_retention"] == 1.0 and alias_only["dropped_supported_ids"] == []
+    assert alias_only["unadjudicated_ids"] == []
+
+
+def test_the_summary_reports_how_much_of_what_reviews_found_each_arm_kept():
+    arms = run_benchmark(repetitions=3)["summary"]["arms"]
+    # The union keeps everything a review found; the synthetic debate is built to drop some; one review has nothing to compare.
+    assert arms["heterogeneous_independent"]["preview_metrics"]["supported_retention"] == 1.0
+    assert arms["debate"]["preview_metrics"]["supported_retention"] < 1.0
+    assert arms["single_a"]["preview_metrics"]["supported_retention"] is None
+
+
 def test_family_split_prevents_fork_leakage(tmp_path):
     dataset = load_dataset(DEFAULT_DATASET)
     dataset["projects"][-1]["family"] = dataset["projects"][0]["family"]
@@ -318,7 +366,7 @@ def test_live_every_model_step_gets_equal_retry_attempts():
 
 def test_completion_counts_blocked_runs_and_paired_blocked_sides():
     from vibe_audit.benchmark import summarize
-    scored = {"precision": 1.0, "recall": 1.0, "common_miss_rate": 0.0, "minority_retention": 1.0, "reproduce_rate": None, "completion": 1}
+    scored = {"precision": 1.0, "recall": 1.0, "common_miss_rate": 0.0, "minority_retention": 1.0, "supported_retention": 1.0, "reproduce_rate": None, "completion": 1}
     usage = {"tokens": 0, "requests": 0, "model_calls": 0, "latency_seconds": 0}
     def record(arm, pair, status):
         done = status == "completed"

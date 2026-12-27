@@ -124,20 +124,34 @@ def traditional_ast(input_data):
             "reason": "Actual stdlib Python AST heuristic; no data-flow proof, target execution or dynamic reproduction"}
 
 
-def compute_metrics(final_ids, reproduced_ids, independent_reviews, gold, completed):
-    predicted, positive, negative = set(final_ids), set(gold["positive_ids"]), set(gold["negative_ids"])
+def compute_metrics(final_ids, reproduced_ids, independent_reviews, gold, completed, aliases=None):
+    # A matches_positive adjudication keeps its finding ID in positive_ids as another name for a gold issue; counting
+    # the two names apart would score one issue as two, so every ID is first read as the gold ID it names.
+    aliases = aliases or {}
+    def canonical(ids):
+        return {aliases.get(f, f) for f in ids}
+    final_ids, reproduced_ids = canonical(final_ids), canonical(reproduced_ids)
+    independent_reviews = [canonical(review) for review in independent_reviews]
+    predicted, positive, negative = set(final_ids), canonical(gold["positive_ids"]), set(gold["negative_ids"])
     tp, fp, fn = len(predicted & positive), len(predicted & negative), len(positive - predicted)
     unknown = predicted - positive - negative
     supports = Counter(f for review in independent_reviews for f in set(review))
     minority = {f for f, support in supports.items() if support == 1 and f in positive}
+    # A finding a review raised that the gold does not label yet may be a true issue: retention waits for its verdict.
+    review_unknown = set(supports) - positive - negative
+    # Every true issue some independent review found, however many: a final answer that drops one loses a real finding.
+    supported = {f for f in supports if f in positive} if len(independent_reviews) >= 2 else set()
     common_missed = positive - set(supports) if len(independent_reviews) >= 2 else None
     return {"tp": tp, "fp": fp, "fn": fn, "unadjudicated_ids": sorted(unknown),
             "precision": tp / (tp + fp) if tp + fp and not unknown else None,
             "recall": tp / len(positive) if positive else None,
             "common_miss_rate": len(common_missed) / len(positive) if common_missed is not None and positive else None,
             "common_missed_ids": sorted(common_missed) if common_missed is not None else None,
-            "minority_retention": len(minority & predicted) / len(minority) if minority and len(independent_reviews) >= 2 else None,
+            "minority_retention": len(minority & predicted) / len(minority) if minority and len(independent_reviews) >= 2 and not review_unknown else None,
             "minority_positive_ids": sorted(minority) if len(independent_reviews) >= 2 else [],
+            "supported_retention": len(supported & predicted) / len(supported) if supported and not review_unknown else None,
+            "dropped_supported_ids": sorted(supported - predicted),
+            "review_unadjudicated_ids": sorted(review_unknown),
             "reproduce_rate": len(set(reproduced_ids) & predicted & positive) / tp if tp else None,
             "completion": int(completed)}
 
@@ -214,7 +228,7 @@ def summarize(records):
             # An unfinished run's partial findings would skew the arm; only completion counts every scored run.
             finished = [r[field] for r in scored if r["status"] == "completed"]
             means = {key: statistics.mean(values) if (values := [i[key] for i in finished if i[key] is not None]) else None
-                     for key in ["precision", "recall", "common_miss_rate", "minority_retention", "reproduce_rate"]}
+                     for key in ["precision", "recall", "common_miss_rate", "minority_retention", "supported_retention", "reproduce_rate"]}
             return means | {"completion": completion}
         arms[arm] = {"scheduled": len(rows), "completed": sum(r["status"] == "completed" for r in rows),
                      "blocked": sum(r["status"] == "blocked" for r in rows), "completion": completion,

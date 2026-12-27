@@ -331,7 +331,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0020926550059812143,
+      "measured_wall_seconds": 0.0021108690125402063,
       "cost_usd": null,
       "observations": [
         {
@@ -390,7 +390,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.002032542004599236,
+      "measured_wall_seconds": 0.0020002609817311168,
       "cost_usd": null,
       "observations": [
         {
@@ -449,7 +449,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.001995431986870244,
+      "measured_wall_seconds": 0.002013025019550696,
       "cost_usd": null,
       "observations": [
         {
@@ -508,7 +508,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.007860340003389865,
+      "measured_wall_seconds": 0.007864117011195049,
       "cost_usd": null,
       "observations": [
         {
@@ -645,7 +645,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.005846201995154843,
+      "measured_wall_seconds": 0.005790055991383269,
       "cost_usd": null,
       "observations": [
         {
@@ -754,9 +754,9 @@
         "tokens": 0,
         "requests": 0,
         "model_calls": 0,
-        "latency_seconds": 0.00043253500189166516
+        "latency_seconds": 0.0005125140014570206
       },
-      "measured_wall_seconds": 0.0025100719940382987,
+      "measured_wall_seconds": 0.0026044170081149787,
       "cost_usd": 0.0,
       "observations": [
         {
@@ -770,7 +770,7 @@
             "latency_seconds": 60.0
           },
           "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
-          "sealed_output_hash": "72bc631326b8c17e8b4ee31ffc55f208c61a2a09ff6f6791d77a9633cf4f16f4",
+          "sealed_output_hash": "338f6a586231cb0b0a26a7ee6823187c7ddc49756a24ee69e34f74f2f7f52fe6",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2"
@@ -780,7 +780,7 @@
             "tokens": 0,
             "requests": 0,
             "model_calls": 0,
-            "latency_seconds": 0.00043253500189166516,
+            "latency_seconds": 0.0005125140014570206,
             "cost_usd": 0.0,
             "reason": "Actual stdlib Python AST heuristic; no data-flow proof, target execution or dynamic reproduction"
           },
@@ -803,6 +803,9 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -830,7 +833,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.005980394998914562,
+      "measured_wall_seconds": 0.005879504984477535,
       "cost_usd": null,
       "observations": [
         {
@@ -941,7 +944,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.005911005006055348,
+      "measured_wall_seconds": 0.005883833015104756,
       "cost_usd": null,
       "observations": [
         {
@@ -1052,7 +1055,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.001983961003134027,
+      "measured_wall_seconds": 0.001976717001525685,
       "cost_usd": null,
       "observations": [
         {
@@ -1111,7 +1114,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.001959373999852687,
+      "measured_wall_seconds": 0.001939706999110058,
       "cost_usd": null,
       "observations": [
         {
@@ -1170,7 +1173,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.007846704000257887,
+      "measured_wall_seconds": 0.007738510001217946,
       "cost_usd": null,
       "observations": [
         {
@@ -1307,7 +1310,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.005842425001901574,
+      "measured_wall_seconds": 0.005803523003123701,
       "cost_usd": null,
       "observations": [
         {
@@ -1416,9 +1419,9 @@
         "tokens": 0,
         "requests": 0,
         "model_calls": 0,
-        "latency_seconds": 0.0003553499991539866
+        "latency_seconds": 0.0004891199932899326
       },
-      "measured_wall_seconds": 0.002429902000585571,
+      "measured_wall_seconds": 0.0025610050070099533,
       "cost_usd": 0.0,
       "observations": [
         {
@@ -1432,7 +1435,7 @@
             "latency_seconds": 60.0
           },
           "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
-          "sealed_output_hash": "e182a798631a8e2d712b0e9a8c722bba639cddf6c4f702740f979907de0ac565",
+          "sealed_output_hash": "396e00a5f42b5ccacd64c4840cf6031db3383494f5f76d88a3624e578a966a68",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2"
@@ -1442,7 +1445,7 @@
             "tokens": 0,
             "requests": 0,
             "model_calls": 0,
-            "latency_seconds": 0.0003553499991539866,
+            "latency_seconds": 0.0004891199932899326,
             "cost_usd": 0.0,
             "reason": "Actual stdlib Python AST heuristic; no data-flow proof, target execution or dynamic reproduction"
           },
@@ -1465,6 +1468,9 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -1492,7 +1498,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0019863249908667058,
+      "measured_wall_seconds": 0.0019903820066247135,
       "cost_usd": null,
       "observations": [
         {
@@ -1551,7 +1557,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.001989751006476581,
+      "measured_wall_seconds": 0.001964833994861692,
       "cost_usd": null,
       "observations": [
         {
@@ -1610,7 +1616,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0019792819948634133,
+      "measured_wall_seconds": 0.0019761149887926877,
       "cost_usd": null,
       "observations": [
         {
@@ -1667,9 +1673,9 @@
         "tokens": 0,
         "requests": 0,
         "model_calls": 0,
-        "latency_seconds": 0.00030331200105138123
+        "latency_seconds": 0.0003516509896144271
       },
-      "measured_wall_seconds": 0.002377712997258641,
+      "measured_wall_seconds": 0.00239625500398688,
       "cost_usd": 0.0,
       "observations": [
         {
@@ -1683,7 +1689,7 @@
             "latency_seconds": 60.0
           },
           "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
-          "sealed_output_hash": "92e5b8a82c82b8198b4e3a4cd9d24775dbe13c58d8f1c36fcea4e8e6cb6348da",
+          "sealed_output_hash": "174776a274fc67bb1ac54ff25f8557104752fdc5b7bac75505c4204196ea9a30",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2"
@@ -1693,7 +1699,7 @@
             "tokens": 0,
             "requests": 0,
             "model_calls": 0,
-            "latency_seconds": 0.00030331200105138123,
+            "latency_seconds": 0.0003516509896144271,
             "cost_usd": 0.0,
             "reason": "Actual stdlib Python AST heuristic; no data-flow proof, target execution or dynamic reproduction"
           },
@@ -1716,6 +1722,9 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -1743,7 +1752,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.005856802003108896,
+      "measured_wall_seconds": 0.005886568018468097,
       "cost_usd": null,
       "observations": [
         {
@@ -1854,7 +1863,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.001975424005649984,
+      "measured_wall_seconds": 0.0019598950166255236,
       "cost_usd": null,
       "observations": [
         {
@@ -1913,7 +1922,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.007791059004375711,
+      "measured_wall_seconds": 0.007785138004692271,
       "cost_usd": null,
       "observations": [
         {
@@ -2050,7 +2059,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.00582131500414107,
+      "measured_wall_seconds": 0.005826295004226267,
       "cost_usd": null,
       "observations": [
         {
@@ -2161,7 +2170,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.007745573006104678,
+      "measured_wall_seconds": 0.007679508998990059,
       "cost_usd": null,
       "observations": [
         {
@@ -2298,7 +2307,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.005882690995349549,
+      "measured_wall_seconds": 0.005848136002896354,
       "cost_usd": null,
       "observations": [
         {
@@ -2409,7 +2418,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.005872952999197878,
+      "measured_wall_seconds": 0.005831092974403873,
       "cost_usd": null,
       "observations": [
         {
@@ -2520,7 +2529,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.001959885994438082,
+      "measured_wall_seconds": 0.0019435939902905375,
       "cost_usd": null,
       "observations": [
         {
@@ -2579,7 +2588,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0019489049882395193,
+      "measured_wall_seconds": 0.001929588004713878,
       "cost_usd": null,
       "observations": [
         {
@@ -2638,7 +2647,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0019759459974011406,
+      "measured_wall_seconds": 0.0019421619945205748,
       "cost_usd": null,
       "observations": [
         {
@@ -2695,9 +2704,9 @@
         "tokens": 0,
         "requests": 0,
         "model_calls": 0,
-        "latency_seconds": 0.00035915699845645577
+        "latency_seconds": 0.00046672800090163946
       },
-      "measured_wall_seconds": 0.0024226280074799433,
+      "measured_wall_seconds": 0.00252027899841778,
       "cost_usd": 0.0,
       "observations": [
         {
@@ -2711,7 +2720,7 @@
             "latency_seconds": 60.0
           },
           "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
-          "sealed_output_hash": "55a0dde9e31001aaf3b9db9bd69c92929e889692d67887ec0c9b13b9755ea318",
+          "sealed_output_hash": "4c36ca13d6db8eef7a82a49ae22b86345fe21f70b9bc5ba06dda8b2ece4911ce",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2"
@@ -2721,7 +2730,7 @@
             "tokens": 0,
             "requests": 0,
             "model_calls": 0,
-            "latency_seconds": 0.00035915699845645577,
+            "latency_seconds": 0.00046672800090163946,
             "cost_usd": 0.0,
             "reason": "Actual stdlib Python AST heuristic; no data-flow proof, target execution or dynamic reproduction"
           },
@@ -2744,6 +2753,9 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -2771,7 +2783,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0019970550056314096,
+      "measured_wall_seconds": 0.0019918049802072346,
       "cost_usd": null,
       "observations": [
         {
@@ -2828,9 +2840,9 @@
         "tokens": 0,
         "requests": 0,
         "model_calls": 0,
-        "latency_seconds": 0.0003104959905613214
+        "latency_seconds": 0.00033118200371973217
       },
-      "measured_wall_seconds": 0.002378703997237608,
+      "measured_wall_seconds": 0.002405332983471453,
       "cost_usd": 0.0,
       "observations": [
         {
@@ -2844,7 +2856,7 @@
             "latency_seconds": 60.0
           },
           "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
-          "sealed_output_hash": "24df42e4e10dfc1d367714e457fcf4c4a99c9051b7a4249e5901d815412ba904",
+          "sealed_output_hash": "189d024ebdee4ca53031af4fa3c45109d4af1de724817300a6a398aead58d3ec",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2"
@@ -2854,7 +2866,7 @@
             "tokens": 0,
             "requests": 0,
             "model_calls": 0,
-            "latency_seconds": 0.0003104959905613214,
+            "latency_seconds": 0.00033118200371973217,
             "cost_usd": 0.0,
             "reason": "Actual stdlib Python AST heuristic; no data-flow proof, target execution or dynamic reproduction"
           },
@@ -2877,6 +2889,9 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -2904,7 +2919,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.005911906002438627,
+      "measured_wall_seconds": 0.005842646001838148,
       "cost_usd": null,
       "observations": [
         {
@@ -3015,7 +3030,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.001968892989680171,
+      "measured_wall_seconds": 0.0019643540144897997,
       "cost_usd": null,
       "observations": [
         {
@@ -3074,7 +3089,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0019493660074658692,
+      "measured_wall_seconds": 0.001949495985172689,
       "cost_usd": null,
       "observations": [
         {
@@ -3133,7 +3148,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.005844188010087237,
+      "measured_wall_seconds": 0.005794886004878208,
       "cost_usd": null,
       "observations": [
         {
@@ -3244,7 +3259,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.007782092012348585,
+      "measured_wall_seconds": 0.007742207002593204,
       "cost_usd": null,
       "observations": [
         {
@@ -3381,7 +3396,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0058138610038440675,
+      "measured_wall_seconds": 0.00578279301407747,
       "cost_usd": null,
       "observations": [
         {
@@ -3490,9 +3505,9 @@
         "tokens": 0,
         "requests": 0,
         "model_calls": 0,
-        "latency_seconds": 0.0003703380061779171
+        "latency_seconds": 0.0004621390253305435
       },
-      "measured_wall_seconds": 0.0024166770017473027,
+      "measured_wall_seconds": 0.0025057109887711704,
       "cost_usd": 0.0,
       "observations": [
         {
@@ -3506,7 +3521,7 @@
             "latency_seconds": 60.0
           },
           "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
-          "sealed_output_hash": "ff64efe622ae07662dcc8d4e8c5225154b72cc1c0cc05572a250be3571a22dd3",
+          "sealed_output_hash": "9b43130addf7c0d865c31e01998952445dc6f346b84c671fbde0b8bde81d7051",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2"
@@ -3516,7 +3531,7 @@
             "tokens": 0,
             "requests": 0,
             "model_calls": 0,
-            "latency_seconds": 0.0003703380061779171,
+            "latency_seconds": 0.0004621390253305435,
             "cost_usd": 0.0,
             "reason": "Actual stdlib Python AST heuristic; no data-flow proof, target execution or dynamic reproduction"
           },
@@ -3539,6 +3554,9 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -3566,7 +3584,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0019648039888124913,
+      "measured_wall_seconds": 0.0019791920203715563,
       "cost_usd": null,
       "observations": [
         {
@@ -3625,7 +3643,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.0019950220012106,
+      "measured_wall_seconds": 0.0019587829883676022,
       "cost_usd": null,
       "observations": [
         {
@@ -3684,7 +3702,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.005846502986969426,
+      "measured_wall_seconds": 0.005892910005059093,
       "cost_usd": null,
       "observations": [
         {
@@ -3795,7 +3813,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.007782913002301939,
+      "measured_wall_seconds": 0.007785399007843807,
       "cost_usd": null,
       "observations": [
         {
@@ -3932,7 +3950,7 @@
         "model_calls": 0,
         "latency_seconds": 0.0
       },
-      "measured_wall_seconds": 0.001947220996953547,
+      "measured_wall_seconds": 0.001952260994585231,
       "cost_usd": null,
       "observations": [
         {
@@ -3986,13 +4004,14 @@
           "recall": 0.2,
           "common_miss_rate": null,
           "minority_retention": null,
+          "supported_retention": null,
           "reproduce_rate": 0.0,
           "completion": 1
         },
         "tokens": 0,
         "requests": 0,
         "model_calls": 0,
-        "latency_seconds": 0.0021311879972927272,
+        "latency_seconds": 0.0026133340143132955,
         "cost_usd": 0.0
       },
       "single_a": {
