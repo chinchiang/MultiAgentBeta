@@ -70,15 +70,22 @@ def test_bound_capability_is_single_claim_and_secrets_not_persisted(leases):
     assert cap["token"] not in stored and cap["renewal_token"] not in stored
 
 
+# A lease that must still hold when renewed is measured on PostgreSQL's own clock while advance() sleeps, so every
+# database round trip in between counts too; at half a second, a busy CI runner left about 0.3 s and expired it first
+# (#254). These deadlines and the advances against them are in units of SCALE seconds, the same on both backends:
+# SQLite's test clock makes them free, and PostgreSQL gets room for slow round trips.
+SCALE = 4
+
+
 def test_expiry_cannot_be_resurrected_and_renewal_is_controller_only(leases):
-    store,db=leases;cap=issue(store,ttl_seconds=0.5);store.claim(cap,"worker")
+    store,db=leases;cap=issue(store,ttl_seconds=0.5*SCALE);store.claim(cap,"worker")
     worker_cap={k:v for k,v in cap.items() if k!="renewal_token"}
     with pytest.raises(LeaseError,match="^Only the controller can renew a lease$"):store.renew(worker_cap)
-    db.advance(0.1)
+    db.advance(0.1*SCALE)
     before=store._now();expires=store.renew(cap)
-    assert before+0.5<=expires<=store._now()+0.5
+    assert before+0.5*SCALE<=expires<=store._now()+0.5*SCALE
     assert store.validate(cap,"worker")["expires"]==expires
-    db.advance(0.6)
+    db.advance(0.6*SCALE)
     with pytest.raises(LeaseError):store.renew(cap)
     with pytest.raises(LeaseError):store.validate(cap,"worker")
     assert store.expire()==[cap["id"]]
@@ -87,11 +94,11 @@ def test_expiry_cannot_be_resurrected_and_renewal_is_controller_only(leases):
 
 
 def test_renewal_never_outlives_the_deadline(leases):
-    store,db=leases;cap=issue(store,ttl_seconds=0.5,max_seconds=0.5);store.claim(cap,"worker")
+    store,db=leases;cap=issue(store,ttl_seconds=0.5*SCALE,max_seconds=0.5*SCALE);store.claim(cap,"worker")
     deadline=store.validate(cap,"worker")["deadline"]
-    db.advance(0.2)
+    db.advance(0.2*SCALE)
     assert store.renew(cap)==deadline
-    db.advance(0.4)
+    db.advance(0.4*SCALE)
     with pytest.raises(LeaseError):store.validate(cap,"worker")
     assert store.expire()==[cap["id"]]
 
