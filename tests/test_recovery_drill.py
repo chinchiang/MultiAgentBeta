@@ -87,6 +87,26 @@ def test_integration_shares_only_public_key_ciphertext_and_digest():
     assert gate["run"] == 'test "$RESULT" = success'
 
 
+def test_the_recovery_drill_waits_and_asks_again_when_its_own_upload_is_not_listed_yet():
+    # The artifact service can answer "Artifact not found" for an upload that finished the same second (PR #241, run
+    # 51963639396): the first download may fail, and only then the job waits and downloads once more.
+    import yaml
+
+    steps = yaml.safe_load(Path(".github/workflows/integration.yml").read_text(encoding="utf-8"))["jobs"]["docker"]["steps"]
+    name = "recovery-${{ github.run_id }}-${{ github.run_attempt }}"
+    upload = next(i for i, s in enumerate(steps) if s.get("uses", "").startswith("actions/upload-artifact@") and s["with"]["name"] == name)
+    downloads = [i for i, s in enumerate(steps) if s.get("uses", "").startswith("actions/download-artifact@") and s["with"]["name"] == name]
+    restore = next(i for i, s in enumerate(steps) if "recovery-drill.sh restore" in s.get("run", ""))
+    first, second = downloads
+    assert upload < first < second < restore
+    assert steps[first]["continue-on-error"] is True
+    failed = f"steps.{steps[first]['id']}.outcome == 'failure'"
+    waits = [s for s in steps[first + 1:second] if "sleep" in s.get("run", "")]
+    assert len(waits) == 1 and waits[0]["if"] == failed
+    assert steps[second]["if"] == failed and "continue-on-error" not in steps[second]
+    assert steps[first]["uses"] == steps[second]["uses"] and steps[first]["with"] == steps[second]["with"]
+
+
 def test_isolated_recovery_receipt_requires_independent_handoff_and_fencing():
     import runpy
 
