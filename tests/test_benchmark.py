@@ -127,6 +127,18 @@ def test_an_adjudicated_alias_counts_as_the_gold_issue_it_names():
     assert alias_only["unadjudicated_ids"] == []
 
 
+def test_an_adjudicated_alias_of_a_decoy_counts_as_one_false_positive():
+    # matches_negative adds "bandit:b307" to negative_ids as another name for the decoy "safe-eval".
+    gold = {"positive_ids": ["sqli"], "negative_ids": ["bandit:b307", "safe-eval"]}
+    aliases = {"bandit:b307": "safe-eval"}
+    both = compute_metrics(["sqli", "bandit:b307", "safe-eval"], [], [["sqli"], ["sqli"]], gold, True, aliases)
+    assert (both["tp"], both["fp"], both["precision"]) == (1, 1, .5)
+    alias_only = compute_metrics(["sqli", "bandit:b307"], [], [["sqli"], ["sqli", "bandit:b307"]], gold, True, aliases)
+    assert (alias_only["fp"], alias_only["precision"]) == (1, .5)
+    assert alias_only["unadjudicated_ids"] == [] and alias_only["review_unadjudicated_ids"] == []
+    assert alias_only["supported_retention"] == 1.0
+
+
 def test_the_summary_reports_how_much_of_what_reviews_found_each_arm_kept():
     arms = run_benchmark(repetitions=3)["summary"]["arms"]
     # The union keeps everything a review found; the synthetic debate is built to drop some; one review has nothing to compare.

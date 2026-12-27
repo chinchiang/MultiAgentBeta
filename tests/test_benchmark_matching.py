@@ -217,6 +217,28 @@ def test_matches_verdicts_require_a_consistent_gold_reference(tmp_path):
                                                _adjudication(tmp_path, "bob", worksheet, broken)])
 
 
+def test_findings_adjudicated_as_a_decoy_count_as_that_one_false_positive(tmp_path):
+    dataset, records, report, worksheet = _mini_with_worksheet(tmp_path)
+    decisions = [{"sample_id": entry["sample_id"], "finding_id": finding["finding_id"],
+                  "verdict": "matches_negative", "matched_gold_id": f"{entry['sample_id']}:neg"}
+                 for entry in worksheet["samples"] for finding in entry["unknown_findings"]]
+    _, updated_records, _ = apply_adjudications(
+        dataset, records, [_adjudication(tmp_path, "alice", worksheet, decisions),
+                           _adjudication(tmp_path, "bob", worksheet, decisions)])
+    # Model a reports unknown-1 and unknown-2, model b unknown-1 and the decoy itself: all name the one decoy.
+    by_arm = {row["arm"]: row["preview_metrics"] for row in updated_records if row["preview_metrics"]}
+    assert (by_arm["single_a"]["fp"], by_arm["single_a"]["precision"]) == (1, .5)
+    assert (by_arm["single_b"]["fp"], by_arm["single_b"]["precision"]) == (1, .5)
+    assert by_arm["single_c"]["fp"] == 0
+    assert all(m["fp"] <= 1 and not m["unadjudicated_ids"] for m in by_arm.values())
+    # unknown-2 may name unknown-1, decided before it, which names the decoy: the chain still ends at one decoy.
+    chained = [dict(decision, matched_gold_id=f"{decision['sample_id']}:unknown-1") if decision["finding_id"].endswith("unknown-2")
+               else decision for decision in decisions]
+    _, chained_records, _ = apply_adjudications(
+        dataset, records, [_adjudication(tmp_path, "alice", worksheet, chained), _adjudication(tmp_path, "bob", worksheet, chained)])
+    assert [row["preview_metrics"] for row in chained_records] == [row["preview_metrics"] for row in updated_records]
+
+
 def test_reviewer_names_are_normalized_before_dedup(tmp_path):
     dataset, records, report, worksheet = _mini_with_worksheet(tmp_path)
     full = _all_decisions(worksheet, "new_positive")
