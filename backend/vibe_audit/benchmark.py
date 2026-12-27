@@ -125,8 +125,9 @@ def traditional_ast(input_data):
 
 
 def compute_metrics(final_ids, reproduced_ids, independent_reviews, gold, completed, aliases=None):
-    # A matches_positive adjudication keeps its finding ID in positive_ids as another name for a gold issue; counting
-    # the two names apart would score one issue as two, so every ID is first read as the gold ID it names.
+    # A matches_positive (matches_negative) adjudication keeps its finding ID in positive_ids (negative_ids) as another
+    # name for a gold issue (decoy); counting the two names apart would score one as two, so every ID is first read as
+    # the gold ID it names.
     aliases = aliases or {}
     def canonical(ids):
         return {aliases.get(f, f) for f in ids}
