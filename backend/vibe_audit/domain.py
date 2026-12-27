@@ -59,7 +59,8 @@ class ModelProfile(StrictModel):
     max_output_tokens: int = Field(default=3000, ge=256, le=32768)
     timeout_seconds: int = Field(default=60, ge=5, le=1800)
     prompt_version: str = Field(default="v2", min_length=1, max_length=80)
-    # A fallback Agent answers for the Agents named here when one of them refuses or is truncated, and for no other failure.
+    # A fallback Agent answers for the Agents named here when one of them refuses, is truncated or gives no answer on any
+    # attempt (answers.FALLBACK_CODES), and for no other failure.
     fallback_for: list[str] = Field(default_factory=list, max_length=20)
 
     @field_validator("credential_env")

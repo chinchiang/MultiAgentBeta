@@ -579,8 +579,8 @@ export function CreateForm({
                           </div>
                           <small>
                             {t(
-                              "只在這些 Agent 拒答或輸出被截斷時代答，並記在報告的能力限制；其他失敗照常停止。審查員的備援須是其他審查員沒用的模型家族。",
-                              "Answers only when one of these agents refuses or is truncated, and the report records it under capability limits; any other failure still stops the run. A reviewer's fallback must be a family no other reviewer uses.",
+                              "只在這些 Agent 拒答、輸出被截斷或每次都沒有回答時代答，並記在報告的能力限制；其他失敗照常停止。審查員的備援須是其他審查員沒用的模型家族。",
+                              "Answers only when one of these agents refuses, is truncated or gives no answer on any attempt, and the report records it under capability limits; any other failure still stops the run. A reviewer's fallback must be a family no other reviewer uses.",
                             )}
                           </small>
                         </div>
