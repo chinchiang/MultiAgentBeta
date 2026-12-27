@@ -118,7 +118,7 @@ describe('CreateForm', () => {
     expect(zh).toHaveLength(4);
     for (const field of zh) {
       expect(field.value).toBe('3000');
-      expect(field.closest('label')?.textContent).toContain('推理模型建議 8000 以上，並調高 token 預算');
+      expect(field.closest('label')?.textContent).toContain('推理模型建議 8000 以上，並調高「執行預算」的「模型 token 上限」');
     }
     unmount();
     setLang('en');
@@ -127,7 +127,8 @@ describe('CreateForm', () => {
     const en = screen.getAllByLabelText(/Output token limit per call/) as HTMLInputElement[];
     expect(en).toHaveLength(4);
     for (const field of en) {
-      expect(field.closest('label')?.textContent).toContain('Reasoning models need 8000 or more, with a larger token budget');
+      expect(field.value).toBe('3000');
+      expect(field.closest('label')?.textContent).toContain('8000 or more is recommended for reasoning models, with a larger "Model token limit" under "Run budget"');
     }
   });
 

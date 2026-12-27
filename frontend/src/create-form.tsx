@@ -588,8 +588,8 @@ export function CreateForm({
                       <Field
                         label={t("單次輸出 token 上限", "Output token limit per call")}
                         hint={t(
-                          "推理模型建議 8000 以上，並調高 token 預算：隱藏的推理也算在上限內，預設的 3000 會被截斷。",
-                          "Reasoning models need 8000 or more, with a larger token budget: their hidden reasoning counts against the limit, and the default 3000 truncates them.",
+                          "推理模型建議 8000 以上，並調高「執行預算」的「模型 token 上限」。",
+                          '8000 or more is recommended for reasoning models, with a larger "Model token limit" under "Run budget".',
                         )}
                       >
                         <input
