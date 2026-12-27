@@ -8,6 +8,7 @@
 - 更新 v0.2.2 公開下載驗收與回復演練紀錄。
 - integration CI 的復原演練在 docker job 上傳加密備份後立刻下載；artifact 服務偶爾在同一秒查不到剛完成的上傳（PR #241 的 run 51963639396 因此失敗）。現在第一次下載失敗時等 30 秒再下載一次，第二次也失敗才讓 job 失敗；等待計入 RTO（上限 180 秒，平常約 6 秒）。`tests/test_recovery_drill.py` 檢查這個結構。
 - `scripts/retry-rate-limited.sh` 在 BuildKit 回報 digest mismatch（`ADD --checksum` 下載到的內容與鎖定的雜湊不同）時也會重試：PR #244 的 ZAP 建置曾因此失敗，同一個固定 commit 的檔案前後下載都與鎖定雜湊相符。每次重試仍檢查鎖定的雜湊，不會接受其他內容；持續對不上可能不是暫時性問題，所以最多 3 次、不改用 Docker Hub 鏡像，最後訊息寫明「可能不是暫時性問題」。限流照舊最多 6 次。
+- 模型回覆完全沒有內容時（Gemini 3.8 Flash 會間歇回傳空回答，#238），`ModelAnswers` 不再把它當成格式錯誤：不加「未通過驗證」的重試提示、原樣再問一次，事件記為沒有回答；每次都空就以新的錯誤代碼 `empty_response`（「模型每次嘗試都沒有回答」）結束，原本是 `schema_validation`。嘗試次數與預留額度不變。
 
 ## [0.2.3]
 
@@ -104,6 +105,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - Document public download verification and the v0.2.2 recovery rehearsal.
 - Integration CI's recovery drill downloads its encrypted backup right after the docker job uploads it, and the artifact service occasionally cannot list an upload in the same second it finished (PR #241's run 51963639396 failed so). A failed first download now waits 30 seconds and downloads once more, and only a second failure fails the job; the wait counts toward the RTO (180-second limit, usually about 6 seconds). `tests/test_recovery_drill.py` checks the structure.
 - `scripts/retry-rate-limited.sh` also tries again when BuildKit reports a digest mismatch (an `ADD --checksum` download whose bytes differ from the pinned digest): PR #244's ZAP build failed so on a file pinned at a fixed commit that downloaded with the pinned digest before and after. Every try still checks the pinned digest, so no other bytes are accepted; a mismatch that persists may not be transient, so it gets at most 3 tries, never switches to the Docker Hub mirror, and its last message says it may not be transient. Rate limits still get up to 6.
+- When a model reply has no content at all (Gemini 3.8 Flash intermittently returns empty replies, #238), `ModelAnswers` no longer treats it as a format error: it asks again unchanged, with no "did not validate" hint, and records that the Agent returned no answer; empty every time, the answer ends with the new error code `empty_response` ("Model returned no answer on any attempt") instead of `schema_validation`. Attempts and reservations are unchanged.
 
 ## [0.2.3]
 
