@@ -324,6 +324,21 @@ def test_a_reply_with_no_completion_at_all_counts_as_an_empty_attempt():
     assert all(step["empty_attempts"] == list(range(1, step["model_calls"] + 1)) for step in gemini)
 
 
+def test_a_send_the_port_says_never_left_is_not_an_attempt():
+    # LiteLLMPort raises "no request was sent" when the endpoint cannot be reached: measured as nothing, not as no empties.
+    from fakes import FakePort
+    from vibe_audit.providers import ProviderError
+    def answer(profile, messages, schema):
+        if profile["id"] == "reviewer-b":
+            raise ProviderError("Model endpoint could not be reached; no request was sent", code="endpoint_unavailable",
+                                usage={"model_calls": 1, "tokens": 0, "tokens_known": True}, sent=False)
+        return findings("ast:eval:app.py:2")
+    report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY, model_port=FakePort(answer=answer))
+    gemini = [o["response"] for r in report["records"] for o in r["observations"] if o["model_alias"] == "b"]
+    assert gemini and all(step["reason"] == "Provider blocked or failed: endpoint_unavailable" for step in gemini if step["model_calls"])
+    assert all("empty_attempts" not in step for step in gemini)
+
+
 def test_a_step_that_failed_before_sending_anything_records_no_empty_attempts():
     from fakes import FakePort
     from vibe_audit.providers import ProviderError

@@ -326,8 +326,11 @@ class _AttemptLog:
         try:
             result = await self.port.send(profile, messages, **kwargs)
         except ProviderError as exc:
-            # A reply with no completion at all is raised by the port itself (LiteLLMPort), not returned without content.
-            if getattr(exc, "code", None) == "empty_response":
+            if getattr(exc, "sent", None) is False:
+                # The port knows nothing left the controller (endpoint unreachable, refused before dispatch): no attempt.
+                self.log["sends"] -= 1
+            elif getattr(exc, "code", None) == "empty_response":
+                # A reply with no completion at all is raised by the port itself (LiteLLMPort), not returned without content.
                 self.log["empty"].append(self.log["sends"])
             raise
         if no_answer(result.content):

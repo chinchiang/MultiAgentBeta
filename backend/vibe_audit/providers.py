@@ -50,10 +50,12 @@ _TOKENIZERS = {
 class ProviderError(RuntimeError):
     """Safe public error: never embeds provider response bodies or credentials."""
 
-    def __init__(self, message: str, *, code: str = "provider_error", usage: dict | None = None):
+    def __init__(self, message: str, *, code: str = "provider_error", usage: dict | None = None, sent: bool | None = None):
         super().__init__(message)
         self.code = code
         self.usage = usage or {"model_calls": 0, "tokens": 0, "tokens_known": True}
+        # False when the port knows no request left the controller; None when it cannot say.
+        self.sent = sent
 
 
 class _NotSent(ProviderError):
@@ -547,11 +549,16 @@ class LiteLLMPort:
         _load_litellm()
 
     async def send(self, profile: dict, messages: list[dict], *, schema: dict, output_limit: int, timeout: float, policy: dict):
-        endpoint, origin, credential = _validate_profile(profile, policy)
-        limit = profile.get("max_output_tokens", 3000)
-        if type(limit) is not int or not 1 <= limit <= 32768:
-            raise ProviderError("max_output_tokens must be between 1 and 32768", code="invalid_profile")
-        library = _load_litellm()
+        try:
+            endpoint, origin, credential = _validate_profile(profile, policy)
+            limit = profile.get("max_output_tokens", 3000)
+            if type(limit) is not int or not 1 <= limit <= 32768:
+                raise ProviderError("max_output_tokens must be between 1 and 32768", code="invalid_profile")
+            library = _load_litellm()
+        except ProviderError as exc:
+            # Refused before any transport existed: no request was sent.
+            exc.sent = False
+            raise
         usage = {"model_calls": 1, "tokens": 0, "prompt_tokens": 0, "completion_tokens": 0, "tokens_known": True}
         try:
             response = await asyncio.wait_for(_invoke(library, profile, endpoint, origin, credential, messages, output_limit, timeout, schema), timeout=timeout + 1)
@@ -561,7 +568,7 @@ class LiteLLMPort:
             if (unsent := _not_sent(exc)) is not None:
                 # Nothing reached the provider, so this attempt is known to cost nothing.
                 message = "Model endpoint could not be reached" if unsent.code == "endpoint_unavailable" else str(unsent)
-                raise ProviderError(message + "; no request was sent", code=unsent.code, usage=usage.copy()) from None
+                raise ProviderError(message + "; no request was sent", code=unsent.code, usage=usage.copy(), sent=False) from None
             filtered = _filtered_reply(exc)
             if filtered is not None:
                 # A complete reply the SDK could not convert because the provider filtered it: metered from its own usage.
