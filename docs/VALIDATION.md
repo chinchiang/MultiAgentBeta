@@ -11,7 +11,7 @@
 - 各組的 `supported_retention`；
 - `empty_attempts_by_model`：依模型數出實際送出的步驟中，有幾次嘗試是空回答。run13 起才有，因為要等 #253。
 
-- **設定**：run12、run13 用 v3。run14、run15 用 v4：v3 再加上 Gemini 的 `max_output_tokens: 12000`（#256），實際約以每步公平上限 10,400 送出。
+- **設定**：run12、run13 用 v3。run14、run15 用 v4：v3 再加上 Gemini 的 `max_output_tokens: 12000`（#256），實際約以每步公平上限 10,400 送出（#250 實測 test-notes 為 10,359～10,503）。
 - **用量**：四輪共 338 次模型呼叫，引擎記帳 1,824,160 tokens。其中 1,000,000 是 run14 的 GLM：那 14 步沒有任何請求送到上游，因為用量不明，依規則每步以整步額度保守記帳。
 
 | 輪次 | 程式 | 設定 | 完成 | 呼叫 | tokens | 牆鐘 |
@@ -42,10 +42,10 @@ Gemini 3.8 Flash 的空回答與截斷（每輪送出 18 步）：
 | run14 | v4 | 26 | 13 | 50% | 5 | 0 |
 | run15 | v4 | 22 | 4 | 18% | 0 | 0 |
 
-- **Gemini 空回答的比例隨時段變化很大**：run13～run15 每次嘗試的空回答比例在 18%～50% 之間，合計 29/73 = 40%。run14 與 run15 的程式、設定、參數都相同，開始時間只相隔 37 分鐘，比例卻是 50% 與 18%，所以比例跟輸出上限無關。空回答都是回覆內容為空、照 #242 再問一次的那一種。run13～run15 中，Opus、GLM 與 debate 的空回答都是 0。在完整評估流程中，#258 起，Gemini 審查員設定的備援會在兩次都空時代答；live benchmark 沒有設定備援，所以這些步驟照樣被擋下。
-- **Gemini 截斷**：run13 有 1 步在預設的 3000 被截斷。run13～run15 中，test-notes 第一次就完成的步驟，輸出約為 3000 的 61%～95%（記帳扣掉約 920 的輸入估算）。v4 下 run14、run15 共 36 步都沒有截斷。
-- **run14 的 GLM 資料無效**：執行期間操作者主機到內部網路的連線中斷，loopback 轉發程式解析不到閘道，14 個 GLM 請求都由它自己回 HTTP 500，沒有送到 GLM。single_c、異質組與 debate 都沒有完成任何工作。run15 在網路恢復後重跑，跑之前先確認轉發程式連得到上游；這一輪 42/42 完成，GLM 18 步都有回答，沒有截斷。
-- **debate**：`supported_retention` 在 run12、run13 是 0.85，run15 是 0.833；丟掉的是 test-notes 的 open-redirect 與 function-authorization。異質組與同模型重複組都是 1.0。command-injection：test-cart 都沒有回報，test-notes 每次都有回報，四輪都一樣。
+- **Gemini 空回答的比例隨時段變化很大**：run13～run15 每次嘗試的空回答比例在 18%～50% 之間，合計 29/73 = 40%。run14 與 run15 的程式、設定、參數都相同，開始時間只相隔 37 分鐘，比例卻是 50% 與 18%。比例看來不受輸出上限影響，這是推論：只差在 Gemini 輸出上限的 run13（v3，48%）與 run14（v4，50%）比例相近。空回答都是回覆內容為空、照 #242 再問一次的那一種（#246 的 [run13](https://github.com/chinchiang/MultiAgentBeta/issues/246#issuecomment-8115810670)、[run14](https://github.com/chinchiang/MultiAgentBeta/issues/246#issuecomment-8118247372)、[run15](https://github.com/chinchiang/MultiAgentBeta/issues/246#issuecomment-8119077437) 留言）。Opus 在 run13～run15、GLM 與 debate 在 run13、run15 的空回答都是 0；run14 的 GLM 沒有請求送到上游，debate 一步都沒有送出，所以沒有量到。在完整評估流程中，#258 起，Gemini 審查員設定的備援會在兩次都空時代答；live benchmark 沒有設定備援，所以這些步驟照樣被擋下。
+- **Gemini 截斷**：run13 有 1 步在預設的 3000 被截斷。run13～run15 中，test-notes 第一次就完成的步驟，輸出約為 3000 的 61%～95%（記帳扣掉約 920 的輸入估算；各輪記帳範圍見 #256 的內文與 [run14](https://github.com/chinchiang/MultiAgentBeta/issues/256#issuecomment-8118246892)、[run15](https://github.com/chinchiang/MultiAgentBeta/issues/256#issuecomment-8119077080) 留言）。v4 下 run14、run15 共 36 步都沒有截斷。
+- **run14 的 GLM 資料無效**：執行期間操作者主機到內部網路的連線中斷，loopback 轉發程式解析不到閘道，14 個 GLM 請求都由它自己回 HTTP 500，沒有送到 GLM。single_c、異質組與 debate 都沒有完成任何工作。run15 在網路恢復後重跑，跑之前先確認轉發程式連得到上游（#256 的 [run15](https://github.com/chinchiang/MultiAgentBeta/issues/256#issuecomment-8119077080) 留言）；這一輪 42/42 完成，GLM 18 步都有回答，沒有截斷。
+- **debate**：`supported_retention` 在 run12、run13 是 0.85，run15 是 0.833；丟掉的是 test-notes 的 open-redirect 與 function-authorization（#246 的 [run12](https://github.com/chinchiang/MultiAgentBeta/issues/246#issuecomment-8112787205)、[run13](https://github.com/chinchiang/MultiAgentBeta/issues/246#issuecomment-8115810670) 留言，#256 的 [run15](https://github.com/chinchiang/MultiAgentBeta/issues/256#issuecomment-8119077080) 留言）。異質組與同模型重複組都是 1.0。command-injection：test-cart 都沒有回報，test-notes 每次都有回報，run12、run13、run15 都一樣（出處同上）。
 
 ## 2026-12-26 live 比較評估的真模型校準
 
@@ -320,7 +320,7 @@ Four more runs (run12–run15) follow the previous section, with the same datase
 - each arm's `supported_retention`;
 - `empty_attempts_by_model`: per model, the attempts that came back with no answer, over the steps actually sent. It is present from run13, since it needs #253.
 
-- **Configs**: run12 and run13 used v3. run14 and run15 used v4: v3 plus Gemini `max_output_tokens: 12000` (#256), sent at each step's fair limit of about 10,400.
+- **Configs**: run12 and run13 used v3. run14 and run15 used v4: v3 plus Gemini `max_output_tokens: 12000` (#256), sent at each step's fair limit of about 10,400 (#250 measured 10,359–10,503 on test-notes).
 - **Usage**: 338 model calls and 1,824,160 engine-charged tokens over the four runs. 1,000,000 of them are run14's GLM: none of those 14 steps' requests reached upstream, and with the usage unknown the rules charged each step its whole allocation.
 
 | Run | Code | Config | Completed | Calls | Tokens | Wall clock |
@@ -351,10 +351,10 @@ Gemini 3.8 Flash's empty replies and truncation (18 steps sent each run):
 | run14 | v4 | 26 | 13 | 50% | 5 | 0 |
 | run15 | v4 | 22 | 4 | 18% | 0 | 0 |
 
-- **Gemini's empty-reply rate varies widely over time**: from run13 to run15 its per-attempt rate ranged from 18% to 50%, 29 of 73 in all. run14 and run15 ran the same code, config and arguments, starting only 37 minutes apart, yet scored 50% and 18%, so the rate does not depend on the output limit. Every empty reply was empty content, asked again under #242. Opus, GLM and debate had none in run13–run15. In the full assessment, since #258 a fallback configured for a Gemini reviewer answers when both attempts are empty; the live benchmark configures no fallback, so those steps are still blocked.
-- **Gemini truncation**: in run13 one step was truncated at the default 3000. Across run13–run15, the test-notes steps that completed on the first attempt produced about 61%–95% of 3000 (estimated as charged tokens less about 920 of input). Under v4, none of the 36 steps in run14 and run15 was truncated.
-- **run14's GLM data is invalid**: the operator host's link to the internal network went down during the run, so the loopback forwarder could not resolve the gateway and answered all 14 GLM requests with HTTP 500 itself; none reached GLM. single_c, the heterogeneous arm and debate completed no job. run15 reran it once the network was back, after checking that the forwarder could reach upstream; it completed 42/42, and GLM answered all 18 steps without truncation.
-- **Debate**: `supported_retention` was 0.85 in run12 and run13 and 0.833 in run15, dropping test-notes' open-redirect and function-authorization. The heterogeneous and same-model arms scored 1.0. Command-injection was never reported on test-cart and always reported on test-notes, in all four runs.
+- **Gemini's empty-reply rate varies widely over time**: from run13 to run15 its per-attempt rate ranged from 18% to 50%, 29 of 73 (40%) in all. run14 and run15 ran the same code, config and arguments, starting only 37 minutes apart, yet scored 50% and 18%. The rate appears not to depend on the output limit; this is an inference from run13 (v3, 48%) and run14 (v4, 50%), which differ only in Gemini's output limit, scoring alike. Every empty reply was empty content, asked again under #242 (#246's [run13](https://github.com/chinchiang/MultiAgentBeta/issues/246#issuecomment-8115810670), [run14](https://github.com/chinchiang/MultiAgentBeta/issues/246#issuecomment-8118247372) and [run15](https://github.com/chinchiang/MultiAgentBeta/issues/246#issuecomment-8119077437) comments). Opus had none in run13–run15, and GLM and debate none in run13 and run15; in run14 no GLM request reached upstream and debate sent no step, so neither was measured. In the full assessment, since #258 a fallback configured for a Gemini reviewer answers when both attempts are empty; the live benchmark configures no fallback, so those steps are still blocked.
+- **Gemini truncation**: in run13 one step was truncated at the default 3000. Across run13–run15, the test-notes steps that completed on the first attempt produced about 61%–95% of 3000 (estimated as charged tokens less about 920 of input; each run's charged range is in #256's body and its [run14](https://github.com/chinchiang/MultiAgentBeta/issues/256#issuecomment-8118246892) and [run15](https://github.com/chinchiang/MultiAgentBeta/issues/256#issuecomment-8119077080) comments). Under v4, none of the 36 steps in run14 and run15 was truncated.
+- **run14's GLM data is invalid**: the operator host's link to the internal network went down during the run, so the loopback forwarder could not resolve the gateway and answered all 14 GLM requests with HTTP 500 itself; none reached GLM. single_c, the heterogeneous arm and debate completed no job. run15 reran it once the network was back, after checking that the forwarder could reach upstream (#256's [run15](https://github.com/chinchiang/MultiAgentBeta/issues/256#issuecomment-8119077080) comment); it completed 42/42, and GLM answered all 18 steps without truncation.
+- **Debate**: `supported_retention` was 0.85 in run12 and run13 and 0.833 in run15, dropping test-notes' open-redirect and function-authorization (#246's [run12](https://github.com/chinchiang/MultiAgentBeta/issues/246#issuecomment-8112787205) and [run13](https://github.com/chinchiang/MultiAgentBeta/issues/246#issuecomment-8115810670) comments, #256's [run15](https://github.com/chinchiang/MultiAgentBeta/issues/256#issuecomment-8119077080) comment). The heterogeneous and same-model arms scored 1.0. Command-injection was never reported on test-cart and always reported on test-notes in run12, run13 and run15 (same sources).
 
 ## 2026-12-26 Real-Model Calibration of the Live Comparison
 
