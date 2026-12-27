@@ -53,6 +53,12 @@ def upper_bound(instruction, payload, response_schema, output_limit):
     return len(request.encode()) + len(SYSTEM.encode()) + output_limit + RESERVATION_MARGIN
 
 
+def no_answer(content):
+    """Whether a reply holds no answer at all: no content, or only whitespace. Nothing to correct, so it is asked again
+    unchanged (#238), and the live benchmark counts the attempts that got one (#246)."""
+    return content is None or isinstance(content, str) and not content.strip()
+
+
 def reservation(instruction, payload, response_schema, output_limit):
     """What one attempt at this question holds in tokens before it is sent: the estimated tokens of the request and
     SYSTEM, the output limit (already in tokens) and a fixed margin for the message framing and a retry's hint."""
@@ -249,7 +255,7 @@ class ModelAnswers:
                 pending = 0  # pragma: no mutate
                 if self.overdrawn(budget):
                     raise ProviderError("Provider-reported usage exceeded token budget; further calls stopped", code="budget_exhausted")
-                empty = result.content is None or isinstance(result.content, str) and not result.content.strip()
+                empty = no_answer(result.content)
                 answered = answered or not empty
                 if empty and attempt + 1 == MAX_ATTEMPTS and not answered:
                     raise ProviderError("Model returned no answer on any attempt", code="empty_response")

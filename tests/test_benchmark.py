@@ -264,6 +264,121 @@ def test_every_live_model_is_told_to_name_an_ast_finding_only_by_its_locator():
     assert port.calls and all(AST_ONLY_RULE in json.dumps(call["messages"], ensure_ascii=False) for call in port.calls)
 
 
+def test_each_live_step_records_which_of_its_attempts_got_no_answer():
+    # A step that answered on its second call looked the same whether the first was empty or invalid (#246).
+    from fakes import FakePort, reply
+    sent = {"reviewer-b": 0}
+    # b's calls in turn: empty then answered, answered at once, then empty twice; jobs run one after another.
+    script = [None, "ok", "ok", None, None]
+    def answer(profile, messages, schema):
+        if profile["id"] != "reviewer-b":
+            return findings("ast:eval:app.py:2")
+        sent["reviewer-b"] += 1
+        content = script[(sent["reviewer-b"] - 1) % len(script)]
+        return findings("ast:eval:app.py:2") if content else reply(content=None)
+    report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY, model_port=FakePort(answer=answer))
+    observations = [o for r in report["records"] for o in r["observations"]]
+    gemini = [o["response"] for o in observations if o["model_alias"] == "b" and o["response"]["model_calls"] > 0]
+    assert {tuple(step["empty_attempts"]) for step in gemini} == {(1,), (), (1, 2)}
+    for step in gemini:
+        empty_every_time = step["empty_attempts"] == [1, 2]
+        assert (step["status"] == "blocked") == empty_every_time
+        assert (step["reason"] == "Provider blocked or failed: empty_response") == empty_every_time
+        assert step["model_calls"] == (1 if step["empty_attempts"] == [] else 2)
+    others = [o["response"] for o in observations if o["model_alias"] in "ac" and o["response"]["model_calls"] > 0]
+    assert others and all(step["empty_attempts"] == [] for step in others)
+    # Nothing was asked of these, so nothing was measured: the field is absent, not an empty list.
+    unasked = [o["response"] for o in observations if o["model_alias"] == "traditional" or o["response"]["model_calls"] == 0]
+    assert unasked and all("empty_attempts" not in step for step in unasked)
+
+
+@pytest.mark.parametrize("mode", ["synthetic", "local_tools"])
+def test_a_benchmark_that_asks_no_model_records_no_empty_attempts(mode):
+    # Nothing is sent in these modes, so nothing is measured: the field stays out, and the committed results with it.
+    report = run_benchmark(mode=mode, repetitions=1)
+    steps = [o["response"] for r in report["records"] for o in r["observations"]]
+    assert steps and all("empty_attempts" not in step for step in steps)
+
+
+def test_an_empty_attempt_is_kept_when_the_step_then_runs_out_of_time():
+    # Gemini answering nothing and then thinking past the step's time is the case #246 is after: the timeout must not
+    # erase that the first attempt was empty.
+    import asyncio
+    from fakes import FakePort, reply
+    sent = {"b": 0}
+    def answer(profile, messages, schema):
+        if profile["id"] != "reviewer-b":
+            return findings("ast:eval:app.py:2")
+        sent["b"] += 1
+        return reply(content=None) if sent["b"] == 1 else (asyncio.sleep(3600) if sent["b"] == 2 else findings("ast:eval:app.py:2"))
+    report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY | {"max_seconds": 4},
+                           model_port=FakePort(answer=answer))
+    first = next(o["response"] for r in report["records"] for o in r["observations"] if o["model_alias"] == "b")
+    assert first["status"] == "blocked" and "timed out" in first["reason"]
+    assert first["empty_attempts"] == [1]
+
+
+def test_a_reply_with_no_completion_at_all_counts_as_an_empty_attempt():
+    # LiteLLMPort raises empty_response itself when a reply has no choices (providers.py), so no content ever comes back.
+    from fakes import FakePort
+    from vibe_audit.providers import ProviderError
+    def answer(profile, messages, schema):
+        if profile["id"] == "reviewer-b":
+            raise ProviderError("Provider returned no completion", code="empty_response", usage={"tokens": 900})
+        return findings("ast:eval:app.py:2")
+    report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY, model_port=FakePort(answer=answer))
+    gemini = [o["response"] for r in report["records"] for o in r["observations"] if o["model_alias"] == "b" and o["response"]["model_calls"] > 0]
+    assert gemini and all(step["reason"] == "Provider blocked or failed: empty_response" for step in gemini)
+    # ModelAnswers does not ask again after a provider error, so each such step is one call, and that call was empty.
+    assert all((step["model_calls"], step["empty_attempts"]) == (1, [1]) for step in gemini)
+
+
+def test_a_send_the_port_says_never_left_is_not_an_attempt():
+    # LiteLLMPort raises "no request was sent" when the endpoint cannot be reached: measured as nothing, not as no empties.
+    from fakes import FakePort
+    from vibe_audit.providers import ProviderError
+    def answer(profile, messages, schema):
+        if profile["id"] == "reviewer-b":
+            raise ProviderError("Model endpoint could not be reached; no request was sent", code="endpoint_unavailable",
+                                usage={"model_calls": 1, "tokens": 0, "tokens_known": True}, sent=False)
+        return findings("ast:eval:app.py:2")
+    report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY, model_port=FakePort(answer=answer))
+    gemini = [o["response"] for r in report["records"] for o in r["observations"] if o["model_alias"] == "b"]
+    assert gemini and all(step["reason"] == "Provider blocked or failed: endpoint_unavailable" for step in gemini if step["model_calls"])
+    assert all("empty_attempts" not in step for step in gemini)
+
+
+def test_a_step_that_failed_before_sending_anything_records_no_empty_attempts():
+    from fakes import FakePort
+    from vibe_audit.providers import ProviderError
+    port = FakePort(answer=lambda profile, messages, schema: findings(), refuse=ProviderError("Denied before sending", code="policy_denied"))
+    report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY, model_port=port)
+    steps = [o["response"] for r in report["records"] for o in r["observations"] if o["model_alias"] != "traditional"]
+    assert port.calls == [] and steps and all(step["status"] == "blocked" for step in steps)
+    assert all("empty_attempts" not in step for step in steps)
+
+
+@pytest.mark.parametrize("log", [{"sends": 1, "empty": 1}, {"sends": 1, "empty": [0]}, {"sends": 1, "empty": [1, 1]},
+                                 {"sends": 1, "empty": [2]}, {"sends": "1", "empty": []}, None])
+def test_a_custom_runner_that_keeps_a_malformed_attempt_log_still_has_its_answer_scored(log):
+    # The attempt log is the runner's to keep; one that makes no sense is dropped, never a reason to lose the answer or
+    # the whole benchmark.
+    async def models(profile, system, payload, policy):
+        if log is None:
+            policy.pop("attempt_log", None)
+        else:
+            policy["attempt_log"].clear()
+            policy["attempt_log"].update(log)
+        return {"data": {"finding_ids": ["ast:eval:app.py:2"], "rationale": "Injected runner, not a real model result"},
+                # A runner's own empty_attempts in what it returns is not read: the step owns the log (#253 review), so
+                # this None must neither be recorded nor turn the validated answer into a blocked step.
+                "usage": {"tokens": 100, "model_calls": 1}, "empty_attempts": None}
+    report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY, model_runner=models,
+                           tool_runner=None)
+    steps = [o["response"] for r in report["records"] for o in r["observations"] if o["model_alias"] != "traditional"]
+    assert steps and all(step["status"] == "completed" and "empty_attempts" not in step for step in steps)
+
+
 def test_a_question_the_longest_arms_step_cannot_hold_twice_is_blocked_unsent_in_every_arm():
     from fakes import FakePort
     port = FakePort(answer=lambda profile, messages, schema: findings())

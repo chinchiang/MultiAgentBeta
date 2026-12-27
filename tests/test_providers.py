@@ -166,7 +166,7 @@ async def test_credentials_never_name_the_tools_own_settings(profile, policy, fa
     profile["credential_env"] = name
     with pytest.raises(providers.ProviderError) as err:
         await send(profile, policy)
-    assert err.value.code == "invalid_credential_reference"
+    assert err.value.code == "invalid_credential_reference" and err.value.sent is False
     assert fake_provider[0] == []
 
 
@@ -179,12 +179,14 @@ async def test_failures_before_dispatch_cost_nothing_and_keep_usage_known(policy
     with pytest.raises(providers.ProviderError) as err:
         await send(profile, policy)
     assert err.value.code == "unsupported_parameter" and err.value.usage["tokens_known"] is True
+    # The port says so outright: a caller counting attempts (the live benchmark, #246) must not count this one.
+    assert err.value.sent is False
     assert "temperature" in str(err.value) and "no request was sent" in str(err.value)
     # Leaving temperature empty uses the model default and gets as far as the (closed) endpoint.
     profile["temperature"] = None
     with pytest.raises(providers.ProviderError) as err:
         await send(profile, policy)
-    assert err.value.code == "endpoint_unavailable" and err.value.usage["tokens_known"] is True
+    assert err.value.code == "endpoint_unavailable" and err.value.usage["tokens_known"] is True and err.value.sent is False
     # A policy denial of the resolved address is not a billed attempt either.
     monkeypatch.setenv("VIBEAUDIT_TEST_KEY", "synthetic-test-key")
     monkeypatch.setenv("VIBEAUDIT_MODEL_CREDENTIAL_ORIGINS", "VIBEAUDIT_TEST_KEY=https://10.0.0.5")
@@ -192,7 +194,7 @@ async def test_failures_before_dispatch_cost_nothing_and_keep_usage_known(policy
     policy.update(data_policy="cloud_allowed", allowed_model_origins=["https://10.0.0.5"])
     with pytest.raises(providers.ProviderError) as err:
         await send(profile, policy)
-    assert err.value.code == "origin_denied" and err.value.usage["tokens_known"] is True
+    assert err.value.code == "origin_denied" and err.value.usage["tokens_known"] is True and err.value.sent is False
 
 
 def test_run_input_rejects_reserved_credential_names():
