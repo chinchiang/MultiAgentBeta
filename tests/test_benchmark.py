@@ -101,6 +101,22 @@ def test_retention_waits_for_review_findings_nobody_has_adjudicated():
     assert metrics["precision"] == 1.0
 
 
+def test_an_adjudicated_alias_counts_as_the_gold_issue_it_names():
+    # Adjudication adds "semgrep:sqli" to positive_ids as another name for "sqli"; one issue must not score as two.
+    gold = {"positive_ids": ["semgrep:sqli", "sqli", "other"], "negative_ids": ["false"]}
+    aliases = {"semgrep:sqli": "sqli"}
+    metrics = compute_metrics(["sqli"], ["semgrep:sqli"], [["semgrep:sqli", "sqli"], ["sqli"], ["other"]], gold, True, aliases)
+    assert (metrics["tp"], metrics["fn"], metrics["recall"]) == (1, 1, .5)
+    assert metrics["supported_retention"] == .5
+    assert metrics["dropped_supported_ids"] == ["other"]
+    assert metrics["minority_positive_ids"] == ["other"]
+    assert metrics["reproduce_rate"] == 1.0
+    # Only the alias is in the final answer: the issue is still kept.
+    alias_only = compute_metrics(["semgrep:sqli", "other"], [], [["sqli"], ["other"]], gold, True, aliases)
+    assert alias_only["recall"] == 1.0 and alias_only["supported_retention"] == 1.0 and alias_only["dropped_supported_ids"] == []
+    assert alias_only["unadjudicated_ids"] == []
+
+
 def test_the_summary_reports_how_much_of_what_reviews_found_each_arm_kept():
     arms = run_benchmark(repetitions=3)["summary"]["arms"]
     # The union keeps everything a review found; the synthetic debate is built to drop some; one review has nothing to compare.

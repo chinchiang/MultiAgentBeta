@@ -199,6 +199,18 @@ def test_matches_verdicts_require_a_consistent_gold_reference(tmp_path):
         gold = next(s["gold"] for p in updated["projects"] for s in p["samples"] if s["id"] == entry["sample_id"])
         for finding in entry["unknown_findings"]:
             assert finding["finding_id"] in gold["positive_ids"]
+    # Each unknown names the sample's one true issue, so every arm that found it found all of it: one issue, not three.
+    scored = [row["preview_metrics"] for row in updated_records if row["preview_metrics"]]
+    assert scored and all(m["recall"] == 1.0 and m["tp"] == 1 and m["fn"] == 0 for m in scored)
+    assert all(m["supported_retention"] == 1.0 and m["dropped_supported_ids"] == [] for m in scored if m["supported_retention"] is not None)
+    assert {d["matched_gold_id"] for d in record["decisions"]} == {"alpha:pos", "beta:pos"}
+    assert record["reviewers"] == ["alice", "bob"]
+    # unknown-2 may name unknown-1, decided before it, which names the gold issue: the chain still ends at one issue.
+    chained = [dict(decision, matched_gold_id=f"{decision['sample_id']}:unknown-1") if decision["finding_id"].endswith("unknown-2")
+               else decision for decision in decisions]
+    _, chained_records, _ = apply_adjudications(
+        dataset, records, [_adjudication(tmp_path, "alice", worksheet, chained), _adjudication(tmp_path, "bob", worksheet, chained)])
+    assert [row["preview_metrics"] for row in chained_records] == [row["preview_metrics"] for row in updated_records]
     broken = [dict(decision, matched_gold_id="not-in-gold") for decision in decisions]
     with pytest.raises(BenchmarkError, match="matched_gold_id"):
         apply_adjudications(dataset, records, [_adjudication(tmp_path, "alice", worksheet, broken),

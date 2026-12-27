@@ -180,7 +180,18 @@ def apply_adjudications(dataset, records, reviewer_paths, arbiter_paths=(), mode
         used = {d["arbiter"] for d in decisions.values() if d["resolution"] == "arbitrated"}
         gold["reviewers"] = sorted(set(gold["reviewers"]) | set(names) | used)
     validate(dataset, BENCHMARK_DATASET_SCHEMA)
-    updated_records = [_recompute(record, samples[record["sample_id"]]["gold"], mode) for record in records]
+    # Each matches_positive finding names a gold issue; one whose target is itself an alias decided earlier follows it.
+    aliases = {}
+    for item in applied:
+        if item["verdict"] == "matches_positive":
+            aliases.setdefault(item["sample_id"], {})[item["finding_id"]] = item["matched_gold_id"]
+    for sample_aliases in aliases.values():
+        for finding_id, target in sample_aliases.items():
+            while target in sample_aliases:
+                target = sample_aliases[target]
+            sample_aliases[finding_id] = target
+    updated_records = [_recompute(record, samples[record["sample_id"]]["gold"], mode, aliases.get(record["sample_id"]))
+                       for record in records]
     counts = {"decisions": len(applied), "agreed": sum(a["resolution"] == "agreed" for a in applied),
               "arbitrated": sum(a["resolution"] == "arbitrated" for a in applied)}
     record = {"schema_version": 1, "dataset_id": dataset["id"], "original_dataset_hash": worksheet["dataset_hash"],
@@ -191,13 +202,13 @@ def apply_adjudications(dataset, records, reviewer_paths, arbiter_paths=(), mode
     return dataset, updated_records, record
 
 
-def _recompute(record, gold, mode):
-    """Recompute one record's metrics against updated gold; run status and usage are preserved."""
+def _recompute(record, gold, mode, aliases=None):
+    """Recompute one record's metrics against updated gold, reading aliases as the gold IDs they name; run status and usage are preserved."""
     final, reproduced = record["finding_ids"], record["reproduced_ids"]
     reviews = [o["response"]["finding_ids"] for o in record["observations"]
                if o["phase"] == "independent" and o["response"]["status"] == "completed"]
     completed = record["status"] == "completed"
-    computed = compute_metrics(set(final), set(reproduced), reviews, gold, completed)
+    computed = compute_metrics(set(final), set(reproduced), reviews, gold, completed, aliases)
     # Live runs with no tool-side reproduction must keep "not attempted" (null), not 0.0.
     if record.get("tool_context_hash") is not None and not reproduced:
         computed["reproduce_rate"] = None

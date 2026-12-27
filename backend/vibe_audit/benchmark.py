@@ -124,8 +124,15 @@ def traditional_ast(input_data):
             "reason": "Actual stdlib Python AST heuristic; no data-flow proof, target execution or dynamic reproduction"}
 
 
-def compute_metrics(final_ids, reproduced_ids, independent_reviews, gold, completed):
-    predicted, positive, negative = set(final_ids), set(gold["positive_ids"]), set(gold["negative_ids"])
+def compute_metrics(final_ids, reproduced_ids, independent_reviews, gold, completed, aliases=None):
+    # A matches_positive adjudication keeps its finding ID in positive_ids as another name for a gold issue; counting
+    # the two names apart would score one issue as two, so every ID is first read as the gold ID it names.
+    aliases = aliases or {}
+    def canonical(ids):
+        return {aliases.get(f, f) for f in ids}
+    final_ids, reproduced_ids = canonical(final_ids), canonical(reproduced_ids)
+    independent_reviews = [canonical(review) for review in independent_reviews]
+    predicted, positive, negative = set(final_ids), canonical(gold["positive_ids"]), set(gold["negative_ids"])
     tp, fp, fn = len(predicted & positive), len(predicted & negative), len(positive - predicted)
     unknown = predicted - positive - negative
     supports = Counter(f for review in independent_reviews for f in set(review))
