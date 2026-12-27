@@ -264,6 +264,34 @@ def test_every_live_model_is_told_to_name_an_ast_finding_only_by_its_locator():
     assert port.calls and all(AST_ONLY_RULE in json.dumps(call["messages"], ensure_ascii=False) for call in port.calls)
 
 
+def test_each_live_step_records_which_of_its_attempts_got_no_answer():
+    # A step that answered on its second call looked the same whether the first was empty or invalid (#246).
+    from fakes import FakePort, reply
+    sent = {"reviewer-b": 0}
+    # b's calls in turn: empty then answered, answered at once, then empty twice; jobs run one after another.
+    script = [None, "ok", "ok", None, None]
+    def answer(profile, messages, schema):
+        if profile["id"] != "reviewer-b":
+            return findings("ast:eval:app.py:2")
+        sent["reviewer-b"] += 1
+        content = script[(sent["reviewer-b"] - 1) % len(script)]
+        return findings("ast:eval:app.py:2") if content else reply(content=None)
+    report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY, model_port=FakePort(answer=answer))
+    observations = [o for r in report["records"] for o in r["observations"]]
+    gemini = [o["response"] for o in observations if o["model_alias"] == "b" and o["response"]["model_calls"] > 0]
+    assert {tuple(step["empty_attempts"]) for step in gemini} == {(1,), (), (1, 2)}
+    for step in gemini:
+        empty_every_time = step["empty_attempts"] == [1, 2]
+        assert (step["status"] == "blocked") == empty_every_time
+        assert (step["reason"] == "Provider blocked or failed: empty_response") == empty_every_time
+        assert step["model_calls"] == (1 if step["empty_attempts"] == [] else 2)
+    others = [o["response"] for o in observations if o["model_alias"] in "ac" and o["response"]["model_calls"] > 0]
+    assert others and all(step["empty_attempts"] == [] for step in others)
+    # Nothing was asked of these, so nothing was measured: the field is absent, not an empty list.
+    unasked = [o["response"] for o in observations if o["model_alias"] == "traditional" or o["response"]["model_calls"] == 0]
+    assert unasked and all("empty_attempts" not in step for step in unasked)
+
+
 def test_a_question_the_longest_arms_step_cannot_hold_twice_is_blocked_unsent_in_every_arm():
     from fakes import FakePort
     port = FakePort(answer=lambda profile, messages, schema: findings())

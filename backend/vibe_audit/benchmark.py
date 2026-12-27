@@ -307,6 +307,27 @@ class _StepUnsent(Exception):
     """A step no arm could ask with room for its retries, stopped before anything is sent."""
 
 
+class _AttemptLog:
+    """The port a step asks through, noting which of its sends, counted from 1, got no answer.
+
+    ModelAnswers keeps no events for an answer outside a run, so a step that answered on its second call would otherwise
+    look the same whether its first reply was empty or did not validate (#246)."""
+
+    def __init__(self, port):
+        self.port, self.sends, self.empty = port, 0, []
+
+    def check(self, profile, policy):
+        return self.port.check(profile, policy)
+
+    async def send(self, profile, messages, **kwargs):
+        from .answers import no_answer
+        self.sends += 1
+        result = await self.port.send(profile, messages, **kwargs)
+        if no_answer(result.content):
+            self.empty.append(self.sends)
+        return result
+
+
 def answers_runner(port):
     """The default live model runner: each step is one model answer, metered against that step's caps alone."""
     from .answers import ModelAnswers
@@ -314,15 +335,17 @@ def answers_runner(port):
 
     async def runner(profile, system, payload, policy):
         caps = {"max_tokens": policy["max_tokens"], "max_model_calls": policy["max_model_calls"], "max_seconds": policy["timeout_seconds"]}
+        attempts = _AttemptLog(port)
         model = ModelAnswers.unowned(caps, {"data_policy": policy["data_policy"], "allowed_model_origins": policy.get("allowed_model_origins", [])},
-                                     port, timeout=policy["timeout_seconds"])
+                                     attempts, timeout=policy["timeout_seconds"])
         try:
             answer = await model.ask(profile, system, payload, schema=policy["response_schema"])
         except ProviderError as exc:
             # What every attempt of this step cost, not only the last one's.
             exc.usage = model.spent()
+            exc.empty_attempts = attempts.empty
             raise
-        return {"data": answer.data, "usage": answer.usage}
+        return {"data": answer.data, "usage": answer.usage, "empty_attempts": attempts.empty}
     return runner
 
 
@@ -425,12 +448,16 @@ async def _run_live_job(job, sample, context, budget, profiles, model_policy, mo
                             "tokens": actual["tokens"], "model_calls": actual["model_calls"], "requests": 0,
                             "latency_seconds": time.perf_counter() - step_start, "cost_usd": actual.get("cost_usd"),
                             "reason": "Provider output schema validated; reproduction not attempted by model"}
+                if "empty_attempts" in result:
+                    response["empty_attempts"] = list(result["empty_attempts"])
                 validate(response, BENCHMARK_OBSERVATION_SCHEMA)
             except ProviderError as exc:
                 actual = getattr(exc, "usage", None) or {}
                 response = _blocked("Provider blocked or failed: " + str(getattr(exc, "code", "provider_error")))
                 response.update(tokens=actual.get("tokens", caps["max_tokens"]) if actual.get("tokens_known", True) else caps["max_tokens"], model_calls=actual.get("model_calls", caps["max_model_calls"]),
                                 latency_seconds=time.perf_counter() - step_start)
+                if getattr(exc, "empty_attempts", None) is not None:
+                    response["empty_attempts"] = list(exc.empty_attempts)
             except _StepUnsent:
                 # Nothing was sent, so nothing is charged; the same rule blocks this question in every arm.
                 response = _blocked(f"Not sent: the longest arm's step cannot hold {MAX_ATTEMPTS} attempts of this request")

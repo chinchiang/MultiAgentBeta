@@ -55,6 +55,8 @@ BENCHMARK_OBSERVATION_SCHEMA = {
         "latency_seconds": {"type": "number", "minimum": 0},
         "cost_usd": {"type": ["number", "null"], "minimum": 0},
         "reason": {"type": "string"},
+        # Live model steps only: which attempts, counted from 1, got no answer. Absent means nothing was measured.
+        "empty_attempts": {"type": "array", "items": {"type": "integer", "minimum": 1}, "uniqueItems": True},
     },
 }
 

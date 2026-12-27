@@ -7,7 +7,7 @@ import pytest
 from pydantic import BaseModel, ConfigDict
 
 from fakes import FakePort, asked, reply
-from vibe_audit.answers import ModelAnswers
+from vibe_audit.answers import ModelAnswers, no_answer
 from vibe_audit.domain import RunInput, new_run
 from vibe_audit.messages import zh
 from vibe_audit.policy import PolicyError
@@ -63,6 +63,13 @@ async def test_an_answer_that_is_not_json_is_asked_again_once_and_both_attempts_
     first, second = port.calls
     assert second["messages"][:2] == first["messages"]
     assert second["messages"][2:] == [{"role": "user", "content": "The previous response did not validate (not valid JSON). Return a JSON object satisfying the supplied schema. Do not add prose or code fences."}]
+
+
+@pytest.mark.parametrize(("content", "empty"), [(None, True), ("", True), (" \n\t", True), ("{}", False), (" x ", False), ({}, False)])
+def test_a_reply_with_no_content_or_only_whitespace_holds_no_answer(content, empty):
+    # One rule for ModelAnswers' retry and the live benchmark's count of empty attempts (#246); a reply that holds
+    # anything, even invalid JSON, did answer and goes on to validation.
+    assert no_answer(content) is empty
 
 
 async def test_an_empty_answer_is_asked_again_unchanged_and_both_attempts_are_paid_for(run, store):
