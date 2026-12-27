@@ -359,6 +359,7 @@ ZH.update({
     "Model output was truncated": "模型輸出被截斷",
     "Unexpected finish reason/tool call; no tools were executed": "非預期的結束原因或工具呼叫；沒有執行任何工具",
     "Model output failed local JSON/schema validation": "模型輸出未通過本機 JSON／格式驗證",
+    "Model returned no answer on any attempt": "模型每次嘗試都沒有回答",
     "No model result": "沒有模型結果",
     # lease.py: a worker capability that stops a dispatch names the reason the console shows
     "The PostgreSQL lease database and connection must use UTF8 encoding": "PostgreSQL 的 lease 資料庫與連線必須使用 UTF8 編碼",
@@ -524,6 +525,7 @@ PATTERNS = [
     (r"Fallback (.+) \((.+)\) answered for (.+) at stage (\w+) after it refused", "{2} 在{3}階段拒答，改由備援 {0}（{1}）回答"),
     (r"Fallback (.+) \((.+)\) answered for (.+) at stage (\w+) after it was truncated", "{2} 在{3}階段的輸出被截斷，改由備援 {0}（{1}）回答"),
     (r"(.+)'s answer at stage (\w+) did not validate \((.+)\); asking again, attempt (\d+) of (\d+)", "{0} 在{1}階段的回答未通過驗證（{2}）；重新詢問，第 {3} 次，共 {4} 次"),
+    (r"(.+) returned no answer at stage (\w+); asking again, attempt (\d+) of (\d+)", "{0} 在{1}階段沒有回答；重新詢問，第 {2} 次，共 {3} 次"),
     (r"Operator-declared test literals left unredacted: (\d+) of (\d+) appear in the snapshot", "操作者宣告的測試字面值未遮蔽：{1} 個中有 {0} 個出現在快照裡"),
     (r"Model output failed local JSON/schema validation \((.+)\)", "模型輸出未通過本機 JSON／格式驗證（{0}）"),
     (r"AWS profile (.+) is not allowed; list it in (\w+)", "AWS profile {0} 未獲允許；請把它列在 {1}"),
