@@ -173,6 +173,8 @@ jobs:
     if: always()
     needs: [inventory, external]
     runs-on: ubuntu-24.04
+    # Usually under a minute; verify-maven.py waits out Maven Central rate limits for up to 15 minutes in all (#251).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
