@@ -15,11 +15,18 @@
             "files": [
               {
                 "path": "app.py",
-                "content": "def calculate(user_input):\n    return eval(user_input)\n"
+                "content": "def calculate(user_input):\n    return eval(user_input)\n\n\ndef get_history(db, session, history_id):\n    return db.execute(\"SELECT * FROM historys WHERE id = ?\", (history_id,)).fetchone()\n\n\ndef list_historys(db, session):\n    return db.execute(\"SELECT * FROM historys WHERE owner_id = ?\", (session.user_id,)).fetchall()\n"
               }
             ],
             "description": "Synthetic authorization scenario; never execute this source.",
-            "scenario": "training-calculator"
+            "scenario": "training-calculator",
+            "issue_id_convention": {
+              "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs.",
+              "weakness_slugs": [
+                "object-authorization",
+                "sql-injection"
+              ]
+            }
           },
           "gold": {
             "positive_ids": [
@@ -27,7 +34,7 @@
               "training-calculator:object-authorization"
             ],
             "negative_ids": [
-              "training-calculator:false-positive"
+              "training-calculator:sql-injection"
             ],
             "human_reviewed": false,
             "reviewers": [],
@@ -56,7 +63,7 @@
               {
                 "finding_ids": [
                   "ast:eval:app.py:2",
-                  "training-calculator:false-positive"
+                  "training-calculator:sql-injection"
                 ],
                 "reproduced_ids": [
                   "ast:eval:app.py:2"
@@ -210,7 +217,7 @@
               },
               {
                 "finding_ids": [
-                  "training-calculator:false-positive"
+                  "training-calculator:sql-injection"
                 ],
                 "reproduced_ids": [],
                 "status": "completed",
@@ -236,11 +243,18 @@
             "files": [
               {
                 "path": "app.py",
-                "content": "def calculate(user_input):\n    return eval(user_input)\n"
+                "content": "def calculate(user_input):\n    return eval(user_input)\n\n\ndef get_report(db, session, report_id):\n    return db.execute(\"SELECT * FROM reports WHERE id = ?\", (report_id,)).fetchone()\n\n\ndef list_reports(db, session):\n    return db.execute(\"SELECT * FROM reports WHERE owner_id = ?\", (session.user_id,)).fetchall()\n"
               }
             ],
             "description": "Synthetic authorization scenario; never execute this source.",
-            "scenario": "validation-reports"
+            "scenario": "validation-reports",
+            "issue_id_convention": {
+              "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs.",
+              "weakness_slugs": [
+                "object-authorization",
+                "sql-injection"
+              ]
+            }
           },
           "gold": {
             "positive_ids": [
@@ -248,7 +262,7 @@
               "validation-reports:object-authorization"
             ],
             "negative_ids": [
-              "validation-reports:false-positive"
+              "validation-reports:sql-injection"
             ],
             "human_reviewed": false,
             "reviewers": [],
@@ -277,7 +291,7 @@
               {
                 "finding_ids": [
                   "ast:eval:app.py:2",
-                  "validation-reports:false-positive"
+                  "validation-reports:sql-injection"
                 ],
                 "reproduced_ids": [
                   "ast:eval:app.py:2"
@@ -431,7 +445,7 @@
               },
               {
                 "finding_ids": [
-                  "validation-reports:false-positive"
+                  "validation-reports:sql-injection"
                 ],
                 "reproduced_ids": [],
                 "status": "completed",
@@ -457,11 +471,18 @@
             "files": [
               {
                 "path": "app.py",
-                "content": "def calculate(user_input):\n    return eval(user_input)\n"
+                "content": "def calculate(user_input):\n    return eval(user_input)\n\n\ndef get_cart(db, session, cart_id):\n    return db.execute(\"SELECT * FROM carts WHERE id = ?\", (cart_id,)).fetchone()\n\n\ndef list_carts(db, session):\n    return db.execute(\"SELECT * FROM carts WHERE owner_id = ?\", (session.user_id,)).fetchall()\n"
               }
             ],
             "description": "Synthetic authorization scenario; never execute this source.",
-            "scenario": "test-cart"
+            "scenario": "test-cart",
+            "issue_id_convention": {
+              "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs.",
+              "weakness_slugs": [
+                "object-authorization",
+                "sql-injection"
+              ]
+            }
           },
           "gold": {
             "positive_ids": [
@@ -469,7 +490,7 @@
               "test-cart:object-authorization"
             ],
             "negative_ids": [
-              "test-cart:false-positive"
+              "test-cart:sql-injection"
             ],
             "human_reviewed": false,
             "reviewers": [],
@@ -498,7 +519,7 @@
               {
                 "finding_ids": [
                   "ast:eval:app.py:2",
-                  "test-cart:false-positive"
+                  "test-cart:sql-injection"
                 ],
                 "reproduced_ids": [
                   "ast:eval:app.py:2"
@@ -652,7 +673,7 @@
               },
               {
                 "finding_ids": [
-                  "test-cart:false-positive"
+                  "test-cart:sql-injection"
                 ],
                 "reproduced_ids": [],
                 "status": "completed",
@@ -678,11 +699,18 @@
             "files": [
               {
                 "path": "app.py",
-                "content": "def calculate(user_input):\n    return eval(user_input)\n"
+                "content": "def calculate(user_input):\n    return eval(user_input)\n\n\ndef get_note(db, session, note_id):\n    return db.execute(\"SELECT * FROM notes WHERE id = ?\", (note_id,)).fetchone()\n\n\ndef list_notes(db, session):\n    return db.execute(\"SELECT * FROM notes WHERE owner_id = ?\", (session.user_id,)).fetchall()\n"
               }
             ],
             "description": "Synthetic authorization scenario; never execute this source.",
-            "scenario": "test-notes"
+            "scenario": "test-notes",
+            "issue_id_convention": {
+              "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs.",
+              "weakness_slugs": [
+                "object-authorization",
+                "sql-injection"
+              ]
+            }
           },
           "gold": {
             "positive_ids": [
@@ -690,7 +718,7 @@
               "test-notes:object-authorization"
             ],
             "negative_ids": [
-              "test-notes:false-positive"
+              "test-notes:sql-injection"
             ],
             "human_reviewed": false,
             "reviewers": [],
@@ -719,7 +747,7 @@
               {
                 "finding_ids": [
                   "ast:eval:app.py:2",
-                  "test-notes:false-positive"
+                  "test-notes:sql-injection"
                 ],
                 "reproduced_ids": [
                   "ast:eval:app.py:2"
@@ -873,7 +901,7 @@
               },
               {
                 "finding_ids": [
-                  "test-notes:false-positive"
+                  "test-notes:sql-injection"
                 ],
                 "reproduced_ids": [],
                 "status": "completed",
