@@ -284,6 +284,31 @@ async def test_the_operators_fallback_answers_a_refusal_or_truncation_and_the_ru
     assert run["reserved_tokens"] == 0
 
 
+@pytest.mark.parametrize("primary,retried", [
+    # Empty on both attempts: asked again unchanged first (#238), then handed to the fallback.
+    ([reply(None, tokens=920), reply("  ", tokens=920)], True),
+    # No completion at all, which the port raises itself: nothing to ask again.
+    ([ProviderError("Provider returned no completion", code="empty_response", usage={"model_calls": 1, "tokens": 900, "tokens_known": True})], False),
+], ids=["empty-every-attempt", "no-completion"])
+async def test_the_operators_fallback_answers_when_the_agent_returned_no_answer(run, store, primary, retried):
+    # Gemini 3.8 Flash gave no answer on 12 of 25 attempts in run13 (#246): a configured fallback now answers instead.
+    commander = with_fallback(run)
+    port = FakePort([*primary, reply(tokens=15)])
+    answer = await answers(run, store, port).ask(commander, "Review", {}, contract=Ok)
+    assert answer.data == {"ok": True}
+    assert answer.answered_by == "local"
+    assert [call["agent_id"] for call in port.calls] == ["commander"] * len(primary) + ["local"]
+    note = "Fallback local (local-model) answered for commander at stage intake after it returned no answer"
+    assert [(e["message"], e["level"], e["agent_id"]) for e in run["events"]] == (
+        [("commander returned no answer at stage intake; asking again, attempt 2 of 2", "warning", "commander")] if retried else []) + [
+        ("commander returned no answer; asking its fallback local (local-model)", "warning", "commander"),
+        (note, "warning", "local")]
+    assert run["limitations"] == [note]
+    assert run["usage"]["model_calls"] == len(primary) + 1
+    assert run["usage"]["tokens"] == (1855 if retried else 915)
+    assert run["reserved_tokens"] == 0
+
+
 async def test_a_fallback_that_fails_too_names_itself_and_records_no_answer(run, store):
     primary = with_fallback(run)
     port = FakePort([refused(tokens=7), refused(tokens=5)])

@@ -4,7 +4,7 @@
 
 Multi-Agent 資安測試工具包：**白箱獨立審查 → 威脅建模 → 案例與 Oracle → 隔離黑箱 → 證據裁決**。
 
-AI Commander 負責派工；程式 Harness 強制範圍、階段、權限、預算與證據。三個 reviewer 可分別指定 Claude、OpenAI、Nemotron 或本地端點；沒有靜默 fallback：只有操作者明確設定的備援模型，會在指定 Agent 拒答或輸出被截斷時代答，並記在報告裡；也不用多數票決定漏洞。
+AI Commander 負責派工；程式 Harness 強制範圍、階段、權限、預算與證據。三個 reviewer 可分別指定 Claude、OpenAI、Nemotron 或本地端點；沒有靜默 fallback：只有操作者明確設定的備援模型，會在指定 Agent 拒答、輸出被截斷或每次都沒有回答時代答，並記在報告裡；也不用多數票決定漏洞。
 
 [發布驗收與公告清單](docs/RELEASE_ACCEPTANCE.md)記錄發行驗收結果及持續追蹤項目。
 
@@ -236,7 +236,7 @@ npm.cmd run build
 
 Multi-Agent security testing toolkit: **white-box independent review → threat modeling → cases and Oracles → isolated black-box → evidence adjudication**.
 
-The AI Commander dispatches work; the programmatic Harness enforces scope, phases, permissions, budgets, and evidence. The three reviewers can each be pointed at Claude, OpenAI, Nemotron, or a local endpoint; there is no silent fallback: only a fallback model the operator configures answers, when a named agent refuses or is truncated, and the report records it; vulnerabilities are not decided by majority vote.
+The AI Commander dispatches work; the programmatic Harness enforces scope, phases, permissions, budgets, and evidence. The three reviewers can each be pointed at Claude, OpenAI, Nemotron, or a local endpoint; there is no silent fallback: only a fallback model the operator configures answers, when a named agent refuses, is truncated or gives no answer on any attempt, and the report records it; vulnerabilities are not decided by majority vote.
 
 [Release acceptance and advisory register](docs/RELEASE_ACCEPTANCE.md) records release checks and ongoing monitoring.
 

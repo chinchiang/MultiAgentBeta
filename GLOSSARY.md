@@ -20,7 +20,7 @@ _避免_：stage output、cached answer
 _避免_：預扣、hold
 
 **代答（fallback answer）**：
-主要 Agent 拒答或輸出被截斷時，由操作者設定的備援 Agent 回答同一個問題。這份回答仍放在原 Agent 的位置，並標明實際作答的備援 Agent。備援跟著實際作答的 Agent 走：commander 代替別的角色作答時（例如沒有專職 challenger），由列了 commander 的備援代答。它不是重試：重試是同一個 Agent 再問一次。
+主要 Agent 拒答、輸出被截斷，或每次嘗試都沒有回答（`empty_response`）時，由操作者設定的備援 Agent 回答同一個問題。這份回答仍放在原 Agent 的位置，並標明實際作答的備援 Agent。備援跟著實際作答的 Agent 走：commander 代替別的角色作答時（例如沒有專職 challenger），由列了 commander 的備援代答。它不是重試：重試是同一個 Agent 再問一次。
 程式裡：`ModelAnswers.answer_or_fallback`；實際作答的備援 Agent 記在 `answered_by`。
 _避免_：備援呼叫、替代回答
 
@@ -99,7 +99,7 @@ In the code: `ModelAnswers.reserve`.
 _Avoid_: hold, pre-charge
 
 **Fallback answer**:
-The answer the operator's fallback Agent gives to the same question when the primary Agent refuses or is truncated. It stays in the primary Agent's place and names the fallback Agent that actually answered. The fallback follows the Agent that actually answers: when the commander answers in another role's place (with no dedicated challenger, say), the fallback that lists the commander answers. It is not a retry: a retry asks the same Agent again.
+The answer the operator's fallback Agent gives to the same question when the primary Agent refuses, is truncated, or gives no answer on any attempt (`empty_response`). It stays in the primary Agent's place and names the fallback Agent that actually answered. The fallback follows the Agent that actually answers: when the commander answers in another role's place (with no dedicated challenger, say), the fallback that lists the commander answers. It is not a retry: a retry asks the same Agent again.
 In the code: `ModelAnswers.answer_or_fallback`; the fallback Agent that answered is recorded in `answered_by`.
 _Avoid_: backup call, substitute answer
 

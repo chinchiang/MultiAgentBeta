@@ -19,7 +19,9 @@ from .policy import PolicyError
 from .providers import MAX_ATTEMPTS, MAX_PAYLOAD_BYTES, MAX_RESPONSE_BYTES, ProviderError, _rule_hint, _strict_json, _validation_site
 
 # Failures an operator-configured fallback answers for: the model declined or ran out of room. Anything else stops the run as before.
-FALLBACK_CODES = frozenset({"refusal", "truncated"})
+# A fallback answers when its Agent refused, was cut off, or answered nothing on any attempt (#246; Gemini 3.8 Flash gave
+# no answer on 12 of 25 attempts in a live run).
+FALLBACK_CODES = frozenset({"refusal", "truncated", "empty_response"})
 PROBE = "This is a harmless connectivity and JSON capability probe. Return {\"probe\":\"vibeaudit\",\"ok\":true}."
 PROBE_SCHEMA = {"type": "object", "properties": {"probe": {"const": "vibeaudit"}, "ok": {"const": True}}, "required": ["probe", "ok"], "additionalProperties": False}
 PROBE_LIMITATIONS = ["One successful probe does not establish security-review accuracy.", "Provider-native strict schema/tool calling were not tested.",
@@ -127,7 +129,7 @@ class ModelAnswers:
         return cls.unowned(budget, policy, port, timeout=min(30, budget["max_seconds"]))
 
     async def ask(self, profile, instruction, payload, contract=None, schema=None):
-        """One answer for this Agent, or its operator-configured fallback's after a refusal or truncation.
+        """One answer for this Agent, or its operator-configured fallback's after a refusal, a truncation or no answer.
 
         Whether a resumed stage reuses it is for StageAnswers to decide. A contract (a pydantic model) gives the schema and
         the rules a schema cannot state; without one, the answer is held to the given JSON schema, or else to any JSON object."""
@@ -143,17 +145,26 @@ class ModelAnswers:
             fallback = next((p for p in self.run["manifest"]["models"] if profile["id"] in p.get("fallback_for", [])), None)
             if exc.code not in FALLBACK_CODES or not fallback:
                 raise
-            refused = exc.code == "refusal"
-            await self.record_event(f"{profile['id']} refused; asking its fallback {fallback['id']} ({fallback['model_id']})" if refused
-                       else f"{profile['id']} was truncated; asking its fallback {fallback['id']} ({fallback['model_id']})", "warning", profile["id"])
+            # Each message written out whole, so that every one of them has its Chinese wording checked.
+            if exc.code == "refusal":
+                asked = f"{profile['id']} refused; asking its fallback {fallback['id']} ({fallback['model_id']})"
+            elif exc.code == "truncated":
+                asked = f"{profile['id']} was truncated; asking its fallback {fallback['id']} ({fallback['model_id']})"
+            else:
+                asked = f"{profile['id']} returned no answer; asking its fallback {fallback['id']} ({fallback['model_id']})"
+            await self.record_event(asked, "warning", profile["id"])
             try:
                 data, attempts = await self.validated_answer(fallback, instruction, payload, contract, cost, schema=schema)
             except ProviderError as second:
                 # Its usage is already counted; the new error only says whose failure it is.
                 raise ProviderError(f"Its fallback {fallback['id']} failed too: {second}", code=second.code, usage=second.usage) from second
             # Recorded only once the fallback has answered: a fallback that fails too leaves its own error instead.
-            note = (f"Fallback {fallback['id']} ({fallback['model_id']}) answered for {profile['id']} at stage {self.run['stage']} after it refused" if refused
-                    else f"Fallback {fallback['id']} ({fallback['model_id']}) answered for {profile['id']} at stage {self.run['stage']} after it was truncated")
+            if exc.code == "refusal":
+                note = f"Fallback {fallback['id']} ({fallback['model_id']}) answered for {profile['id']} at stage {self.run['stage']} after it refused"
+            elif exc.code == "truncated":
+                note = f"Fallback {fallback['id']} ({fallback['model_id']}) answered for {profile['id']} at stage {self.run['stage']} after it was truncated"
+            else:
+                note = f"Fallback {fallback['id']} ({fallback['model_id']}) answered for {profile['id']} at stage {self.run['stage']} after it returned no answer"
             await self.record_event(note, "warning", fallback["id"])
             limitations = self.run.setdefault("limitations", [])
             if note not in limitations:
