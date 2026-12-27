@@ -76,7 +76,7 @@ assets:
   - id: a-model-keys
     name: 模型 API 金鑰（model profile 引用的 VIBEAUDIT_* 環境變數）
     sensitivity: secret
-    store: controller 處理程序環境（providers.py:150-152）
+    store: controller 處理程序環境（providers.py:153-155）
   - id: a-db
     name: VIBEAUDIT_DATABASE_URL 與 job／lease 帳本
     sensitivity: secret
@@ -159,7 +159,7 @@ trust_boundaries:
 
 agents:
   # 所有模型呼叫都是 ModelAnswers 的模型回答，經 providers.LiteLLMPort.send 送出一次：不傳 tools，回覆含 tool_calls 即拒絕
-  # （providers.py:400-423、620），輸出須過 JSON schema 與 Pydantic（extra=forbid）（answers.py:182-299）。所以除了 test_designer，模型的輸出不觸發動作；但會成為下一個模型的輸入
+  # （providers.py:403-426、623），輸出須過 JSON schema 與 Pydantic（extra=forbid）（answers.py:182-299）。所以除了 test_designer，模型的輸出不觸發動作；但會成為下一個模型的輸入
   # （commander → reviewers、reviewers → challenger／threat_modeler／reporter、challenger → threat_modeler、architecture_mapper → threat_modeler；retest 時上一個 run 的
   # test_designer 案例 → 新 run 的 threat_modeler；test_designer 寫的案例標題成為黑箱發現的標題 → reporter），見 t-agent-trust-propagation。
   # 目標回應從不送回任何模型（blackbox.py:187-202；observation 不進模型輸入）。
@@ -282,7 +282,7 @@ threats:
       快照遮罩是啟發式（snapshot.py:143、31），漏掉的寫法（例如無前綴的隨機 token、camelCase 的 dbPass、未知前綴的金鑰）會進入
       模型輸入；啟用 cloud_allowed 時送到雲端 provider，並以 evidence 保存。scanner 回報的檔案路徑（例如被 gitleaks 標記的 .env）也會送給模型。
     mitigation: >-
-      預設 local_only（只接受 literal loopback IP，providers.py:108-132）；機密檔與 .ssh、.aws、.git 整個排除；PEM、已知 token
+      預設 local_only（只接受 literal loopback IP，providers.py:111-135）；機密檔與 .ssh、.aws、.git 整個排除；PEM、已知 token
       前綴、Bearer、連線字串密碼遮罩；gitleaks 的 Secret／Match 欄位丟棄（sandbox.py:190-192）。名稱片段 pass／pwd／passphrase、
       signing／encryption／HMAC／master／webhook key、Azure AccountKey／SharedAccessKey，以及 Hugging Face、SendGrid、AWS STS、
       Google OAuth、Shopify、DigitalOcean、PyPI token 與 Slack webhook 也會遮罩（snapshot.py:39-40、80、91）。
@@ -297,7 +297,7 @@ threats:
     description: 啟用 cloud_allowed 時，去識別化後的受測原始碼、發現與操作者備註會送往第三方模型供應商。
     mitigation: >-
       預設 local_only；cloud 需操作者列出 allowed_model_origins，且須 HTTPS、全域 IP、IP 釘選、不跟隨 redirect、trust_env=False、
-      關閉 LiteLLM telemetry 與 callback（providers.py:143-393）。由操作者依資料分級逐 run 決定。
+      關閉 LiteLLM telemetry 與 callback（providers.py:146-396）。由操作者依資料分級逐 run 決定。
     status: accepted
     gate: null
   - id: t-probe-key-exfil
@@ -309,7 +309,7 @@ threats:
     mitigation: >-
       只監聽 127.0.0.1；啟動權杖、CSRF、Host／Origin、Sec-Fetch-Site 檢查；CSP script-src 'self'；憑證引用拒絕工具自身設定。
       模型金鑰只會送到操作者在環境變數 VIBEAUDIT_MODEL_CREDENTIAL_ORIGINS 綁定的 origin，loopback 也不例外，請求本文無法改變
-      （providers.py:93-105、155-157）；VIBEAUDIT_OPENAI_API_KEY 與 VIBEAUDIT_ANTHROPIC_API_KEY 預設綁定官方端點；該變數列為保留
+      （providers.py:96-108、158-160）；VIBEAUDIT_OPENAI_API_KEY 與 VIBEAUDIT_ANTHROPIC_API_KEY 預設綁定官方端點；該變數列為保留
       設定，不能被當成憑證引用（target_transport.py:28-35）。目標測試身分的路徑也一樣：凡是環境綁定為模型金鑰的變數（不論本 run 的模型是否
       引用），以及與它同值的變數，都不能當測試身分的憑證；預檢、supervisor 環境與送出前都會拒絕（target_transport.py:170-175；adapters.py:79-93、273-274）。
       測試身分的憑證也比照辦理：run 自己指定 target_url，所以憑證只送往操作者在 VIBEAUDIT_TARGET_CREDENTIAL_ORIGINS 綁定的

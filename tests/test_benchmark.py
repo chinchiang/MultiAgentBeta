@@ -292,6 +292,14 @@ def test_each_live_step_records_which_of_its_attempts_got_no_answer():
     assert unasked and all("empty_attempts" not in step for step in unasked)
 
 
+@pytest.mark.parametrize("mode", ["synthetic", "local_tools"])
+def test_a_benchmark_that_asks_no_model_records_no_empty_attempts(mode):
+    # Nothing is sent in these modes, so nothing is measured: the field stays out, and the committed results with it.
+    report = run_benchmark(mode=mode, repetitions=1)
+    steps = [o["response"] for r in report["records"] for o in r["observations"]]
+    assert steps and all("empty_attempts" not in step for step in steps)
+
+
 def test_an_empty_attempt_is_kept_when_the_step_then_runs_out_of_time():
     # Gemini answering nothing and then thinking past the step's time is the case #246 is after: the timeout must not
     # erase that the first attempt was empty.
@@ -321,7 +329,8 @@ def test_a_reply_with_no_completion_at_all_counts_as_an_empty_attempt():
     report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY, model_port=FakePort(answer=answer))
     gemini = [o["response"] for r in report["records"] for o in r["observations"] if o["model_alias"] == "b" and o["response"]["model_calls"] > 0]
     assert gemini and all(step["reason"] == "Provider blocked or failed: empty_response" for step in gemini)
-    assert all(step["empty_attempts"] == list(range(1, step["model_calls"] + 1)) for step in gemini)
+    # ModelAnswers does not ask again after a provider error, so each such step is one call, and that call was empty.
+    assert all((step["model_calls"], step["empty_attempts"]) == (1, [1]) for step in gemini)
 
 
 def test_a_send_the_port_says_never_left_is_not_an_attempt():
@@ -361,6 +370,8 @@ def test_a_custom_runner_that_keeps_a_malformed_attempt_log_still_has_its_answer
             policy["attempt_log"].clear()
             policy["attempt_log"].update(log)
         return {"data": {"finding_ids": ["ast:eval:app.py:2"], "rationale": "Injected runner, not a real model result"},
+                # A runner's own empty_attempts in what it returns is not read: the step owns the log (#253 review), so
+                # this None must neither be recorded nor turn the validated answer into a blocked step.
                 "usage": {"tokens": 100, "model_calls": 1}, "empty_attempts": None}
     report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY, model_runner=models,
                            tool_runner=None)

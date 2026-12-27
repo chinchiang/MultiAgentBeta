@@ -61,6 +61,9 @@ class ProviderError(RuntimeError):
 class _NotSent(ProviderError):
     """The endpoint could not be resolved or connected, so no request byte left the controller."""
 
+    def __init__(self, message: str, *, code: str = "provider_error", usage: dict | None = None):
+        super().__init__(message, code=code, usage=usage, sent=False)
+
 
 def _not_sent(exc: BaseException | None) -> _NotSent | None:
     # SDKs wrap transport errors; the original stays on the cause/context chain.
@@ -568,7 +571,7 @@ class LiteLLMPort:
             if (unsent := _not_sent(exc)) is not None:
                 # Nothing reached the provider, so this attempt is known to cost nothing.
                 message = "Model endpoint could not be reached" if unsent.code == "endpoint_unavailable" else str(unsent)
-                raise ProviderError(message + "; no request was sent", code=unsent.code, usage=usage.copy(), sent=False) from None
+                raise ProviderError(message + "; no request was sent", code=unsent.code, usage=usage.copy(), sent=unsent.sent) from None
             filtered = _filtered_reply(exc)
             if filtered is not None:
                 # A complete reply the SDK could not convert because the provider filtered it: metered from its own usage.
