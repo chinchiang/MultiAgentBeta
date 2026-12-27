@@ -51,16 +51,21 @@ def sources(entries, dependencies):
 
 
 TRIES = 5
+# Every fetch of a run draws on one waiting budget: 114 files that each wait out a long rate limit from the start would
+# take hours, past the job's timeout, where failing says nothing about why.
+WAITING = {"seconds_left": 15 * 60}
 
 
 def _wait(attempt, error=None):
-    # Maven Central rate-limits shared runners for longer than seconds (#251): wait as long as Retry-After asks, two
-    # minutes at most, else 15, 30, 60 and 120 seconds with up to a quarter more, so parallel jobs do not retry in step.
+    # Maven Central rate-limits shared runners for longer than seconds (#251): 15, 30, 60 and 120 seconds with up to a
+    # quarter more, so parallel jobs do not retry in step, or longer when Retry-After asks, two minutes at most. A
+    # shorter Retry-After, even 0, does not shorten the backoff.
+    base = 15 * 2 ** attempt
+    backoff = base + random.uniform(0, base / 4)  # noqa: S311  (spreads retries apart, not a secret)
     retry_after = error.headers.get("Retry-After") if error is not None and error.headers is not None else None
     if retry_after is not None and retry_after.strip().isdigit():
-        return min(int(retry_after), 120)
-    base = 15 * 2 ** attempt
-    return base + random.uniform(0, base / 4)  # noqa: S311  (spreads retries apart, not a secret)
+        return max(min(int(retry_after), 120), backoff)
+    return backoff
 
 
 def fetch(url):
@@ -78,7 +83,12 @@ def fetch(url):
         except (URLError, TimeoutError):
             if attempt == TRIES - 1:
                 raise
-        time.sleep(_wait(attempt, error))
+        wait = _wait(attempt, error)
+        if wait > WAITING["seconds_left"]:
+            raise RuntimeError(f"Maven Central kept failing or rate-limited this run past {15 * 60} seconds of "
+                               f"waiting; try again later: {url}")
+        WAITING["seconds_left"] -= wait
+        time.sleep(wait)
 
 
 KEYS = {project: f"https://downloads.apache.org/{project}/KEYS"

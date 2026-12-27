@@ -730,6 +730,26 @@ def test_a_missing_maven_file_or_a_refusal_is_not_waited_on():
     assert sleeps == [] and len(urls) == 1
 
 
+def test_a_retry_after_shorter_than_the_backoff_does_not_shorten_it():
+    # A CDN may answer 429 with Retry-After: 0; taken as is, five tries would pass in an instant, as before #251.
+    from urllib.error import HTTPError
+    fetch, sleeps, _ = _maven_fetch(*[(429, "0")] * 5)
+    with pytest.raises(HTTPError):
+        fetch("https://repo.maven.apache.org/x.jar")
+    assert len(sleeps) == 4 and all(wait >= base for base, wait in zip((15, 30, 60, 120), sleeps))
+
+
+def test_waiting_on_maven_central_stops_after_fifteen_minutes_across_every_file():
+    # The evidence job fetches 114 files in turn. Under a long rate limit each one starts its backoff over and gets
+    # through after two waits, which adds up to hours, past the job's timeout; the waits share one budget instead,
+    # and running out says why.
+    fetch, sleeps, urls = _maven_fetch(*[(429, None), (429, None), b"jar"] * 30)
+    with pytest.raises(RuntimeError, match="rate-limited"):
+        for index in range(30):
+            fetch(f"https://repo.maven.apache.org/{index}.jar")
+    assert sum(sleeps) <= 15 * 60 and len(set(urls)) < 30
+
+
 def test_maven_central_rate_limit_without_retry_after_backs_off_for_minutes_then_gives_up():
     from urllib.error import HTTPError
     fetch, sleeps, urls = _maven_fetch(*[(429, None)] * 6)
