@@ -186,17 +186,29 @@ def test_under_the_default_live_budget_every_model_step_can_hold_a_retry():
     assert len(port.calls) == 2 * steps
 
 
-def test_under_the_default_live_budget_every_model_step_gets_about_a_minute():
-    # Real models took up to 13 seconds a call (2026-12-26), so a retried step needs far more than debate's old 15 seconds.
-    timeouts = {}
+def test_under_the_default_live_budget_every_model_step_can_write_a_reasoning_models_answer():
+    # A reasoning model's hidden reasoning counts against its output limit; GLM spent all of 3000 before writing JSON (#238).
+    limits = []
     async def models(profile, prompt, payload, policy):
-        timeouts.setdefault(policy["timeout_seconds"], 0)
-        timeouts[policy["timeout_seconds"]] += 1
+        limits.append(profile["max_output_tokens"])
+        return {"data": {"finding_ids": [], "rationale": "Injected adapter"}, "usage": {"tokens": 10, "model_calls": 1}}
+    wide = {alias: profile | {"max_output_tokens": 32768} for alias, profile in _profiles().items()}
+    run_benchmark(mode="live", repetitions=1, profiles=wide, model_policy=LOCAL, model_runner=models)
+    assert len(limits) == 26 and min(limits) >= 10000
+
+
+def test_under_the_default_live_budget_every_model_step_in_every_arm_gets_the_same_three_minutes():
+    # GLM wrote about 150 tokens a second (2026-12-26): a 10000-token answer takes about 67 seconds, twice with a retry.
+    # Every arm asks with the same output limit, so every step gets the same time too, or debate's quarter shares would
+    # time out answers a single arm's whole budget lets finish.
+    timeouts = []
+    async def models(profile, prompt, payload, policy):
+        timeouts.append(policy["timeout_seconds"])
         return {"data": {"finding_ids": [], "rationale": "Injected adapter"}, "usage": {"tokens": 10, "model_calls": 1}}
     report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, model_runner=models)
-    assert report["budget"]["max_seconds"] == 240
-    # Debate's four steps each get a minute, less their share of the shared tool context's latency.
-    assert sum(timeouts.values()) == 26 and min(timeouts) > 59
+    assert report["budget"]["max_seconds"] == 720
+    # Each step gets three minutes, less its share of the shared tool context's latency, which is the same in every arm.
+    assert len(timeouts) == 26 and min(timeouts) > 179 and max(timeouts) - min(timeouts) < 1
 
 
 def test_every_step_has_room_for_a_retry_after_a_first_attempt_that_cost_its_whole_bound():
@@ -208,9 +220,9 @@ def test_every_step_has_room_for_a_retry_after_a_first_attempt_that_cost_its_who
         steps.append((profile["max_output_tokens"], prompt, payload, policy["max_tokens"]))
         return {"data": {"finding_ids": [], "rationale": "Injected adapter"}, "usage": {"tokens": 10, "model_calls": 1}}
     # Profiles that would take more output than a step can give, so every step asks with the fair limit itself.
-    wide = {alias: profile | {"max_output_tokens": 8000} for alias, profile in _profiles().items()}
+    wide = {alias: profile | {"max_output_tokens": 32768} for alias, profile in _profiles().items()}
     run_benchmark(mode="live", repetitions=1, profiles=wide, model_policy=LOCAL, model_runner=models)
-    assert steps and all(limit < 8000 for limit, *_ in steps)
+    assert steps and all(limit < 32768 for limit, *_ in steps)
     # A retry holds what the first attempt was metered at, at most its whole bound, and its own reservation.
     for limit, prompt, payload, cap in steps:
         needed = (MAX_ATTEMPTS - 1) * upper_bound(prompt, payload, MODEL_FINDINGS_SCHEMA, limit) + reservation(prompt, payload, MODEL_FINDINGS_SCHEMA, limit)
@@ -223,14 +235,14 @@ def test_every_arm_asks_the_same_question_with_the_same_output_limit_and_room_to
     def answer(profile, messages, schema):
         return reply("not json") if len(messages) == 2 else findings("ast:eval:app.py:2")
     port = FakePort(answer=answer)
-    wide = {alias: profile | {"max_output_tokens": 8000} for alias, profile in _profiles().items()}
+    wide = {alias: profile | {"max_output_tokens": 32768} for alias, profile in _profiles().items()}
     report = run_benchmark(mode="live", repetitions=1, profiles=wide, model_policy=LOCAL, model_port=port)
     assert report["status"] == "completed", [r["issues"] for r in report["records"]]
     limits = {}
     for call in port.calls:
         limits.setdefault(jsonlib.dumps(asked(call["messages"])[1], sort_keys=True), set()).add(call["output_limit"])
     # A single-model arm's one step has the whole budget, a debate step a quarter: both still get the same limit.
-    assert all(len(seen) == 1 and max(seen) < 8000 for seen in limits.values())
+    assert all(len(seen) == 1 and max(seen) < 32768 for seen in limits.values())
 
 
 def test_live_missing_profiles_block_without_dispatch():
