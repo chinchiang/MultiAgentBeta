@@ -308,24 +308,42 @@ class _StepUnsent(Exception):
 
 
 class _AttemptLog:
-    """The port a step asks through, noting which of its sends, counted from 1, got no answer.
+    """The port a step asks through, noting in the step's attempt log which of its sends, counted from 1, got no answer.
 
     ModelAnswers keeps no events for an answer outside a run, so a step that answered on its second call would otherwise
     look the same whether its first reply was empty or did not validate (#246)."""
 
-    def __init__(self, port):
-        self.port, self.sends, self.empty = port, 0, []
+    def __init__(self, port, log):
+        self.port, self.log = port, log
 
     def check(self, profile, policy):
         return self.port.check(profile, policy)
 
     async def send(self, profile, messages, **kwargs):
         from .answers import no_answer
-        self.sends += 1
-        result = await self.port.send(profile, messages, **kwargs)
+        from .providers import ProviderError
+        self.log["sends"] += 1
+        try:
+            result = await self.port.send(profile, messages, **kwargs)
+        except ProviderError as exc:
+            # A reply with no completion at all is raised by the port itself (LiteLLMPort), not returned without content.
+            if getattr(exc, "code", None) == "empty_response":
+                self.log["empty"].append(self.log["sends"])
+            raise
         if no_answer(result.content):
-            self.empty.append(self.sends)
+            self.log["empty"].append(self.log["sends"])
         return result
+
+
+def _empty_attempts(log):
+    """The attempts, counted from 1, that a step's log says got no answer; None when nothing was sent or the log, kept by
+    a model runner the host injected, makes no sense, so that the step reads as not measured rather than failing."""
+    sends, empty = log.get("sends"), log.get("empty")
+    if type(sends) is not int or sends < 1 or not isinstance(empty, list):
+        return None
+    if any(type(attempt) is not int or not 1 <= attempt <= sends for attempt in empty) or len(set(empty)) != len(empty):
+        return None
+    return sorted(empty)
 
 
 def answers_runner(port):
@@ -335,7 +353,8 @@ def answers_runner(port):
 
     async def runner(profile, system, payload, policy):
         caps = {"max_tokens": policy["max_tokens"], "max_model_calls": policy["max_model_calls"], "max_seconds": policy["timeout_seconds"]}
-        attempts = _AttemptLog(port)
+        # The step reads its attempt log whichever way the answer ends, a timeout that cancels this runner included.
+        attempts = _AttemptLog(port, policy.get("attempt_log", {"sends": 0, "empty": []}))
         model = ModelAnswers.unowned(caps, {"data_policy": policy["data_policy"], "allowed_model_origins": policy.get("allowed_model_origins", [])},
                                      attempts, timeout=policy["timeout_seconds"])
         try:
@@ -343,9 +362,8 @@ def answers_runner(port):
         except ProviderError as exc:
             # What every attempt of this step cost, not only the last one's.
             exc.usage = model.spent()
-            exc.empty_attempts = attempts.empty
             raise
-        return {"data": answer.data, "usage": answer.usage, "empty_attempts": attempts.empty}
+        return {"data": answer.data, "usage": answer.usage}
     return runner
 
 
@@ -425,8 +443,11 @@ async def _run_live_job(job, sample, context, budget, profiles, model_policy, mo
         can_call = (not issues and profile is not None and model_policy.get("data_policy") in {"local_only", "cloud_allowed"}
                     and caps["max_tokens"] > 0 and caps["max_model_calls"] >= MAX_ATTEMPTS and caps["max_seconds"] > 0)
         if can_call:
+            # The runner notes in attempt_log what each send of this step got (#246); the step owns it, so a timeout keeps it.
+            attempt_log = {"sends": 0, "empty": []}
             policy = model_policy | {"max_tokens": caps["max_tokens"], "max_model_calls": caps["max_model_calls"],
-                                      "timeout_seconds": caps["max_seconds"], "response_schema": MODEL_FINDINGS_SCHEMA}
+                                      "timeout_seconds": caps["max_seconds"], "response_schema": MODEL_FINDINGS_SCHEMA,
+                                      "attempt_log": attempt_log}
             prompt = ("Audit the provided code and common tool evidence for security issues. Use stable issue locators from the input's issue_id_convention, "
                       "or rule:file:line when none is supplied. Preserve uncertainty in rationale. Never claim to execute tools or reproduce vulnerabilities. "
                       "Do not infer gold labels. " + ("Adjudicate the sealed anonymized candidate reviews against source evidence; votes alone are not proof." if phase == "debate" else "Review independently without peer opinions."))
@@ -448,16 +469,12 @@ async def _run_live_job(job, sample, context, budget, profiles, model_policy, mo
                             "tokens": actual["tokens"], "model_calls": actual["model_calls"], "requests": 0,
                             "latency_seconds": time.perf_counter() - step_start, "cost_usd": actual.get("cost_usd"),
                             "reason": "Provider output schema validated; reproduction not attempted by model"}
-                if "empty_attempts" in result:
-                    response["empty_attempts"] = list(result["empty_attempts"])
                 validate(response, BENCHMARK_OBSERVATION_SCHEMA)
             except ProviderError as exc:
                 actual = getattr(exc, "usage", None) or {}
                 response = _blocked("Provider blocked or failed: " + str(getattr(exc, "code", "provider_error")))
                 response.update(tokens=actual.get("tokens", caps["max_tokens"]) if actual.get("tokens_known", True) else caps["max_tokens"], model_calls=actual.get("model_calls", caps["max_model_calls"]),
                                 latency_seconds=time.perf_counter() - step_start)
-                if getattr(exc, "empty_attempts", None) is not None:
-                    response["empty_attempts"] = list(exc.empty_attempts)
             except _StepUnsent:
                 # Nothing was sent, so nothing is charged; the same rule blocks this question in every arm.
                 response = _blocked(f"Not sent: the longest arm's step cannot hold {MAX_ATTEMPTS} attempts of this request")
@@ -465,6 +482,9 @@ async def _run_live_job(job, sample, context, budget, profiles, model_policy, mo
             except Exception:
                 response = _blocked("Model call timed out or returned an invalid contract; reserved usage retained, no retry")
                 response.update(tokens=caps["max_tokens"], model_calls=caps["max_model_calls"], latency_seconds=time.perf_counter() - step_start)
+            empty_attempts = _empty_attempts(attempt_log)
+            if empty_attempts is not None:
+                response["empty_attempts"] = empty_attempts
         elif issues:
             response = _blocked(issues[-1])
         elif profile is not None and caps["max_model_calls"] < MAX_ATTEMPTS:
