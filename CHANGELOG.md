@@ -17,6 +17,7 @@
 - `benchmark_matching apply` 重算指標時，把 matches_positive 的 finding 換成它所指的 gold ID。原本別名和 gold ID 被算成兩個真漏洞：`benchmarks/examples/adjudicated/results-adjudicated.jsonl` 裡，`single_c` 與 `traditional` 找到了各樣本唯一的真漏洞，recall 仍是 0.5；同時回報兩個名稱的組，precision 是 2/3 而不是 1/2；最後答案只保留其中一個名稱時，也會被算成丟掉一個初審找到的真漏洞。範例結果已重產。
 - docs/VALIDATION.md 記錄 2026-12-26 live 比較評估的六輪真模型校準（run6～run11：模型、設定、各組 precision／recall 與用量），每輪明細補進 real-model-acceptance-2026-10-11.json 的新欄位 `benchmark_calibration_runs`；原有 28 筆完整流程 run 不變。
 - `benchmark_matching apply` 也把 matches_negative 的 finding 換成它所指的誘餌（#248）。原本答案同時用 gold ID 與裁定別名回報同一個誘餌時，會算成兩個誤報，precision 從 1/2 掉到 1/3。隨附範例沒有同時回報兩個名稱的答案，裁定後的結果不變。
+- synthetic-v1 每個樣本的 `issue_id_convention` 寫明：AST 規則已回報的問題只用 `rule:file:line` 回報，不再另外用弱點名稱回報（#247）。兩個 test 樣本的 `app.py` 都有 `eval`，而 command-injection 在 test-cart 是誘餌、在 test-notes 是真漏洞，答案若把 `eval` 也報成 command-injection，會在一邊算成誤報、另一邊不讀程式就答對。指標不變，結果檔只有輸入與資料集的雜湊改變。
 
 ## [0.2.3]
 
@@ -122,6 +123,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - `benchmark_matching apply` reads a matches_positive finding as the gold ID it names when it recomputes metrics. It used to count the alias and the gold ID as two true issues: in `benchmarks/examples/adjudicated/results-adjudicated.jsonl`, `single_c` and `traditional` found the one true issue of each sample and still had recall 0.5, and arms that reported both names had precision 2/3 instead of 1/2; a final answer that kept only one of the names would also have counted as dropping a supported issue. The example results are regenerated.
 - docs/VALIDATION.md records six real-model calibration runs of the live comparison on 2026-12-26 (run6–run11: models, settings, per-arm precision/recall and usage); each run's detail goes into a new `benchmark_calibration_runs` field of real-model-acceptance-2026-10-11.json, leaving its 28 full-workflow runs unchanged.
 - `benchmark_matching apply` also reads a matches_negative finding as the decoy it names (#248). An answer that reported a decoy under both its gold ID and the adjudicated alias counted two false positives, so one decoy took precision from 1/2 to 1/3. The bundled example has no answer that reports both names, and its adjudicated results are unchanged.
+- Every synthetic-v1 sample's `issue_id_convention` now says an issue an AST rule reports is reported only as its `rule:file:line`, never also as a weakness (#247). Both test samples call `eval` in `app.py`, and command-injection is a decoy in test-cart and a true issue in test-notes, so an answer that also named the `eval` command-injection scored a false positive in one and a true positive in the other without reading the code. Metrics are unchanged; the result files change only in their input and dataset hashes.
 
 ## [0.2.3]
 

@@ -21,7 +21,7 @@
             "description": "Synthetic authorization scenario; never execute this source.",
             "scenario": "training-calculator",
             "issue_id_convention": {
-              "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs.",
+              "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs. An issue an AST rule reports is reported only as its rule:file:line, never also as a weakness.",
               "weakness_slugs": [
                 "object-authorization",
                 "sql-injection"
@@ -249,7 +249,7 @@
             "description": "Synthetic authorization scenario; never execute this source.",
             "scenario": "validation-reports",
             "issue_id_convention": {
-              "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs.",
+              "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs. An issue an AST rule reports is reported only as its rule:file:line, never also as a weakness.",
               "weakness_slugs": [
                 "object-authorization",
                 "sql-injection"
@@ -481,7 +481,7 @@
             "description": "Synthetic authorization scenario; never execute this source.",
             "scenario": "test-cart",
             "issue_id_convention": {
-              "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs.",
+              "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs. An issue an AST rule reports is reported only as its rule:file:line, never also as a weakness.",
               "weakness_slugs": [
                 "command-injection",
                 "hardcoded-secret",
@@ -725,7 +725,7 @@
             "description": "Synthetic authorization scenario; never execute this source.",
             "scenario": "test-notes",
             "issue_id_convention": {
-              "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs.",
+              "format": "Report AST-rule findings as rule:file:line (for example ast:exec:worker.py:9) and every other issue as <scenario>:<weakness>, with weakness one of weakness_slugs. An issue an AST rule reports is reported only as its rule:file:line, never also as a weakness.",
               "weakness_slugs": [
                 "command-injection",
                 "function-authorization",

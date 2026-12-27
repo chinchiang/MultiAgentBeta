@@ -37,6 +37,16 @@ def test_metrics_cover_common_miss_minority_and_unknown_adjudication():
     assert unknown["unadjudicated_ids"] == ["new-unreviewed"]
 
 
+# Both test samples call eval in app.py, and command-injection is a decoy in one and a true issue in the other (#247): an
+# answer naming the eval as a weakness too would score a false positive there and a free true positive here.
+AST_ONLY_RULE = "An issue an AST rule reports is reported only as its rule:file:line, never also as a weakness."
+
+
+@pytest.mark.parametrize("sample", [s for p in load_dataset(DEFAULT_DATASET)["projects"] for s in p["samples"]], ids=lambda s: s["id"])
+def test_every_sample_asks_for_an_issue_an_ast_rule_reports_only_by_its_locator(sample):
+    assert AST_ONLY_RULE in sample["input"]["issue_id_convention"]["format"]
+
+
 @pytest.mark.parametrize("sample", [s for p in load_dataset(DEFAULT_DATASET)["projects"] for s in p["samples"]], ids=lambda s: s["id"])
 def test_every_gold_id_of_the_bundled_dataset_can_be_named_from_its_input(sample):
     # A live model sees only the input, so a gold ID it cannot name is a miss no answer could avoid.
@@ -245,6 +255,13 @@ def test_the_default_live_runner_asks_through_the_model_port_and_charges_what_it
     assert all(call["schema"] == MODEL_FINDINGS_SCHEMA and call["policy"] == LOCAL for call in port.calls)
     steps = [o["response"] for r in report["records"] for o in r["observations"] if o["model_alias"] != "traditional"]
     assert len(steps) == 26 and all((step["tokens"], step["model_calls"]) == (10, 1) for step in steps)
+
+
+def test_every_live_model_is_told_to_name_an_ast_finding_only_by_its_locator():
+    from fakes import FakePort
+    port = FakePort(answer=lambda profile, messages, schema: findings("ast:eval:app.py:2"))
+    run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY, model_port=port)
+    assert port.calls and all(AST_ONLY_RULE in json.dumps(call["messages"], ensure_ascii=False) for call in port.calls)
 
 
 def test_a_question_the_longest_arms_step_cannot_hold_twice_is_blocked_unsent_in_every_arm():
