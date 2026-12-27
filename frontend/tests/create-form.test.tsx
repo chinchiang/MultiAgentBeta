@@ -110,6 +110,27 @@ describe('CreateForm', () => {
     expect(document.body.textContent).not.toContain('建立並開始');
   });
 
+  // #260: a reasoning model's hidden reasoning counts against the output limit, so the default of 3000 truncates it.
+  it('explains beside every output token limit that reasoning models need more, in both languages, and keeps 3000', () => {
+    const { unmount } = render(<CreateForm onCreate={vi.fn()} busy={false} connected={true} />);
+    fireEvent.click(screen.getByRole('button', { name: /實際評估/ }));
+    const zh = screen.getAllByLabelText(/單次輸出 token 上限/) as HTMLInputElement[];
+    expect(zh).toHaveLength(4);
+    for (const field of zh) {
+      expect(field.value).toBe('3000');
+      expect(field.closest('label')?.textContent).toContain('推理模型建議 8000 以上，並調高 token 預算');
+    }
+    unmount();
+    setLang('en');
+    render(<CreateForm onCreate={vi.fn()} busy={false} connected={true} />);
+    fireEvent.click(screen.getByRole('button', { name: /Live assessment/ }));
+    const en = screen.getAllByLabelText(/Output token limit per call/) as HTMLInputElement[];
+    expect(en).toHaveLength(4);
+    for (const field of en) {
+      expect(field.closest('label')?.textContent).toContain('Reasoning models need 8000 or more, with a larger token budget');
+    }
+  });
+
   it('resets bedrock models when switching back to local_only and preserves target_ca_pem', () => {
     render(<CreateForm onCreate={vi.fn()} busy={false} connected={true} />);
     fireEvent.click(screen.getByRole('button', { name: /實際評估/ }));
