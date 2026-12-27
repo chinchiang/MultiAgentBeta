@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import random
 from pathlib import Path
 import re
 import subprocess
@@ -49,20 +50,35 @@ def sources(entries, dependencies):
         yield url + ".asc", sig
 
 
+TRIES = 5
+
+
+def _wait(attempt, error=None):
+    # Maven Central rate-limits shared runners for longer than seconds (#251): wait as long as Retry-After asks, two
+    # minutes at most, else 15, 30, 60 and 120 seconds with up to a quarter more, so parallel jobs do not retry in step.
+    retry_after = error.headers.get("Retry-After") if error is not None and error.headers is not None else None
+    if retry_after is not None and retry_after.strip().isdigit():
+        return min(int(retry_after), 120)
+    base = 15 * 2 ** attempt
+    return base + random.uniform(0, base / 4)  # noqa: S311  (spreads retries apart, not a secret)
+
+
 def fetch(url):
-    for attempt in range(4):
+    for attempt in range(TRIES):
+        error = None
         try:
             with urlopen(url, timeout=30) as response:
                 return response.read(32 * 1024 * 1024)
-        except HTTPError as error:
-            if error.code == 404:
+        except HTTPError as failure:
+            if failure.code == 404:
                 return None
-            if error.code not in (429, 500, 502, 503, 504) or attempt == 3:
+            if failure.code not in (429, 500, 502, 503, 504) or attempt == TRIES - 1:
                 raise
+            error = failure
         except (URLError, TimeoutError):
-            if attempt == 3:
+            if attempt == TRIES - 1:
                 raise
-        time.sleep(2 ** attempt)
+        time.sleep(_wait(attempt, error))
 
 
 KEYS = {project: f"https://downloads.apache.org/{project}/KEYS"

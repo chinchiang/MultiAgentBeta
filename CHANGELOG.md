@@ -18,6 +18,7 @@
 - docs/VALIDATION.md 記錄 2026-12-26 live 比較評估的六輪真模型校準（run6～run11：模型、設定、各組 precision／recall 與用量），每輪明細補進 real-model-acceptance-2026-10-11.json 的新欄位 `benchmark_calibration_runs`；原有 28 筆完整流程 run 不變。
 - `benchmark_matching apply` 也把 matches_negative 的 finding 換成它所指的誘餌（#248）。原本答案同時用 gold ID 與裁定別名回報同一個誘餌時，會算成兩個誤報，precision 從 1/2 掉到 1/3。隨附範例沒有同時回報兩個名稱的答案，裁定後的結果不變。
 - synthetic-v1 每個樣本的 `issue_id_convention` 寫明：AST 規則已回報的問題只用 `rule:file:line` 回報，不再另外用弱點名稱回報（#247）。兩個 test 樣本的 `app.py` 都有 `eval`，而 command-injection 在 test-cart 是誘餌、在 test-notes 是真漏洞，答案若把 `eval` 也報成 command-injection，會在一邊算成誤報、另一邊不讀程式就答對。指標不變，結果檔只有輸入與資料集的雜湊改變。
+- CI 撐得過 Maven Central 的限流（#251）。`scripts/verify-maven.py` 依 `Retry-After` 等待（最多兩分鐘），沒有時依序等 15、30、60、120 秒並加上最多四分之一的隨機延遲，最多試 5 次；原本第一次收到 429 後約 7 秒就放棄，PR #243 與 PR #250 的 image-audit `evidence` job 因此失敗。`scripts/retry-rate-limited.sh` 也把 BuildKit 的 `invalid response status 429` 視為限流：PR #249 的 ZAP 建置中，`ADD --checksum` 從 Maven Central 下載收到 429，原本一次都沒有重試就失敗。
 
 ## [0.2.3]
 
@@ -124,6 +125,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - docs/VALIDATION.md records six real-model calibration runs of the live comparison on 2026-12-26 (run6–run11: models, settings, per-arm precision/recall and usage); each run's detail goes into a new `benchmark_calibration_runs` field of real-model-acceptance-2026-10-11.json, leaving its 28 full-workflow runs unchanged.
 - `benchmark_matching apply` also reads a matches_negative finding as the decoy it names (#248). An answer that reported a decoy under both its gold ID and the adjudicated alias counted two false positives, so one decoy took precision from 1/2 to 1/3. The bundled example has no answer that reports both names, and its adjudicated results are unchanged.
 - Every synthetic-v1 sample's `issue_id_convention` now says an issue an AST rule reports is reported only as its `rule:file:line`, never also as a weakness (#247). Both test samples call `eval` in `app.py`, and command-injection is a decoy in test-cart and a true issue in test-notes, so an answer that also named the `eval` command-injection scored a false positive in one and a true positive in the other without reading the code. Metrics are unchanged; the result files change only in their input and dataset hashes.
+- CI rides out Maven Central rate limits (#251). `scripts/verify-maven.py` waits as long as `Retry-After` asks, two minutes at most, or else 15, 30, 60 and 120 seconds with up to a quarter more, over five tries; it used to give up about 7 seconds after the first 429, which failed the image-audit `evidence` job of PR #243 and PR #250. `scripts/retry-rate-limited.sh` also counts BuildKit's `invalid response status 429` as a rate limit: an `ADD --checksum` download from Maven Central that got a 429 in PR #249's ZAP build failed without a single retry.
 
 ## [0.2.3]
 

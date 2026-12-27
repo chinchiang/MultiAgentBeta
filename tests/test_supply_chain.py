@@ -823,6 +823,14 @@ def test_a_rate_limited_registry_call_is_tried_again_and_any_other_failure_is_no
     assert (status, calls) == (1, 6) and "still rate-limited after 6 tries" in output
 
 
+@POSIX
+def test_a_buildkit_download_that_maven_central_rate_limited_is_tried_again(tmp_path):
+    # BuildKit's words when an ADD --checksum download got a 429 (PR #249's ZAP build, #251); any other status is not a rate limit.
+    assert _retry(tmp_path / "a", (1, "#17 ERROR: invalid response status 429"), (0, "done"))[:2] == (0, 2)
+    assert _retry(tmp_path / "b", (1, "#17 ERROR: invalid response status 404"), (0, "done"))[:2] == (1, 1)
+    assert _retry(tmp_path / "c", (1, "#17 ERROR: invalid response status 4290"), (0, "done"))[:2] == (1, 1)
+
+
 # BuildKit's words when an ADD --checksum download came back different: PR #244's ZAP build got a mismatch for a file
 # pinned at a fixed commit that downloaded with the pinned digest before and after.
 MISMATCH = (1, "ERROR: failed to solve: digest mismatch sha256:38fc905c: sha256:20e54f4e")

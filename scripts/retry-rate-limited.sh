@@ -1,6 +1,7 @@
 #!/bin/bash
 # Run a command, and run it again when a registry rate-limited it: shared CI runners get "toomanyrequests: Rate
-# exceeded" from ECR Public and 429 from Docker Hub at times, which fails a job before any test runs.
+# exceeded" from ECR Public, 429 from Docker Hub, and "invalid response status 429" for an ADD download from Maven
+# Central at times, which fails a job before any test runs.
 #   bash scripts/retry-rate-limited.sh docker build ...
 # Up to 6 tries, waiting RETRY_DELAY_SECONDS (default 30) times the try number in between. A BuildKit "digest
 # mismatch" (an ADD --checksum download that came back different, as a file pinned at a fixed commit did once on a
@@ -40,7 +41,8 @@ for attempt in 1 2 3 4 5 6; do
       exit "$status"
     fi
     reason="a download did not match its pinned checksum"
-  elif grep -qiE 'toomanyrequests|rate exceeded|429 too many requests' "$log"; then
+  # BuildKit reports a rate-limited ADD download as "invalid response status 429" (Maven Central, #251).
+  elif grep -qiE 'toomanyrequests|rate exceeded|429 too many requests|invalid response status 429([^0-9]|$)' "$log"; then
     reason="rate-limited"
   else
     exit "$status"

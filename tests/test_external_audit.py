@@ -685,6 +685,61 @@ def test_maven_sources_require_nested_digests_and_signature_continuity():
             check["verify"]([pair], lambda url: b"unexpected")
 
 
+def _maven_fetch(*replies):
+    """verify-maven.py's fetch with Maven Central and the clock replaced: each reply is bytes, or (status, Retry-After)."""
+    import email.message
+    import io
+    from types import SimpleNamespace
+    from urllib.error import HTTPError
+
+    fetch = runpy.run_path("scripts/verify-maven.py")["fetch"]
+    replies, sleeps, urls = list(replies), [], []
+
+    def urlopen(url, timeout):
+        urls.append(url)
+        reply = replies.pop(0)
+        if isinstance(reply, bytes):
+            return io.BytesIO(reply)
+        status, retry_after = reply
+        headers = email.message.Message()
+        if retry_after is not None:
+            headers["Retry-After"] = retry_after
+        raise HTTPError(url, status, "rate limited", headers, None)
+
+    fetch.__globals__.update(urlopen=urlopen, time=SimpleNamespace(sleep=sleeps.append))
+    return fetch, sleeps, urls
+
+
+def test_maven_central_rate_limit_waits_as_long_as_retry_after_asks():
+    # Maven Central rate-limited the evidence job twice on 2026-12-27; 1, 2 and 4 seconds apart never outlasted it (#251).
+    fetch, sleeps, _ = _maven_fetch((429, "20"), b"jar")
+    assert fetch("https://repo.maven.apache.org/x.jar") == b"jar"
+    assert sleeps == [20]
+    # A Retry-After of an hour would outlast the job; two minutes at most, then the next try decides.
+    fetch, sleeps, _ = _maven_fetch((503, "3600"), b"jar")
+    assert fetch("https://repo.maven.apache.org/x.jar") == b"jar" and sleeps == [120]
+
+
+def test_a_missing_maven_file_or_a_refusal_is_not_waited_on():
+    from urllib.error import HTTPError
+    fetch, sleeps, _ = _maven_fetch((404, None))
+    assert fetch("https://repo.maven.apache.org/x.jar.asc") is None and sleeps == []
+    fetch, sleeps, urls = _maven_fetch((403, "20"))
+    with pytest.raises(HTTPError):
+        fetch("https://repo.maven.apache.org/x.jar")
+    assert sleeps == [] and len(urls) == 1
+
+
+def test_maven_central_rate_limit_without_retry_after_backs_off_for_minutes_then_gives_up():
+    from urllib.error import HTTPError
+    fetch, sleeps, urls = _maven_fetch(*[(429, None)] * 6)
+    with pytest.raises(HTTPError):
+        fetch("https://repo.maven.apache.org/x.jar")
+    assert len(urls) == 5
+    # 15, 30, 60 and 120 seconds, each with up to a quarter more so parallel jobs do not retry in step.
+    assert len(sleeps) == 4 and all(base <= wait <= base * 1.25 for base, wait in zip((15, 30, 60, 120), sleeps))
+
+
 def test_offline_verification_binds_both_bundles_and_rebuilt_jar(tmp_path, monkeypatch):
     import hashlib
     import subprocess
