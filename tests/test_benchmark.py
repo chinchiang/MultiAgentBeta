@@ -186,6 +186,19 @@ def test_under_the_default_live_budget_every_model_step_can_hold_a_retry():
     assert len(port.calls) == 2 * steps
 
 
+def test_under_the_default_live_budget_every_model_step_gets_about_a_minute():
+    # Real models took up to 13 seconds a call (2026-12-26), so a retried step needs far more than debate's old 15 seconds.
+    timeouts = {}
+    async def models(profile, prompt, payload, policy):
+        timeouts.setdefault(policy["timeout_seconds"], 0)
+        timeouts[policy["timeout_seconds"]] += 1
+        return {"data": {"finding_ids": [], "rationale": "Injected adapter"}, "usage": {"tokens": 10, "model_calls": 1}}
+    report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, model_runner=models)
+    assert report["budget"]["max_seconds"] == 240
+    # Debate's four steps each get a minute, less their share of the shared tool context's latency.
+    assert sum(timeouts.values()) == 26 and min(timeouts) > 59
+
+
 def test_every_step_has_room_for_a_retry_after_a_first_attempt_that_cost_its_whole_bound():
     from vibe_audit.answers import reservation, upper_bound
     from vibe_audit.benchmark import MODEL_FINDINGS_SCHEMA
