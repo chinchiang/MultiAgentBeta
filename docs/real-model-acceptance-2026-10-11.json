@@ -3577,7 +3577,7 @@
     "b: schema_validation": 5
    },
    "supported_retention_recomputed": {
-    "computed_with": "compute_metrics at c3dc518 (#243, not merged when recorded) over run11's completed records",
+    "computed_with": "compute_metrics at 71d2cc5 (main after #243 merged) over run11's completed records",
     "gold": "benchmarks/synthetic-v1.json at 8f16fd7 (#240)",
     "arms": {
      "same_model_repeat": {

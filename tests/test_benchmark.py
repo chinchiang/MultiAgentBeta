@@ -37,6 +37,94 @@ def test_metrics_cover_common_miss_minority_and_unknown_adjudication():
     assert unknown["unadjudicated_ids"] == ["new-unreviewed"]
 
 
+@pytest.mark.parametrize("sample", [s for p in load_dataset(DEFAULT_DATASET)["projects"] for s in p["samples"]], ids=lambda s: s["id"])
+def test_every_gold_id_of_the_bundled_dataset_can_be_named_from_its_input(sample):
+    # A live model sees only the input, so a gold ID it cannot name is a miss no answer could avoid.
+    gold = sample["gold"]["positive_ids"] + sample["gold"]["negative_ids"]
+    found = set(traditional_ast(sample["input"])["finding_ids"])
+    convention = sample["input"]["issue_id_convention"]
+    slugs = set()
+    for issue in gold:
+        if issue.startswith("ast:"):
+            assert issue in found
+        else:
+            scenario, slug = issue.split(":")
+            assert scenario == sample["input"]["scenario"] and slug in convention["weakness_slugs"]
+            slugs.add(slug)
+    # Every class a model may name is labeled, so a valid name never leaves precision undefined; the list mixes true issues
+    # and decoys, so it names classes, not answers.
+    decoys = {issue.split(":")[1] for issue in sample["gold"]["negative_ids"] if not issue.startswith("ast:")}
+    assert set(convention["weakness_slugs"]) == slugs and decoys
+
+
+@pytest.mark.parametrize("sample", [s for p in load_dataset(DEFAULT_DATASET)["projects"] if p["split"] == "test" for s in p["samples"]],
+                         ids=lambda s: s["id"])
+def test_every_test_sample_holds_issues_the_ast_baseline_misses_and_decoys(sample):
+    # Every model found the eval and one authorization flaw (2026-12-26), so arms tie unless some issues need reading the code.
+    found = set(traditional_ast(sample["input"])["finding_ids"])
+    beyond_ast = [issue for issue in sample["gold"]["positive_ids"] if issue not in found]
+    assert len(beyond_ast) >= 3
+    assert len(sample["gold"]["negative_ids"]) >= 3
+
+
+def test_the_test_samples_swap_true_issues_and_decoys():
+    # A class that is real in one test sample is a decoy in another, so naming a class without reading the code is not enough.
+    samples = [s for p in load_dataset(DEFAULT_DATASET)["projects"] if p["split"] == "test" for s in p["samples"]]
+    def slugs(sample, kind):
+        return {issue.split(":")[1] for issue in sample["gold"][kind] if not issue.startswith("ast:")}
+    first, second = samples
+    assert slugs(first, "positive_ids") & slugs(second, "negative_ids")
+    assert slugs(second, "positive_ids") & slugs(first, "negative_ids")
+
+
+def test_a_true_issue_two_reviews_found_and_the_final_answer_dropped_is_measured():
+    # run11: two of three reviewers found open-redirect and the arbiter dropped it; minority_retention counts only
+    # issues exactly one review found, so only recall moved.
+    gold = {"positive_ids": ["one", "two", "missed"], "negative_ids": ["false"]}
+    reviews = [["one", "two"], ["two"], ["one", "false"]]
+    metrics = compute_metrics(["one"], [], reviews, gold, True)
+    # Found by some review: one and two. Still in the final answer: one.
+    assert metrics["supported_retention"] == .5
+    assert metrics["dropped_supported_ids"] == ["two"]
+    assert metrics["minority_retention"] is None
+
+
+def test_retention_waits_for_review_findings_nobody_has_adjudicated():
+    # "maybe" could be a true issue one review found and the final answer dropped; until it is adjudicated the
+    # retention metrics would only look complete, as precision does with an unadjudicated final finding.
+    gold = {"positive_ids": ["one", "two"], "negative_ids": ["false"]}
+    metrics = compute_metrics(["one", "two"], [], [["one", "maybe"], ["two"], ["one"]], gold, True)
+    assert metrics["supported_retention"] is None
+    assert metrics["minority_retention"] is None
+    assert metrics["review_unadjudicated_ids"] == ["maybe"]
+    assert metrics["unadjudicated_ids"] == []
+    assert metrics["precision"] == 1.0
+
+
+def test_an_adjudicated_alias_counts_as_the_gold_issue_it_names():
+    # Adjudication adds "semgrep:sqli" to positive_ids as another name for "sqli"; one issue must not score as two.
+    gold = {"positive_ids": ["semgrep:sqli", "sqli", "other"], "negative_ids": ["false"]}
+    aliases = {"semgrep:sqli": "sqli"}
+    metrics = compute_metrics(["sqli"], ["semgrep:sqli"], [["semgrep:sqli", "sqli"], ["sqli"], ["other"]], gold, True, aliases)
+    assert (metrics["tp"], metrics["fn"], metrics["recall"]) == (1, 1, .5)
+    assert metrics["supported_retention"] == .5
+    assert metrics["dropped_supported_ids"] == ["other"]
+    assert metrics["minority_positive_ids"] == ["other"]
+    assert metrics["reproduce_rate"] == 1.0
+    # Only the alias is in the final answer: the issue is still kept.
+    alias_only = compute_metrics(["semgrep:sqli", "other"], [], [["sqli"], ["other"]], gold, True, aliases)
+    assert alias_only["recall"] == 1.0 and alias_only["supported_retention"] == 1.0 and alias_only["dropped_supported_ids"] == []
+    assert alias_only["unadjudicated_ids"] == []
+
+
+def test_the_summary_reports_how_much_of_what_reviews_found_each_arm_kept():
+    arms = run_benchmark(repetitions=3)["summary"]["arms"]
+    # The union keeps everything a review found; the synthetic debate is built to drop some; one review has nothing to compare.
+    assert arms["heterogeneous_independent"]["preview_metrics"]["supported_retention"] == 1.0
+    assert arms["debate"]["preview_metrics"]["supported_retention"] < 1.0
+    assert arms["single_a"]["preview_metrics"]["supported_retention"] is None
+
+
 def test_family_split_prevents_fork_leakage(tmp_path):
     dataset = load_dataset(DEFAULT_DATASET)
     dataset["projects"][-1]["family"] = dataset["projects"][0]["family"]
@@ -186,6 +274,31 @@ def test_under_the_default_live_budget_every_model_step_can_hold_a_retry():
     assert len(port.calls) == 2 * steps
 
 
+def test_under_the_default_live_budget_every_model_step_can_write_a_reasoning_models_answer():
+    # A reasoning model's hidden reasoning counts against its output limit; GLM spent all of 3000 before writing JSON (#238).
+    limits = []
+    async def models(profile, prompt, payload, policy):
+        limits.append(profile["max_output_tokens"])
+        return {"data": {"finding_ids": [], "rationale": "Injected adapter"}, "usage": {"tokens": 10, "model_calls": 1}}
+    wide = {alias: profile | {"max_output_tokens": 32768} for alias, profile in _profiles().items()}
+    run_benchmark(mode="live", repetitions=1, profiles=wide, model_policy=LOCAL, model_runner=models)
+    assert len(limits) == 26 and min(limits) >= 10000
+
+
+def test_under_the_default_live_budget_every_model_step_in_every_arm_gets_the_same_three_minutes():
+    # GLM wrote about 150 tokens a second (2026-12-26): a 10000-token answer takes about 67 seconds, twice with a retry.
+    # Every arm asks with the same output limit, so every step gets the same time too, or debate's quarter shares would
+    # time out answers a single arm's whole budget lets finish.
+    timeouts = []
+    async def models(profile, prompt, payload, policy):
+        timeouts.append(policy["timeout_seconds"])
+        return {"data": {"finding_ids": [], "rationale": "Injected adapter"}, "usage": {"tokens": 10, "model_calls": 1}}
+    report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, model_runner=models)
+    assert report["budget"]["max_seconds"] == 720
+    # Each step gets three minutes, less its share of the shared tool context's latency, which is the same in every arm.
+    assert len(timeouts) == 26 and min(timeouts) > 179 and max(timeouts) - min(timeouts) < 1
+
+
 def test_every_step_has_room_for_a_retry_after_a_first_attempt_that_cost_its_whole_bound():
     from vibe_audit.answers import reservation, upper_bound
     from vibe_audit.benchmark import MODEL_FINDINGS_SCHEMA
@@ -195,9 +308,9 @@ def test_every_step_has_room_for_a_retry_after_a_first_attempt_that_cost_its_who
         steps.append((profile["max_output_tokens"], prompt, payload, policy["max_tokens"]))
         return {"data": {"finding_ids": [], "rationale": "Injected adapter"}, "usage": {"tokens": 10, "model_calls": 1}}
     # Profiles that would take more output than a step can give, so every step asks with the fair limit itself.
-    wide = {alias: profile | {"max_output_tokens": 8000} for alias, profile in _profiles().items()}
+    wide = {alias: profile | {"max_output_tokens": 32768} for alias, profile in _profiles().items()}
     run_benchmark(mode="live", repetitions=1, profiles=wide, model_policy=LOCAL, model_runner=models)
-    assert steps and all(limit < 8000 for limit, *_ in steps)
+    assert steps and all(limit < 32768 for limit, *_ in steps)
     # A retry holds what the first attempt was metered at, at most its whole bound, and its own reservation.
     for limit, prompt, payload, cap in steps:
         needed = (MAX_ATTEMPTS - 1) * upper_bound(prompt, payload, MODEL_FINDINGS_SCHEMA, limit) + reservation(prompt, payload, MODEL_FINDINGS_SCHEMA, limit)
@@ -210,14 +323,14 @@ def test_every_arm_asks_the_same_question_with_the_same_output_limit_and_room_to
     def answer(profile, messages, schema):
         return reply("not json") if len(messages) == 2 else findings("ast:eval:app.py:2")
     port = FakePort(answer=answer)
-    wide = {alias: profile | {"max_output_tokens": 8000} for alias, profile in _profiles().items()}
+    wide = {alias: profile | {"max_output_tokens": 32768} for alias, profile in _profiles().items()}
     report = run_benchmark(mode="live", repetitions=1, profiles=wide, model_policy=LOCAL, model_port=port)
     assert report["status"] == "completed", [r["issues"] for r in report["records"]]
     limits = {}
     for call in port.calls:
         limits.setdefault(jsonlib.dumps(asked(call["messages"])[1], sort_keys=True), set()).add(call["output_limit"])
     # A single-model arm's one step has the whole budget, a debate step a quarter: both still get the same limit.
-    assert all(len(seen) == 1 and max(seen) < 8000 for seen in limits.values())
+    assert all(len(seen) == 1 and max(seen) < 32768 for seen in limits.values())
 
 
 def test_live_missing_profiles_block_without_dispatch():
@@ -253,7 +366,7 @@ def test_live_every_model_step_gets_equal_retry_attempts():
 
 def test_completion_counts_blocked_runs_and_paired_blocked_sides():
     from vibe_audit.benchmark import summarize
-    scored = {"precision": 1.0, "recall": 1.0, "common_miss_rate": 0.0, "minority_retention": 1.0, "reproduce_rate": None, "completion": 1}
+    scored = {"precision": 1.0, "recall": 1.0, "common_miss_rate": 0.0, "minority_retention": 1.0, "supported_retention": 1.0, "reproduce_rate": None, "completion": 1}
     usage = {"tokens": 0, "requests": 0, "model_calls": 0, "latency_seconds": 0}
     def record(arm, pair, status):
         done = status == "completed"

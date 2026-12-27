@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "dataset_id": "synthetic-workflow-v1",
-  "dataset_hash": "5b5df05c0a05e497283c1ad5dea49840829dd3616f24a2f2d460640745ac0b1b",
+  "dataset_hash": "5658deb6a138c450e52b820887c96f39d4e99dbc0cb1672f4b981ed362431d12",
   "mode": "synthetic",
   "seed": 731,
   "split": "test",
@@ -331,7 +331,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0037783070001751184,
+      "measured_wall_seconds": 0.0021871720091439784,
       "cost_usd": null,
       "observations": [
         {
@@ -344,7 +344,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "6dcaeeebc1d24c6577e14b115dfa1ee8d2ad3b81a43e5999719d4462131bcb14",
           "response": {
             "finding_ids": [
@@ -373,14 +373,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -408,7 +411,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.005705536999812466,
+      "measured_wall_seconds": 0.002029124996624887,
       "cost_usd": null,
       "observations": [
         {
@@ -421,12 +424,12 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
-          "sealed_output_hash": "176cdbb9ff963abb6a456ad7084e70b912734f5f1468f77c2e989797a4186fa6",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
+          "sealed_output_hash": "18af5899b7ce3d5498b3f775dd616d08550645fc339b7b678d50550258f14776",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2",
-              "test-cart:false-positive"
+              "test-cart:sql-injection"
             ],
             "reproduced_ids": [
               "ast:eval:app.py:2"
@@ -443,7 +446,7 @@
       ],
       "finding_ids": [
         "ast:eval:app.py:2",
-        "test-cart:false-positive"
+        "test-cart:sql-injection"
       ],
       "reproduced_ids": [
         "ast:eval:app.py:2"
@@ -452,14 +455,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 1,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 0.5,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -487,7 +493,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.004060575998664717,
+      "measured_wall_seconds": 0.0020082760020159185,
       "cost_usd": null,
       "observations": [
         {
@@ -500,7 +506,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "4884ec71367c806440925befc126593a085a1eb7d03abc30f594cd1a90011055",
           "response": {
             "finding_ids": [],
@@ -521,7 +527,7 @@
       "preview_metrics": {
         "tp": 0,
         "fp": 0,
-        "fn": 2,
+        "fn": 5,
         "unadjudicated_ids": [],
         "precision": null,
         "recall": 0.0,
@@ -529,6 +535,9 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -556,7 +565,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.01720041499902436,
+      "measured_wall_seconds": 0.007888221996836364,
       "cost_usd": null,
       "observations": [
         {
@@ -569,12 +578,12 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
-          "sealed_output_hash": "176cdbb9ff963abb6a456ad7084e70b912734f5f1468f77c2e989797a4186fa6",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
+          "sealed_output_hash": "18af5899b7ce3d5498b3f775dd616d08550645fc339b7b678d50550258f14776",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2",
-              "test-cart:false-positive"
+              "test-cart:sql-injection"
             ],
             "reproduced_ids": [
               "ast:eval:app.py:2"
@@ -598,7 +607,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "6dcaeeebc1d24c6577e14b115dfa1ee8d2ad3b81a43e5999719d4462131bcb14",
           "response": {
             "finding_ids": [
@@ -626,7 +635,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "4884ec71367c806440925befc126593a085a1eb7d03abc30f594cd1a90011055",
           "response": {
             "finding_ids": [],
@@ -650,7 +659,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "066f2ff86301e3cd2c08b364173ca22c9c2e41cd5db24f1ce85bb05de71ef641",
+          "input_hash": "55a0025a64f327eb357241718aa3ace27543f162ac20eaabb80ac7cc2c857780",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -679,17 +688,26 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
-        "common_miss_rate": 0.0,
-        "common_missed_ids": [],
+        "recall": 0.2,
+        "common_miss_rate": 0.6,
+        "common_missed_ids": [
+          "test-cart:mass-assignment",
+          "test-cart:path-traversal",
+          "test-cart:timing-attack"
+        ],
         "minority_retention": 0.5,
         "minority_positive_ids": [
           "ast:eval:app.py:2",
           "test-cart:object-authorization"
         ],
+        "supported_retention": 0.5,
+        "dropped_supported_ids": [
+          "test-cart:object-authorization"
+        ],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -717,7 +735,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.011952590000873897,
+      "measured_wall_seconds": 0.005922885990003124,
       "cost_usd": null,
       "observations": [
         {
@@ -730,12 +748,12 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
-          "sealed_output_hash": "176cdbb9ff963abb6a456ad7084e70b912734f5f1468f77c2e989797a4186fa6",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
+          "sealed_output_hash": "18af5899b7ce3d5498b3f775dd616d08550645fc339b7b678d50550258f14776",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2",
-              "test-cart:false-positive"
+              "test-cart:sql-injection"
             ],
             "reproduced_ids": [
               "ast:eval:app.py:2"
@@ -759,7 +777,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -787,7 +805,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -808,7 +826,7 @@
       ],
       "finding_ids": [
         "ast:eval:app.py:2",
-        "test-cart:false-positive"
+        "test-cart:sql-injection"
       ],
       "reproduced_ids": [
         "ast:eval:app.py:2"
@@ -817,16 +835,22 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 1,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 0.5,
-        "recall": 0.5,
-        "common_miss_rate": 0.5,
+        "recall": 0.2,
+        "common_miss_rate": 0.8,
         "common_missed_ids": [
-          "test-cart:object-authorization"
+          "test-cart:mass-assignment",
+          "test-cart:object-authorization",
+          "test-cart:path-traversal",
+          "test-cart:timing-attack"
         ],
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -854,7 +878,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.0047208739997586235,
+      "measured_wall_seconds": 0.001971186022274196,
       "cost_usd": null,
       "observations": [
         {
@@ -867,7 +891,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "d34bb7e5ff862a8c20a112fd753adde9a3ee5f4b1497ba5b36d3ecb69b0a0f63",
           "response": {
             "finding_ids": [
@@ -892,14 +916,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -927,7 +954,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.011876439000843675,
+      "measured_wall_seconds": 0.005880056007299572,
       "cost_usd": null,
       "observations": [
         {
@@ -940,12 +967,12 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
-          "sealed_output_hash": "176cdbb9ff963abb6a456ad7084e70b912734f5f1468f77c2e989797a4186fa6",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
+          "sealed_output_hash": "18af5899b7ce3d5498b3f775dd616d08550645fc339b7b678d50550258f14776",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2",
-              "test-cart:false-positive"
+              "test-cart:sql-injection"
             ],
             "reproduced_ids": [
               "ast:eval:app.py:2"
@@ -969,7 +996,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "6dcaeeebc1d24c6577e14b115dfa1ee8d2ad3b81a43e5999719d4462131bcb14",
           "response": {
             "finding_ids": [
@@ -997,7 +1024,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "4884ec71367c806440925befc126593a085a1eb7d03abc30f594cd1a90011055",
           "response": {
             "finding_ids": [],
@@ -1014,8 +1041,8 @@
       ],
       "finding_ids": [
         "ast:eval:app.py:2",
-        "test-cart:false-positive",
-        "test-cart:object-authorization"
+        "test-cart:object-authorization",
+        "test-cart:sql-injection"
       ],
       "reproduced_ids": [
         "ast:eval:app.py:2",
@@ -1025,17 +1052,24 @@
       "preview_metrics": {
         "tp": 2,
         "fp": 1,
-        "fn": 0,
+        "fn": 3,
         "unadjudicated_ids": [],
         "precision": 0.6666666666666666,
-        "recall": 1.0,
-        "common_miss_rate": 0.0,
-        "common_missed_ids": [],
+        "recall": 0.4,
+        "common_miss_rate": 0.6,
+        "common_missed_ids": [
+          "test-cart:mass-assignment",
+          "test-cart:path-traversal",
+          "test-cart:timing-attack"
+        ],
         "minority_retention": 1.0,
         "minority_positive_ids": [
           "ast:eval:app.py:2",
           "test-cart:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1063,7 +1097,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.011797445000411244,
+      "measured_wall_seconds": 0.005865639017429203,
       "cost_usd": null,
       "observations": [
         {
@@ -1076,7 +1110,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -1104,7 +1138,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "6dcaeeebc1d24c6577e14b115dfa1ee8d2ad3b81a43e5999719d4462131bcb14",
           "response": {
             "finding_ids": [
@@ -1132,7 +1166,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -1163,16 +1197,23 @@
       "preview_metrics": {
         "tp": 2,
         "fp": 0,
-        "fn": 0,
+        "fn": 3,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 1.0,
-        "common_miss_rate": 0.0,
-        "common_missed_ids": [],
+        "recall": 0.4,
+        "common_miss_rate": 0.6,
+        "common_missed_ids": [
+          "test-cart:mass-assignment",
+          "test-cart:path-traversal",
+          "test-cart:timing-attack"
+        ],
         "minority_retention": 1.0,
         "minority_positive_ids": [
           "test-cart:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1200,7 +1241,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0034293460012122523,
+      "measured_wall_seconds": 0.001973751001060009,
       "cost_usd": null,
       "observations": [
         {
@@ -1213,7 +1254,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -1242,14 +1283,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1277,7 +1321,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0042021009994641645,
+      "measured_wall_seconds": 0.0019563279929570854,
       "cost_usd": null,
       "observations": [
         {
@@ -1290,7 +1334,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "6dcaeeebc1d24c6577e14b115dfa1ee8d2ad3b81a43e5999719d4462131bcb14",
           "response": {
             "finding_ids": [
@@ -1319,14 +1363,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1354,7 +1401,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.014330664000226534,
+      "measured_wall_seconds": 0.00783407999551855,
       "cost_usd": null,
       "observations": [
         {
@@ -1367,7 +1414,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -1395,7 +1442,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "6dcaeeebc1d24c6577e14b115dfa1ee8d2ad3b81a43e5999719d4462131bcb14",
           "response": {
             "finding_ids": [
@@ -1423,7 +1470,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -1451,7 +1498,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "8041a8737af39b9540a05d75d30494f1e9db00f4fb29a9b6050d71d249809448",
+          "input_hash": "5f2b6fdc40c16ed55442397cb6ba42a9b85f2b132c7295b3f75bf22805202ac2",
           "sealed_output_hash": "e073e19ed960fa714972757b98b147f5accbd58e47cd9c3e3b48f02319d79279",
           "response": {
             "finding_ids": [
@@ -1484,16 +1531,23 @@
       "preview_metrics": {
         "tp": 2,
         "fp": 0,
-        "fn": 0,
+        "fn": 3,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 1.0,
-        "common_miss_rate": 0.0,
-        "common_missed_ids": [],
+        "recall": 0.4,
+        "common_miss_rate": 0.6,
+        "common_missed_ids": [
+          "test-cart:mass-assignment",
+          "test-cart:path-traversal",
+          "test-cart:timing-attack"
+        ],
         "minority_retention": 1.0,
         "minority_positive_ids": [
           "test-cart:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1521,7 +1575,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.011914329001228907,
+      "measured_wall_seconds": 0.005861261015525088,
       "cost_usd": null,
       "observations": [
         {
@@ -1534,7 +1588,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -1562,7 +1616,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -1590,12 +1644,12 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
-          "sealed_output_hash": "176cdbb9ff963abb6a456ad7084e70b912734f5f1468f77c2e989797a4186fa6",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
+          "sealed_output_hash": "18af5899b7ce3d5498b3f775dd616d08550645fc339b7b678d50550258f14776",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2",
-              "test-cart:false-positive"
+              "test-cart:sql-injection"
             ],
             "reproduced_ids": [
               "ast:eval:app.py:2"
@@ -1612,7 +1666,7 @@
       ],
       "finding_ids": [
         "ast:eval:app.py:2",
-        "test-cart:false-positive"
+        "test-cart:sql-injection"
       ],
       "reproduced_ids": [
         "ast:eval:app.py:2"
@@ -1621,16 +1675,22 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 1,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 0.5,
-        "recall": 0.5,
-        "common_miss_rate": 0.5,
+        "recall": 0.2,
+        "common_miss_rate": 0.8,
         "common_missed_ids": [
-          "test-cart:object-authorization"
+          "test-cart:mass-assignment",
+          "test-cart:object-authorization",
+          "test-cart:path-traversal",
+          "test-cart:timing-attack"
         ],
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1658,7 +1718,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.0037842589990759734,
+      "measured_wall_seconds": 0.0019581020169425756,
       "cost_usd": null,
       "observations": [
         {
@@ -1671,7 +1731,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "d34bb7e5ff862a8c20a112fd753adde9a3ee5f4b1497ba5b36d3ecb69b0a0f63",
           "response": {
             "finding_ids": [
@@ -1696,14 +1756,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -1731,7 +1794,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.003684741999677499,
+      "measured_wall_seconds": 0.0019671079935505986,
       "cost_usd": null,
       "observations": [
         {
@@ -1744,7 +1807,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -1773,14 +1836,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1808,7 +1874,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.004381151000416139,
+      "measured_wall_seconds": 0.0019630010065156966,
       "cost_usd": null,
       "observations": [
         {
@@ -1821,7 +1887,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "6dcaeeebc1d24c6577e14b115dfa1ee8d2ad3b81a43e5999719d4462131bcb14",
           "response": {
             "finding_ids": [
@@ -1850,14 +1916,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1885,7 +1954,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.003912721000233432,
+      "measured_wall_seconds": 0.0019646639993879944,
       "cost_usd": null,
       "observations": [
         {
@@ -1898,7 +1967,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -1927,14 +1996,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -1962,7 +2034,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.004074057000252651,
+      "measured_wall_seconds": 0.00195815198821947,
       "cost_usd": null,
       "observations": [
         {
@@ -1975,7 +2047,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "d34bb7e5ff862a8c20a112fd753adde9a3ee5f4b1497ba5b36d3ecb69b0a0f63",
           "response": {
             "finding_ids": [
@@ -2000,14 +2072,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -2035,7 +2110,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.011359195999830263,
+      "measured_wall_seconds": 0.0059493860171642154,
       "cost_usd": null,
       "observations": [
         {
@@ -2048,7 +2123,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -2076,7 +2151,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "4884ec71367c806440925befc126593a085a1eb7d03abc30f594cd1a90011055",
           "response": {
             "finding_ids": [],
@@ -2100,7 +2175,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "6dcaeeebc1d24c6577e14b115dfa1ee8d2ad3b81a43e5999719d4462131bcb14",
           "response": {
             "finding_ids": [
@@ -2131,17 +2206,24 @@
       "preview_metrics": {
         "tp": 2,
         "fp": 0,
-        "fn": 0,
+        "fn": 3,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 1.0,
-        "common_miss_rate": 0.0,
-        "common_missed_ids": [],
+        "recall": 0.4,
+        "common_miss_rate": 0.6,
+        "common_missed_ids": [
+          "test-cart:mass-assignment",
+          "test-cart:path-traversal",
+          "test-cart:timing-attack"
+        ],
         "minority_retention": 1.0,
         "minority_positive_ids": [
           "ast:eval:app.py:2",
           "test-cart:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -2169,7 +2251,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0038974899998720502,
+      "measured_wall_seconds": 0.0019769569917116314,
       "cost_usd": null,
       "observations": [
         {
@@ -2182,7 +2264,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "4884ec71367c806440925befc126593a085a1eb7d03abc30f594cd1a90011055",
           "response": {
             "finding_ids": [],
@@ -2203,7 +2285,7 @@
       "preview_metrics": {
         "tp": 0,
         "fp": 0,
-        "fn": 2,
+        "fn": 5,
         "unadjudicated_ids": [],
         "precision": null,
         "recall": 0.0,
@@ -2211,6 +2293,9 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -2238,7 +2323,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.014069946999370586,
+      "measured_wall_seconds": 0.007813631993485615,
       "cost_usd": null,
       "observations": [
         {
@@ -2251,7 +2336,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -2279,7 +2364,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "4884ec71367c806440925befc126593a085a1eb7d03abc30f594cd1a90011055",
           "response": {
             "finding_ids": [],
@@ -2303,7 +2388,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "6dcaeeebc1d24c6577e14b115dfa1ee8d2ad3b81a43e5999719d4462131bcb14",
           "response": {
             "finding_ids": [
@@ -2331,11 +2416,11 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "ce8bc939a2c64139a1415e1eb204fd3c24b2f16b5143e3d6e9f938c1438ef745",
-          "sealed_output_hash": "87f69f0895e3ba1be031a398548ff407241ecb8440a104a1c75183ea5243473c",
+          "input_hash": "879b3da43e01645a876d6b76fabce423a1dc706395abcadea2e4b40569f6723a",
+          "sealed_output_hash": "79dc988215534dcdac66400cebf2532317492eebc88871378907f7592c8270e3",
           "response": {
             "finding_ids": [
-              "test-cart:false-positive"
+              "test-cart:sql-injection"
             ],
             "reproduced_ids": [],
             "status": "completed",
@@ -2349,24 +2434,34 @@
         }
       ],
       "finding_ids": [
-        "test-cart:false-positive"
+        "test-cart:sql-injection"
       ],
       "reproduced_ids": [],
       "metrics": null,
       "preview_metrics": {
         "tp": 0,
         "fp": 1,
-        "fn": 2,
+        "fn": 5,
         "unadjudicated_ids": [],
         "precision": 0.0,
         "recall": 0.0,
-        "common_miss_rate": 0.0,
-        "common_missed_ids": [],
+        "common_miss_rate": 0.6,
+        "common_missed_ids": [
+          "test-cart:mass-assignment",
+          "test-cart:path-traversal",
+          "test-cart:timing-attack"
+        ],
         "minority_retention": 0.0,
         "minority_positive_ids": [
           "ast:eval:app.py:2",
           "test-cart:object-authorization"
         ],
+        "supported_retention": 0.0,
+        "dropped_supported_ids": [
+          "ast:eval:app.py:2",
+          "test-cart:object-authorization"
+        ],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -2394,7 +2489,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.01197627100009413,
+      "measured_wall_seconds": 0.005880807002540678,
       "cost_usd": null,
       "observations": [
         {
@@ -2407,7 +2502,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -2435,12 +2530,12 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
-          "sealed_output_hash": "176cdbb9ff963abb6a456ad7084e70b912734f5f1468f77c2e989797a4186fa6",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
+          "sealed_output_hash": "18af5899b7ce3d5498b3f775dd616d08550645fc339b7b678d50550258f14776",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2",
-              "test-cart:false-positive"
+              "test-cart:sql-injection"
             ],
             "reproduced_ids": [
               "ast:eval:app.py:2"
@@ -2464,7 +2559,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "835e810cf73bdb8557fe0d532752659bce9e30f8c745fbabda9e15e7a02fe5a9",
+          "input_hash": "ee59da19b7710caa9a40869cfe169e78d11748e2f80fd41c9262e761e3d37485",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -2485,7 +2580,7 @@
       ],
       "finding_ids": [
         "ast:eval:app.py:2",
-        "test-cart:false-positive"
+        "test-cart:sql-injection"
       ],
       "reproduced_ids": [
         "ast:eval:app.py:2"
@@ -2494,16 +2589,22 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 1,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 0.5,
-        "recall": 0.5,
-        "common_miss_rate": 0.5,
+        "recall": 0.2,
+        "common_miss_rate": 0.8,
         "common_missed_ids": [
-          "test-cart:object-authorization"
+          "test-cart:mass-assignment",
+          "test-cart:object-authorization",
+          "test-cart:path-traversal",
+          "test-cart:timing-attack"
         ],
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -2531,7 +2632,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.019247521999204764,
+      "measured_wall_seconds": 0.007807540008798242,
       "cost_usd": null,
       "observations": [
         {
@@ -2544,12 +2645,12 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
-          "sealed_output_hash": "455df4aa0a084a584b8c8defb2c36302bc44cb6af3448acb6f406ab8c33268b7",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
+          "sealed_output_hash": "ecbe2a4b57a3c56c2e9fae5b9ef7015a9bac883d879178a92bd7cb0408fda5b9",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2",
-              "test-notes:false-positive"
+              "test-notes:sql-injection"
             ],
             "reproduced_ids": [
               "ast:eval:app.py:2"
@@ -2573,7 +2674,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "c18cfc68465ff22c6bb56e54af541238cab33e6d3516ee5ae8835221f0093790",
           "response": {
             "finding_ids": [
@@ -2601,7 +2702,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "4884ec71367c806440925befc126593a085a1eb7d03abc30f594cd1a90011055",
           "response": {
             "finding_ids": [],
@@ -2625,7 +2726,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "3a2bc93ba755f922adbad770ccc9a399e090af9c8ddaf682ae6d0e0666e7fe86",
+          "input_hash": "a506b28e18106a474c75c3f1f1c4b54949d644c1e6fc55fa19a4fd117222661c",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -2654,17 +2755,26 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
-        "common_miss_rate": 0.0,
-        "common_missed_ids": [],
+        "recall": 0.2,
+        "common_miss_rate": 0.6,
+        "common_missed_ids": [
+          "test-notes:command-injection",
+          "test-notes:function-authorization",
+          "test-notes:open-redirect"
+        ],
         "minority_retention": 0.5,
         "minority_positive_ids": [
           "ast:eval:app.py:2",
           "test-notes:object-authorization"
         ],
+        "supported_retention": 0.5,
+        "dropped_supported_ids": [
+          "test-notes:object-authorization"
+        ],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -2692,7 +2802,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.012213640000481973,
+      "measured_wall_seconds": 0.005875717994058505,
       "cost_usd": null,
       "observations": [
         {
@@ -2705,12 +2815,12 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
-          "sealed_output_hash": "455df4aa0a084a584b8c8defb2c36302bc44cb6af3448acb6f406ab8c33268b7",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
+          "sealed_output_hash": "ecbe2a4b57a3c56c2e9fae5b9ef7015a9bac883d879178a92bd7cb0408fda5b9",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2",
-              "test-notes:false-positive"
+              "test-notes:sql-injection"
             ],
             "reproduced_ids": [
               "ast:eval:app.py:2"
@@ -2734,7 +2844,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "c18cfc68465ff22c6bb56e54af541238cab33e6d3516ee5ae8835221f0093790",
           "response": {
             "finding_ids": [
@@ -2762,7 +2872,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "4884ec71367c806440925befc126593a085a1eb7d03abc30f594cd1a90011055",
           "response": {
             "finding_ids": [],
@@ -2779,8 +2889,8 @@
       ],
       "finding_ids": [
         "ast:eval:app.py:2",
-        "test-notes:false-positive",
-        "test-notes:object-authorization"
+        "test-notes:object-authorization",
+        "test-notes:sql-injection"
       ],
       "reproduced_ids": [
         "ast:eval:app.py:2",
@@ -2790,17 +2900,24 @@
       "preview_metrics": {
         "tp": 2,
         "fp": 1,
-        "fn": 0,
+        "fn": 3,
         "unadjudicated_ids": [],
         "precision": 0.6666666666666666,
-        "recall": 1.0,
-        "common_miss_rate": 0.0,
-        "common_missed_ids": [],
+        "recall": 0.4,
+        "common_miss_rate": 0.6,
+        "common_missed_ids": [
+          "test-notes:command-injection",
+          "test-notes:function-authorization",
+          "test-notes:open-redirect"
+        ],
         "minority_retention": 1.0,
         "minority_positive_ids": [
           "ast:eval:app.py:2",
           "test-notes:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -2828,7 +2945,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.011304288998871925,
+      "measured_wall_seconds": 0.005877891991985962,
       "cost_usd": null,
       "observations": [
         {
@@ -2841,12 +2958,12 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
-          "sealed_output_hash": "455df4aa0a084a584b8c8defb2c36302bc44cb6af3448acb6f406ab8c33268b7",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
+          "sealed_output_hash": "ecbe2a4b57a3c56c2e9fae5b9ef7015a9bac883d879178a92bd7cb0408fda5b9",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2",
-              "test-notes:false-positive"
+              "test-notes:sql-injection"
             ],
             "reproduced_ids": [
               "ast:eval:app.py:2"
@@ -2870,7 +2987,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -2898,7 +3015,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -2919,7 +3036,7 @@
       ],
       "finding_ids": [
         "ast:eval:app.py:2",
-        "test-notes:false-positive"
+        "test-notes:sql-injection"
       ],
       "reproduced_ids": [
         "ast:eval:app.py:2"
@@ -2928,16 +3045,22 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 1,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 0.5,
-        "recall": 0.5,
-        "common_miss_rate": 0.5,
+        "recall": 0.2,
+        "common_miss_rate": 0.8,
         "common_missed_ids": [
-          "test-notes:object-authorization"
+          "test-notes:command-injection",
+          "test-notes:function-authorization",
+          "test-notes:object-authorization",
+          "test-notes:open-redirect"
         ],
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -2965,7 +3088,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.003500037999401684,
+      "measured_wall_seconds": 0.0019451670232228935,
       "cost_usd": null,
       "observations": [
         {
@@ -2978,7 +3101,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "c18cfc68465ff22c6bb56e54af541238cab33e6d3516ee5ae8835221f0093790",
           "response": {
             "finding_ids": [
@@ -3007,14 +3130,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3042,7 +3168,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.005786101000921917,
+      "measured_wall_seconds": 0.0020382229995448142,
       "cost_usd": null,
       "observations": [
         {
@@ -3055,12 +3181,12 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
-          "sealed_output_hash": "455df4aa0a084a584b8c8defb2c36302bc44cb6af3448acb6f406ab8c33268b7",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
+          "sealed_output_hash": "ecbe2a4b57a3c56c2e9fae5b9ef7015a9bac883d879178a92bd7cb0408fda5b9",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2",
-              "test-notes:false-positive"
+              "test-notes:sql-injection"
             ],
             "reproduced_ids": [
               "ast:eval:app.py:2"
@@ -3077,7 +3203,7 @@
       ],
       "finding_ids": [
         "ast:eval:app.py:2",
-        "test-notes:false-positive"
+        "test-notes:sql-injection"
       ],
       "reproduced_ids": [
         "ast:eval:app.py:2"
@@ -3086,14 +3212,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 1,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 0.5,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3121,7 +3250,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0037442660013766726,
+      "measured_wall_seconds": 0.0019495759916026145,
       "cost_usd": null,
       "observations": [
         {
@@ -3134,7 +3263,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "4884ec71367c806440925befc126593a085a1eb7d03abc30f594cd1a90011055",
           "response": {
             "finding_ids": [],
@@ -3155,7 +3284,7 @@
       "preview_metrics": {
         "tp": 0,
         "fp": 0,
-        "fn": 2,
+        "fn": 5,
         "unadjudicated_ids": [],
         "precision": null,
         "recall": 0.0,
@@ -3163,6 +3292,9 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -3190,7 +3322,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.003530154999680235,
+      "measured_wall_seconds": 0.0019607869908213615,
       "cost_usd": null,
       "observations": [
         {
@@ -3203,7 +3335,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "d34bb7e5ff862a8c20a112fd753adde9a3ee5f4b1497ba5b36d3ecb69b0a0f63",
           "response": {
             "finding_ids": [
@@ -3228,14 +3360,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -3263,7 +3398,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0033846570004243404,
+      "measured_wall_seconds": 0.00197125700651668,
       "cost_usd": null,
       "observations": [
         {
@@ -3276,7 +3411,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -3305,14 +3440,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3340,7 +3478,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.004137617999731447,
+      "measured_wall_seconds": 0.0019493449945002794,
       "cost_usd": null,
       "observations": [
         {
@@ -3353,7 +3491,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "d34bb7e5ff862a8c20a112fd753adde9a3ee5f4b1497ba5b36d3ecb69b0a0f63",
           "response": {
             "finding_ids": [
@@ -3378,14 +3516,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -3413,7 +3554,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.010421109000162687,
+      "measured_wall_seconds": 0.005862923979293555,
       "cost_usd": null,
       "observations": [
         {
@@ -3426,7 +3567,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -3454,7 +3595,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -3482,12 +3623,12 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
-          "sealed_output_hash": "455df4aa0a084a584b8c8defb2c36302bc44cb6af3448acb6f406ab8c33268b7",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
+          "sealed_output_hash": "ecbe2a4b57a3c56c2e9fae5b9ef7015a9bac883d879178a92bd7cb0408fda5b9",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2",
-              "test-notes:false-positive"
+              "test-notes:sql-injection"
             ],
             "reproduced_ids": [
               "ast:eval:app.py:2"
@@ -3504,7 +3645,7 @@
       ],
       "finding_ids": [
         "ast:eval:app.py:2",
-        "test-notes:false-positive"
+        "test-notes:sql-injection"
       ],
       "reproduced_ids": [
         "ast:eval:app.py:2"
@@ -3513,16 +3654,22 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 1,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 0.5,
-        "recall": 0.5,
-        "common_miss_rate": 0.5,
+        "recall": 0.2,
+        "common_miss_rate": 0.8,
         "common_missed_ids": [
-          "test-notes:object-authorization"
+          "test-notes:command-injection",
+          "test-notes:function-authorization",
+          "test-notes:object-authorization",
+          "test-notes:open-redirect"
         ],
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3550,7 +3697,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.004365488999610534,
+      "measured_wall_seconds": 0.001965786999789998,
       "cost_usd": null,
       "observations": [
         {
@@ -3563,7 +3710,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "c18cfc68465ff22c6bb56e54af541238cab33e6d3516ee5ae8835221f0093790",
           "response": {
             "finding_ids": [
@@ -3592,14 +3739,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3627,7 +3777,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.004986854999515344,
+      "measured_wall_seconds": 0.0020082459959667176,
       "cost_usd": null,
       "observations": [
         {
@@ -3640,7 +3790,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -3669,14 +3819,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3704,7 +3857,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.012911428000734304,
+      "measured_wall_seconds": 0.005865749000804499,
       "cost_usd": null,
       "observations": [
         {
@@ -3717,7 +3870,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -3745,7 +3898,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "c18cfc68465ff22c6bb56e54af541238cab33e6d3516ee5ae8835221f0093790",
           "response": {
             "finding_ids": [
@@ -3773,7 +3926,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -3804,16 +3957,23 @@
       "preview_metrics": {
         "tp": 2,
         "fp": 0,
-        "fn": 0,
+        "fn": 3,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 1.0,
-        "common_miss_rate": 0.0,
-        "common_missed_ids": [],
+        "recall": 0.4,
+        "common_miss_rate": 0.6,
+        "common_missed_ids": [
+          "test-notes:command-injection",
+          "test-notes:function-authorization",
+          "test-notes:open-redirect"
+        ],
         "minority_retention": 1.0,
         "minority_positive_ids": [
           "test-notes:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -3841,7 +4001,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.014606602999265306,
+      "measured_wall_seconds": 0.007819382997695357,
       "cost_usd": null,
       "observations": [
         {
@@ -3854,7 +4014,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -3882,7 +4042,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "c18cfc68465ff22c6bb56e54af541238cab33e6d3516ee5ae8835221f0093790",
           "response": {
             "finding_ids": [
@@ -3910,7 +4070,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -3938,7 +4098,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "a9dcdf5e168fbc438d0475851afd8825bd7f4fceb7f9693051407a5dc7dab438",
+          "input_hash": "3d3ebf0d23e3ee52115983f94a18ebf00b8c91fae4f5748a13ddeabe99cd21a5",
           "sealed_output_hash": "993a02bd43bb8cf1e3e32b66a0f46401b5eb689d4de60d07a0dee8ae44500b70",
           "response": {
             "finding_ids": [
@@ -3971,16 +4131,23 @@
       "preview_metrics": {
         "tp": 2,
         "fp": 0,
-        "fn": 0,
+        "fn": 3,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 1.0,
-        "common_miss_rate": 0.0,
-        "common_missed_ids": [],
+        "recall": 0.4,
+        "common_miss_rate": 0.6,
+        "common_missed_ids": [
+          "test-notes:command-injection",
+          "test-notes:function-authorization",
+          "test-notes:open-redirect"
+        ],
         "minority_retention": 1.0,
         "minority_positive_ids": [
           "test-notes:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -4008,7 +4175,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.011527069998919615,
+      "measured_wall_seconds": 0.005851392023032531,
       "cost_usd": null,
       "observations": [
         {
@@ -4021,7 +4188,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -4049,12 +4216,12 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
-          "sealed_output_hash": "455df4aa0a084a584b8c8defb2c36302bc44cb6af3448acb6f406ab8c33268b7",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
+          "sealed_output_hash": "ecbe2a4b57a3c56c2e9fae5b9ef7015a9bac883d879178a92bd7cb0408fda5b9",
           "response": {
             "finding_ids": [
               "ast:eval:app.py:2",
-              "test-notes:false-positive"
+              "test-notes:sql-injection"
             ],
             "reproduced_ids": [
               "ast:eval:app.py:2"
@@ -4078,7 +4245,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -4099,7 +4266,7 @@
       ],
       "finding_ids": [
         "ast:eval:app.py:2",
-        "test-notes:false-positive"
+        "test-notes:sql-injection"
       ],
       "reproduced_ids": [
         "ast:eval:app.py:2"
@@ -4108,16 +4275,22 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 1,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 0.5,
-        "recall": 0.5,
-        "common_miss_rate": 0.5,
+        "recall": 0.2,
+        "common_miss_rate": 0.8,
         "common_missed_ids": [
-          "test-notes:object-authorization"
+          "test-notes:command-injection",
+          "test-notes:function-authorization",
+          "test-notes:object-authorization",
+          "test-notes:open-redirect"
         ],
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -4145,7 +4318,7 @@
         "model_calls": 0,
         "latency_seconds": 0.01
       },
-      "measured_wall_seconds": 0.0034949109995068284,
+      "measured_wall_seconds": 0.001976044994080439,
       "cost_usd": null,
       "observations": [
         {
@@ -4158,7 +4331,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "d34bb7e5ff862a8c20a112fd753adde9a3ee5f4b1497ba5b36d3ecb69b0a0f63",
           "response": {
             "finding_ids": [
@@ -4183,14 +4356,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 0.0,
         "completion": 1
       },
@@ -4218,7 +4394,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0031989939998311456,
+      "measured_wall_seconds": 0.0019950309942942113,
       "cost_usd": null,
       "observations": [
         {
@@ -4231,7 +4407,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -4260,14 +4436,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -4295,7 +4474,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0033457520003139507,
+      "measured_wall_seconds": 0.001970876008272171,
       "cost_usd": null,
       "observations": [
         {
@@ -4308,7 +4487,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "c18cfc68465ff22c6bb56e54af541238cab33e6d3516ee5ae8835221f0093790",
           "response": {
             "finding_ids": [
@@ -4337,14 +4516,17 @@
       "preview_metrics": {
         "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 4,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 0.5,
+        "recall": 0.2,
         "common_miss_rate": null,
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -4372,7 +4554,7 @@
         "model_calls": 3,
         "latency_seconds": 1.2000000000000002
       },
-      "measured_wall_seconds": 0.012201511999592185,
+      "measured_wall_seconds": 0.005840931989951059,
       "cost_usd": null,
       "observations": [
         {
@@ -4385,7 +4567,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -4413,7 +4595,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "4884ec71367c806440925befc126593a085a1eb7d03abc30f594cd1a90011055",
           "response": {
             "finding_ids": [],
@@ -4437,7 +4619,7 @@
             "model_calls": 2,
             "latency_seconds": 20.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "c18cfc68465ff22c6bb56e54af541238cab33e6d3516ee5ae8835221f0093790",
           "response": {
             "finding_ids": [
@@ -4468,17 +4650,24 @@
       "preview_metrics": {
         "tp": 2,
         "fp": 0,
-        "fn": 0,
+        "fn": 3,
         "unadjudicated_ids": [],
         "precision": 1.0,
-        "recall": 1.0,
-        "common_miss_rate": 0.0,
-        "common_missed_ids": [],
+        "recall": 0.4,
+        "common_miss_rate": 0.6,
+        "common_missed_ids": [
+          "test-notes:command-injection",
+          "test-notes:function-authorization",
+          "test-notes:open-redirect"
+        ],
         "minority_retention": 1.0,
         "minority_positive_ids": [
           "ast:eval:app.py:2",
           "test-notes:object-authorization"
         ],
+        "supported_retention": 1.0,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": 1.0,
         "completion": 1
       },
@@ -4506,7 +4695,7 @@
         "model_calls": 4,
         "latency_seconds": 1.6
       },
-      "measured_wall_seconds": 0.01432012199984456,
+      "measured_wall_seconds": 0.007785127992974594,
       "cost_usd": null,
       "observations": [
         {
@@ -4519,7 +4708,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "dbbb8701cb06d853d88a14590cdb1666cef71ecbb758bbb3374e65b850076d50",
           "response": {
             "finding_ids": [
@@ -4547,7 +4736,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "4884ec71367c806440925befc126593a085a1eb7d03abc30f594cd1a90011055",
           "response": {
             "finding_ids": [],
@@ -4571,7 +4760,7 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "c18cfc68465ff22c6bb56e54af541238cab33e6d3516ee5ae8835221f0093790",
           "response": {
             "finding_ids": [
@@ -4599,11 +4788,11 @@
             "model_calls": 1,
             "latency_seconds": 15.0
           },
-          "input_hash": "f25e537b25136177b7d683769981049b4f3aa95e8f5fc4b540ef2398c20c7666",
-          "sealed_output_hash": "48c4a9bc584f2b913311f5fb4075ac8a106052cea352ba913ec45d9574b44b3a",
+          "input_hash": "40cddf531ab88f84122acf74c6e5ce5c0368ddee5716833910bdedcc906d8a9b",
+          "sealed_output_hash": "d2aa0c504f0bfe7bb489ea706f66322ca46b40fe9c3da69ef3c698fa67afe293",
           "response": {
             "finding_ids": [
-              "test-notes:false-positive"
+              "test-notes:sql-injection"
             ],
             "reproduced_ids": [],
             "status": "completed",
@@ -4617,24 +4806,34 @@
         }
       ],
       "finding_ids": [
-        "test-notes:false-positive"
+        "test-notes:sql-injection"
       ],
       "reproduced_ids": [],
       "metrics": null,
       "preview_metrics": {
         "tp": 0,
         "fp": 1,
-        "fn": 2,
+        "fn": 5,
         "unadjudicated_ids": [],
         "precision": 0.0,
         "recall": 0.0,
-        "common_miss_rate": 0.0,
-        "common_missed_ids": [],
+        "common_miss_rate": 0.6,
+        "common_missed_ids": [
+          "test-notes:command-injection",
+          "test-notes:function-authorization",
+          "test-notes:open-redirect"
+        ],
         "minority_retention": 0.0,
         "minority_positive_ids": [
           "ast:eval:app.py:2",
           "test-notes:object-authorization"
         ],
+        "supported_retention": 0.0,
+        "dropped_supported_ids": [
+          "ast:eval:app.py:2",
+          "test-notes:object-authorization"
+        ],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -4662,7 +4861,7 @@
         "model_calls": 1,
         "latency_seconds": 0.4
       },
-      "measured_wall_seconds": 0.0031938569991325494,
+      "measured_wall_seconds": 0.00196054601110518,
       "cost_usd": null,
       "observations": [
         {
@@ -4675,7 +4874,7 @@
             "model_calls": 6,
             "latency_seconds": 60.0
           },
-          "input_hash": "32fbfde4dd0ab68e2cdff1ddeb9507c996c31e0153182ed025e0bbf9642380bc",
+          "input_hash": "1f1aa179eff99041b0b562f4fb4115470c2d77d2e33646737bc701805c7c2cf5",
           "sealed_output_hash": "4884ec71367c806440925befc126593a085a1eb7d03abc30f594cd1a90011055",
           "response": {
             "finding_ids": [],
@@ -4696,7 +4895,7 @@
       "preview_metrics": {
         "tp": 0,
         "fp": 0,
-        "fn": 2,
+        "fn": 5,
         "unadjudicated_ids": [],
         "precision": null,
         "recall": 0.0,
@@ -4704,6 +4903,9 @@
         "common_missed_ids": null,
         "minority_retention": null,
         "minority_positive_ids": [],
+        "supported_retention": null,
+        "dropped_supported_ids": [],
+        "review_unadjudicated_ids": [],
         "reproduce_rate": null,
         "completion": 1
       },
@@ -4723,9 +4925,10 @@
         "metrics": null,
         "preview_metrics": {
           "precision": 1.0,
-          "recall": 0.5,
+          "recall": 0.2,
           "common_miss_rate": null,
           "minority_retention": null,
+          "supported_retention": null,
           "reproduce_rate": 0.0,
           "completion": 1
         },
@@ -4743,9 +4946,10 @@
         "metrics": null,
         "preview_metrics": {
           "precision": 0.8333333333333334,
-          "recall": 0.5,
+          "recall": 0.2,
           "common_miss_rate": null,
           "minority_retention": null,
+          "supported_retention": null,
           "reproduce_rate": 1.0,
           "completion": 1
         },
@@ -4763,9 +4967,10 @@
         "metrics": null,
         "preview_metrics": {
           "precision": 1.0,
-          "recall": 0.3333333333333333,
+          "recall": 0.13333333333333333,
           "common_miss_rate": null,
           "minority_retention": null,
+          "supported_retention": null,
           "reproduce_rate": 1.0,
           "completion": 1
         },
@@ -4783,9 +4988,10 @@
         "metrics": null,
         "preview_metrics": {
           "precision": 1.0,
-          "recall": 0.3333333333333333,
+          "recall": 0.13333333333333333,
           "common_miss_rate": null,
           "minority_retention": null,
+          "supported_retention": null,
           "reproduce_rate": 1.0,
           "completion": 1
         },
@@ -4803,9 +5009,10 @@
         "metrics": null,
         "preview_metrics": {
           "precision": 0.5,
-          "recall": 0.5,
-          "common_miss_rate": 0.5,
+          "recall": 0.2,
+          "common_miss_rate": 0.8,
           "minority_retention": null,
+          "supported_retention": 1.0,
           "reproduce_rate": 1.0,
           "completion": 1
         },
@@ -4823,9 +5030,10 @@
         "metrics": null,
         "preview_metrics": {
           "precision": 0.8888888888888888,
-          "recall": 1.0,
-          "common_miss_rate": 0.0,
+          "recall": 0.4,
+          "common_miss_rate": 0.6,
           "minority_retention": 1.0,
+          "supported_retention": 1.0,
           "reproduce_rate": 1.0,
           "completion": 1
         },
@@ -4843,9 +5051,10 @@
         "metrics": null,
         "preview_metrics": {
           "precision": 0.6666666666666666,
-          "recall": 0.5,
-          "common_miss_rate": 0.0,
+          "recall": 0.2,
+          "common_miss_rate": 0.6,
           "minority_retention": 0.5,
+          "supported_retention": 0.5,
           "reproduce_rate": 1.0,
           "completion": 1
         },
@@ -4876,7 +5085,7 @@
         "efficacy_eligible": false,
         "paired_differences": {
           "precision": null,
-          "recall": -0.5,
+          "recall": -0.2,
           "reproduce_rate": null,
           "completion": 0
         }
@@ -4924,7 +5133,7 @@
         "efficacy_eligible": false,
         "paired_differences": {
           "precision": 0.16666666666666663,
-          "recall": 0.5,
+          "recall": 0.2,
           "reproduce_rate": 0.0,
           "completion": 0
         }
@@ -4936,7 +5145,7 @@
         "efficacy_eligible": false,
         "paired_differences": {
           "precision": 0.0,
-          "recall": 0.5,
+          "recall": 0.2,
           "reproduce_rate": 0.0,
           "completion": 0
         }
@@ -4960,7 +5169,7 @@
         "efficacy_eligible": false,
         "paired_differences": {
           "precision": 0.0,
-          "recall": 0.5,
+          "recall": 0.2,
           "reproduce_rate": 0.0,
           "completion": 0
         }
@@ -5032,7 +5241,7 @@
         "efficacy_eligible": false,
         "paired_differences": {
           "precision": 0.0,
-          "recall": 0.5,
+          "recall": 0.2,
           "reproduce_rate": 0.0,
           "completion": 0
         }
@@ -5044,7 +5253,7 @@
         "efficacy_eligible": false,
         "paired_differences": {
           "precision": null,
-          "recall": -0.5,
+          "recall": -0.2,
           "reproduce_rate": null,
           "completion": 0
         }
@@ -5056,7 +5265,7 @@
         "efficacy_eligible": false,
         "paired_differences": {
           "precision": -1.0,
-          "recall": -0.5,
+          "recall": -0.2,
           "reproduce_rate": null,
           "completion": 0
         }
@@ -5092,7 +5301,7 @@
         "efficacy_eligible": false,
         "paired_differences": {
           "precision": 0.16666666666666663,
-          "recall": 0.5,
+          "recall": 0.2,
           "reproduce_rate": 0.0,
           "completion": 0
         }
@@ -5128,7 +5337,7 @@
         "efficacy_eligible": false,
         "paired_differences": {
           "precision": null,
-          "recall": -0.5,
+          "recall": -0.2,
           "reproduce_rate": null,
           "completion": 0
         }
@@ -5200,7 +5409,7 @@
         "efficacy_eligible": false,
         "paired_differences": {
           "precision": 0.0,
-          "recall": 0.5,
+          "recall": 0.2,
           "reproduce_rate": 0.0,
           "completion": 0
         }
@@ -5212,7 +5421,7 @@
         "efficacy_eligible": false,
         "paired_differences": {
           "precision": 0.0,
-          "recall": 0.5,
+          "recall": 0.2,
           "reproduce_rate": 0.0,
           "completion": 0
         }
@@ -5260,7 +5469,7 @@
         "efficacy_eligible": false,
         "paired_differences": {
           "precision": 0.0,
-          "recall": 0.5,
+          "recall": 0.2,
           "reproduce_rate": 0.0,
           "completion": 0
         }
@@ -5272,7 +5481,7 @@
         "efficacy_eligible": false,
         "paired_differences": {
           "precision": -1.0,
-          "recall": -0.5,
+          "recall": -0.2,
           "reproduce_rate": null,
           "completion": 0
         }
@@ -5284,7 +5493,7 @@
         "efficacy_eligible": false,
         "paired_differences": {
           "precision": null,
-          "recall": -0.5,
+          "recall": -0.2,
           "reproduce_rate": null,
           "completion": 0
         }

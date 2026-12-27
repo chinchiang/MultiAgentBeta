@@ -69,6 +69,28 @@ def test_worksheet_is_blinded_and_complete(tmp_path):
     assert worksheet["results_hash"] == _digest(records)
 
 
+def test_a_finding_reviews_reported_and_the_final_answer_dropped_is_still_queued_for_review(tmp_path):
+    # An unknown finding the arbiter removed would otherwise never be adjudicated, never join the gold, and never count
+    # as a dropped true issue in supported_retention.
+    dataset, records, _ = _run(tmp_path, _mini_dataset())
+    debate = [r for r in records if r["arm"] == "debate"]
+    assert all("alpha:unknown-2" not in r["finding_ids"] for r in debate if r["sample_id"] == "alpha")
+    worksheet = build_worksheet(dataset, debate)
+    alpha = next(entry for entry in worksheet["samples"] if entry["sample_id"] == "alpha")
+    assert {f["finding_id"] for f in alpha["unknown_findings"]} == {"alpha:unknown-1", "alpha:unknown-2"}
+
+
+def test_a_review_that_reproduced_a_finding_the_final_answer_dropped_tells_the_reviewers(tmp_path):
+    # The row's reproduced IDs are cut down to its final answer, so the review's own evidence must be read.
+    dataset = _mini_dataset()
+    alpha = dataset["projects"][0]["samples"][0]
+    alpha["responses"]["a"] = [_observation(["alpha:pos", "alpha:unknown-1", "alpha:unknown-2"], ["alpha:unknown-2"])]
+    dataset, records, _ = _run(tmp_path, dataset)
+    worksheet = build_worksheet(dataset, [r for r in records if r["arm"] == "debate"])
+    entry = next(e for e in worksheet["samples"] if e["sample_id"] == "alpha")
+    assert next(f for f in entry["unknown_findings"] if f["finding_id"] == "alpha:unknown-2")["reproduced"] is True
+
+
 def test_bundled_dataset_worksheet_round_trips_idempotently(tmp_path):
     dataset, records, report = _run(tmp_path, load_dataset(DEFAULT_DATASET))
     worksheet = build_worksheet(dataset, records)
@@ -177,6 +199,18 @@ def test_matches_verdicts_require_a_consistent_gold_reference(tmp_path):
         gold = next(s["gold"] for p in updated["projects"] for s in p["samples"] if s["id"] == entry["sample_id"])
         for finding in entry["unknown_findings"]:
             assert finding["finding_id"] in gold["positive_ids"]
+    # Each unknown names the sample's one true issue, so every arm that found it found all of it: one issue, not three.
+    scored = [row["preview_metrics"] for row in updated_records if row["preview_metrics"]]
+    assert scored and all(m["recall"] == 1.0 and m["tp"] == 1 and m["fn"] == 0 for m in scored)
+    assert all(m["supported_retention"] == 1.0 and m["dropped_supported_ids"] == [] for m in scored if m["supported_retention"] is not None)
+    assert {d["matched_gold_id"] for d in record["decisions"]} == {"alpha:pos", "beta:pos"}
+    assert record["reviewers"] == ["alice", "bob"]
+    # unknown-2 may name unknown-1, decided before it, which names the gold issue: the chain still ends at one issue.
+    chained = [dict(decision, matched_gold_id=f"{decision['sample_id']}:unknown-1") if decision["finding_id"].endswith("unknown-2")
+               else decision for decision in decisions]
+    _, chained_records, _ = apply_adjudications(
+        dataset, records, [_adjudication(tmp_path, "alice", worksheet, chained), _adjudication(tmp_path, "bob", worksheet, chained)])
+    assert [row["preview_metrics"] for row in chained_records] == [row["preview_metrics"] for row in updated_records]
     broken = [dict(decision, matched_gold_id="not-in-gold") for decision in decisions]
     with pytest.raises(BenchmarkError, match="matched_gold_id"):
         apply_adjudications(dataset, records, [_adjudication(tmp_path, "alice", worksheet, broken),

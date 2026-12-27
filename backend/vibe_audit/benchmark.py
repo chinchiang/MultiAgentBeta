@@ -19,7 +19,10 @@ from .schemas import BENCHMARK_DATASET_SCHEMA, BENCHMARK_OBSERVATION_SCHEMA
 ARMS = ("traditional", "single_a", "single_b", "single_c", "same_model_repeat", "heterogeneous_independent", "debate")
 DEFAULT_BUDGET = {"max_tokens": 12000, "max_seconds": 60, "max_requests": 12, "max_model_calls": 6}
 # The live default's tokens for each model step of the longest arm (see _live_budget).
-LIVE_STEP_TOKENS = 15000
+LIVE_STEP_TOKENS = 30000
+# The live default's seconds for each model step of the longest arm, given to every step of every arm: a reasoning model
+# wrote about 150 tokens a second, so a step with room for a 10000-token answer and its retry needs about three minutes.
+LIVE_STEP_SECONDS = 180
 DEFAULT_DATASET = Path(__file__).resolve().parents[2] / "benchmarks" / "synthetic-v1.json"
 
 
@@ -121,20 +124,34 @@ def traditional_ast(input_data):
             "reason": "Actual stdlib Python AST heuristic; no data-flow proof, target execution or dynamic reproduction"}
 
 
-def compute_metrics(final_ids, reproduced_ids, independent_reviews, gold, completed):
-    predicted, positive, negative = set(final_ids), set(gold["positive_ids"]), set(gold["negative_ids"])
+def compute_metrics(final_ids, reproduced_ids, independent_reviews, gold, completed, aliases=None):
+    # A matches_positive adjudication keeps its finding ID in positive_ids as another name for a gold issue; counting
+    # the two names apart would score one issue as two, so every ID is first read as the gold ID it names.
+    aliases = aliases or {}
+    def canonical(ids):
+        return {aliases.get(f, f) for f in ids}
+    final_ids, reproduced_ids = canonical(final_ids), canonical(reproduced_ids)
+    independent_reviews = [canonical(review) for review in independent_reviews]
+    predicted, positive, negative = set(final_ids), canonical(gold["positive_ids"]), set(gold["negative_ids"])
     tp, fp, fn = len(predicted & positive), len(predicted & negative), len(positive - predicted)
     unknown = predicted - positive - negative
     supports = Counter(f for review in independent_reviews for f in set(review))
     minority = {f for f, support in supports.items() if support == 1 and f in positive}
+    # A finding a review raised that the gold does not label yet may be a true issue: retention waits for its verdict.
+    review_unknown = set(supports) - positive - negative
+    # Every true issue some independent review found, however many: a final answer that drops one loses a real finding.
+    supported = {f for f in supports if f in positive} if len(independent_reviews) >= 2 else set()
     common_missed = positive - set(supports) if len(independent_reviews) >= 2 else None
     return {"tp": tp, "fp": fp, "fn": fn, "unadjudicated_ids": sorted(unknown),
             "precision": tp / (tp + fp) if tp + fp and not unknown else None,
             "recall": tp / len(positive) if positive else None,
             "common_miss_rate": len(common_missed) / len(positive) if common_missed is not None and positive else None,
             "common_missed_ids": sorted(common_missed) if common_missed is not None else None,
-            "minority_retention": len(minority & predicted) / len(minority) if minority and len(independent_reviews) >= 2 else None,
+            "minority_retention": len(minority & predicted) / len(minority) if minority and len(independent_reviews) >= 2 and not review_unknown else None,
             "minority_positive_ids": sorted(minority) if len(independent_reviews) >= 2 else [],
+            "supported_retention": len(supported & predicted) / len(supported) if supported and not review_unknown else None,
+            "dropped_supported_ids": sorted(supported - predicted),
+            "review_unadjudicated_ids": sorted(review_unknown),
             "reproduce_rate": len(set(reproduced_ids) & predicted & positive) / tp if tp else None,
             "completion": int(completed)}
 
@@ -211,7 +228,7 @@ def summarize(records):
             # An unfinished run's partial findings would skew the arm; only completion counts every scored run.
             finished = [r[field] for r in scored if r["status"] == "completed"]
             means = {key: statistics.mean(values) if (values := [i[key] for i in finished if i[key] is not None]) else None
-                     for key in ["precision", "recall", "common_miss_rate", "minority_retention", "reproduce_rate"]}
+                     for key in ["precision", "recall", "common_miss_rate", "minority_retention", "supported_retention", "reproduce_rate"]}
             return means | {"completion": completion}
         arms[arm] = {"scheduled": len(rows), "completed": sum(r["status"] == "completed" for r in rows),
                      "blocked": sum(r["status"] == "blocked" for r in rows), "completion": completion,
@@ -313,9 +330,10 @@ def _live_budget(budget):
     from .providers import MAX_ATTEMPTS
     # Every model step gets the same schema-repair attempts; an even split of six calls would leave debate's four steps one try each.
     longest = max(len(arm_steps(arm)) for arm in ARMS if arm != "traditional")
-    # A step holds a reservation for each attempt: its request, the fixed margin and its output limit. On the bundled dataset
-    # that is under 7000 tokens for a 3000-token output, so 15000 a step leaves room for the retry.
-    budget = dict(DEFAULT_BUDGET | {"max_tokens": LIVE_STEP_TOKENS * longest, "max_model_calls": MAX_ATTEMPTS * longest} if budget is None else budget)
+    # A step holds a reservation for each attempt: its request, the fixed margin and its output limit. 30000 a step leaves the
+    # bundled dataset's steps a fair output limit above 10000, room for a reasoning model's hidden reasoning (#238), with the retry.
+    budget = dict(DEFAULT_BUDGET | {"max_tokens": LIVE_STEP_TOKENS * longest, "max_seconds": LIVE_STEP_SECONDS * longest,
+                                    "max_model_calls": MAX_ATTEMPTS * longest} if budget is None else budget)
     if set(budget) != set(DEFAULT_BUDGET) or any(type(v) is not int or v <= 0 for v in budget.values()):
         raise BenchmarkError("All four positive integer budget limits are required")
     if budget["max_model_calls"] < MAX_ATTEMPTS * longest:
@@ -374,7 +392,7 @@ async def _run_live_job(job, sample, context, budget, profiles, model_policy, mo
         caps = {"max_tokens": max(0, (budget["max_tokens"] - context["tokens"]) // len(steps)),
                 "max_model_calls": max(0, (budget["max_model_calls"] - context["model_calls"]) // len(steps)),
                 "max_requests": max(0, (budget["max_requests"] - context["requests"]) // len(steps)),
-                "max_seconds": max(0, (budget["max_seconds"] - context["latency_seconds"]) / len(steps))}
+                "max_seconds": max(0, (budget["max_seconds"] - context["latency_seconds"]) / longest)}
         payload = {"input": sample["input"], "tool_context": context,
                    "peer_reviews": [{"reviewer": f"sealed-{i+1}", "finding_ids": r} for i, r in enumerate(reviews)] if phase == "debate" else []}
         response = _blocked("Missing exact profile or explicit model policy")
