@@ -291,7 +291,7 @@ async def test_the_operators_fallback_answers_a_refusal_or_truncation_and_the_ru
     ([ProviderError("Provider returned no completion", code="empty_response", usage={"model_calls": 1, "tokens": 900, "tokens_known": True})], False),
 ], ids=["empty-every-attempt", "no-completion"])
 async def test_the_operators_fallback_answers_when_the_agent_returned_no_answer(run, store, primary, retried):
-    # Gemini 3.8 Flash gave no answer on 12 of 25 attempts in run13 (#246): a configured fallback now answers instead.
+    # Gemini 3.8 Flash gave no answer on 12 of 25 attempts in run13, 2026-12-27 (#246): a configured fallback now answers instead.
     commander = with_fallback(run)
     port = FakePort([*primary, reply(tokens=15)])
     answer = await answers(run, store, port).ask(commander, "Review", {}, contract=Ok)

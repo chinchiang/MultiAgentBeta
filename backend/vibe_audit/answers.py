@@ -19,7 +19,7 @@ from .policy import PolicyError
 from .providers import MAX_ATTEMPTS, MAX_PAYLOAD_BYTES, MAX_RESPONSE_BYTES, ProviderError, _rule_hint, _strict_json, _validation_site
 
 # Failures an operator-configured fallback answers for, and how the run says so: the Agent refused, ran out of room, or
-# answered nothing on any attempt (#246; Gemini 3.8 Flash gave no answer on 12 of 25 attempts in a live run). Anything
+# answered nothing on any attempt (#246; Gemini 3.8 Flash gave no answer on 12 of 25 attempts in run13, 2026-12-27). Anything
 # else stops the run as before. Each pair is what the fallback was asked for and what it answered; messages.py words
 # them in Chinese, and test_error_messages checks every one, since no source scan reads a message picked from a table.
 FALLBACK_MESSAGES = {

@@ -112,15 +112,18 @@ def test_messages_built_in_two_steps_have_chinese_wording():
     # policy.py builds this gap in a variable before adding it.
     assert zh("Automated threats without a provided case were not tested: T-001") == "沒有提供案例的自動化威脅未經測試：T-001"
     # answers.py picks a fallback's two messages from a table by the failure's code, so no source scan sees them (#258).
-    assert zh("reviewer-b refused; asking its fallback local (m-local)") == "reviewer-b 拒答；改問它的備援 local（m-local）"
-    assert zh("reviewer-b was truncated; asking its fallback local (m-local)") == "reviewer-b 的輸出被截斷；改問它的備援 local（m-local）"
-    assert zh("reviewer-b returned no answer; asking its fallback local (m-local)") == "reviewer-b 沒有回答；改問它的備援 local（m-local）"
-    assert zh("Fallback local (m-local) answered for reviewer-b at stage whitebox after it refused") == \
-        "reviewer-b 在白箱審查階段拒答，改由備援 local（m-local）回答"
-    assert zh("Fallback local (m-local) answered for reviewer-b at stage whitebox after it was truncated") == \
-        "reviewer-b 在白箱審查階段的輸出被截斷，改由備援 local（m-local）回答"
-    assert zh("Fallback local (m-local) answered for reviewer-b at stage whitebox after it returned no answer") == \
-        "reviewer-b 在白箱審查階段沒有回答，改由備援 local（m-local）回答"
+    # The English comes from that table; the Chinese is written here, one pair per code, so a code added to the table
+    # without wording fails here instead of reaching the console in English.
+    from vibe_audit.answers import FALLBACK_MESSAGES
+    expected = {
+        "refusal": ("reviewer-b 拒答；改問它的備援 local（m-local）", "reviewer-b 在白箱審查階段拒答，改由備援 local（m-local）回答"),
+        "truncated": ("reviewer-b 的輸出被截斷；改問它的備援 local（m-local）", "reviewer-b 在白箱審查階段的輸出被截斷，改由備援 local（m-local）回答"),
+        "empty_response": ("reviewer-b 沒有回答；改問它的備援 local（m-local）", "reviewer-b 在白箱審查階段沒有回答，改由備援 local（m-local）回答"),
+    }
+    assert set(FALLBACK_MESSAGES) == set(expected)
+    names = {"agent": "reviewer-b", "fallback": "local", "model": "m-local"}
+    for code, (asked, answered) in FALLBACK_MESSAGES.items():
+        assert (zh(asked.format(**names)), zh(answered.format(**names, stage="whitebox"))) == expected[code], code
 
 
 def test_the_capability_limits_the_snapshot_and_a_scan_always_state_have_chinese_wording():
