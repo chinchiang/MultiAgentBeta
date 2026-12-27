@@ -2901,7 +2901,7 @@
    "note": "The threat modeler did not refuse and wrote the threat model itself, so its fallback was not used. reviewer-gemini did not refuse either, as in #27. In adjudication the challenge round, which falls to the commander when no challenger is configured, was refused once by the commander (claude-opus-5-5); the fallback's fallback_for lists only reviewer-gemini and threat-modeler, so the run failed at adjudication and one resume ran it to the end. 17 model calls against #27's 15: one is the refused challenge; the other is a schema retry the record does not attribute to a stage. Same environment and run input as #27."
   }
  ],
- "benchmark_calibration_note": "Live comparison benchmark runs (python -m vibe_audit.benchmark --mode live) on the synthetic-v1 test split, 2026-12-26: seed 731, 3 repetitions, 7 arms, 42 jobs each. They calibrate the benchmark's budget and the dataset, not model efficacy: the gold is synthetic and not human-reviewed. Tokens are engine-charged, so a failed step with unknown usage counts its whole allocation. Metrics are preview_metrics macro means over completed records. Code names the commits run, some from pull requests not merged at the time. Config v1: Gemini and GLM at temperature 0, max_output_tokens 3000; v2: Gemini temperature null, GLM max_output_tokens 8000 (capped by the per-step fair output limit, about 3,100, see #238). v3: v2 with GLM max_output_tokens 12000 (capped at about 10,600 once #239 raised the per-step budget). v4 (2026-12-27, not yet run): v3 with Gemini max_output_tokens 12000 as well, because run13 truncated one Gemini 3.8 Flash step at the default 3000 (#256; run13 is reported in #246). Opus 4.8 always at temperature null. Hosts, accounts and endpoints are omitted.",
+ "benchmark_calibration_note": "Live comparison benchmark runs (python -m vibe_audit.benchmark --mode live) on the synthetic-v1 test split, 2026-12-26 to 2026-12-27: seed 731, 3 repetitions, 7 arms, 42 jobs each. They calibrate the benchmark's budget and the dataset, not model efficacy: the gold is synthetic and not human-reviewed. Tokens are engine-charged, so a failed step with unknown usage counts its whole allocation. Metrics are preview_metrics macro means over completed records. Code names the commits run, some from pull requests not merged at the time. Config v1: Gemini and GLM at temperature 0, max_output_tokens 3000; v2: Gemini temperature null, GLM max_output_tokens 8000 (capped by the per-step fair output limit, about 3,100, see #238). v3: v2 with GLM max_output_tokens 12000 (capped at about 10,600 once #239 raised the per-step budget). v4 (2026-12-27, run14 and run15): v3 with Gemini max_output_tokens 12000 as well, because run13 truncated one Gemini 3.8 Flash step at the default 3000 (#256). From run12, arms carry supported_retention; from run13 (#253), empty_attempts_by_model counts, per model, the attempts that came back with no answer, over the steps actually sent (run12 predates it). Gemini 3.8 Flash's per-attempt empty rate was 0.48, 0.5 and 0.182 in run13–run15, so it varies widely over time: run14 and run15 ran the same code, config and arguments 37 minutes apart. run14's GLM data is invalid (see its note); run15 reruns it. run12–run15 are also reported in #246, and run14 and run15 in #256. Opus 4.8 always at temperature null. Hosts, accounts and endpoints are omitted.",
  "benchmark_calibration_runs": [
   {
    "name": "run6",
@@ -3625,6 +3625,565 @@
      }
     }
    }
+  },
+  {
+   "name": "run12",
+   "date": "2026-12-27",
+   "code": "8c83848 (main, with #242 and #250)",
+   "config": "v3",
+   "wall_seconds": 1415,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "31a06939690b127bf07d7ced31c7a15cc764e567ee5d6f23ffb8fd37387daf6a",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 120000,
+    "max_seconds": 720,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "bedrock",
+     "model_id": "global.anthropic.claude-opus-4-8",
+     "family": "claude",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "gemini-3.8-flash",
+     "family": "gemini",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "glm",
+     "family": "glm",
+     "temperature": 0,
+     "max_output_tokens": 12000,
+     "note": "Operator-hosted GLM behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "blocked": 2,
+    "completed": 36,
+    "incomplete": 4
+   },
+   "model_calls": 87,
+   "engine_charged_tokens": 224757,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.2,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.9,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 11698
+    },
+    "single_b": {
+     "completed": 4,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 17058
+    },
+    "single_c": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 34302
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.9,
+     "common_miss_rate": 0.1,
+     "supported_retention": 1.0,
+     "tokens": 37653
+    },
+    "heterogeneous_independent": {
+     "completed": 4,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "tokens": 51471
+    },
+    "debate": {
+     "completed": 4,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.85,
+     "common_miss_rate": 0.0,
+     "supported_retention": 0.85,
+     "tokens": 72575
+    }
+   },
+   "failed_steps": {
+    "b: empty_response": 6
+   },
+   "empty_attempts_by_model": null,
+   "empty_attempts_note": "Not recorded before #253; steps ending empty_response on every attempt are in failed_steps"
+  },
+  {
+   "name": "run13",
+   "date": "2026-12-27",
+   "code": "0693c84 (main, with #253)",
+   "config": "v3",
+   "wall_seconds": 1363,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "31a06939690b127bf07d7ced31c7a15cc764e567ee5d6f23ffb8fd37387daf6a",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 120000,
+    "max_seconds": 720,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "bedrock",
+     "model_id": "global.anthropic.claude-opus-4-8",
+     "family": "claude",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "gemini-3.8-flash",
+     "family": "gemini",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "glm",
+     "family": "glm",
+     "temperature": 0,
+     "max_output_tokens": 12000,
+     "note": "Operator-hosted GLM behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 36,
+    "incomplete": 5,
+    "blocked": 1
+   },
+   "model_calls": 85,
+   "engine_charged_tokens": 220165,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.2,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.9,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 13986
+    },
+    "single_b": {
+     "completed": 5,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 18087
+    },
+    "single_c": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 38648
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.9,
+     "common_miss_rate": 0.1,
+     "supported_retention": 1.0,
+     "tokens": 41690
+    },
+    "heterogeneous_independent": {
+     "completed": 3,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "tokens": 47153
+    },
+    "debate": {
+     "completed": 4,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.85,
+     "common_miss_rate": 0.0,
+     "supported_retention": 0.85,
+     "tokens": 60601
+    }
+   },
+   "failed_steps": {
+    "b: empty_response": 5,
+    "b: truncated": 1
+   },
+   "empty_attempts_by_model": {
+    "a": {
+     "sent_steps": 36,
+     "attempts": 41,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "b": {
+     "sent_steps": 18,
+     "attempts": 25,
+     "empty_attempts": 12,
+     "empty_on_every_attempt": 5,
+     "empty_rate": 0.48
+    },
+    "c": {
+     "sent_steps": 13,
+     "attempts": 14,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "debate": {
+     "sent_steps": 4,
+     "attempts": 5,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    }
+   }
+  },
+  {
+   "name": "run14",
+   "date": "2026-12-27",
+   "code": "c8fefa2 (main, with #258)",
+   "config": "v4",
+   "wall_seconds": 951,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "31a06939690b127bf07d7ced31c7a15cc764e567ee5d6f23ffb8fd37387daf6a",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 120000,
+    "max_seconds": 720,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "bedrock",
+     "model_id": "global.anthropic.claude-opus-4-8",
+     "family": "claude",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "gemini-3.8-flash",
+     "family": "gemini",
+     "temperature": null,
+     "max_output_tokens": 12000
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "glm",
+     "family": "glm",
+     "temperature": 0,
+     "max_output_tokens": 12000,
+     "note": "Operator-hosted GLM behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 23,
+    "blocked": 7,
+    "incomplete": 12
+   },
+   "model_calls": 78,
+   "engine_charged_tokens": 1129223,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.2,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.9,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 12073
+    },
+    "single_b": {
+     "completed": 5,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 18783
+    },
+    "single_c": {
+     "completed": 0,
+     "scheduled": 6,
+     "precision": null,
+     "recall": null,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 720000
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.9,
+     "common_miss_rate": 0.1,
+     "supported_retention": 1.0,
+     "tokens": 38373
+    },
+    "heterogeneous_independent": {
+     "completed": 0,
+     "scheduled": 6,
+     "precision": null,
+     "recall": null,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 188766
+    },
+    "debate": {
+     "completed": 0,
+     "scheduled": 6,
+     "precision": null,
+     "recall": null,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 151228
+    }
+   },
+   "failed_steps": {
+    "c: provider_http_500": 14,
+    "b: empty_response": 5
+   },
+   "empty_attempts_by_model": {
+    "a": {
+     "sent_steps": 36,
+     "attempts": 38,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "b": {
+     "sent_steps": 18,
+     "attempts": 26,
+     "empty_attempts": 13,
+     "empty_on_every_attempt": 5,
+     "empty_rate": 0.5
+    }
+   },
+   "note": "GLM data invalid: the operator host's link to the internal network was down, so the loopback forwarder could not resolve the gateway and answered every GLM request with HTTP 500 itself; no request reached GLM. 1,000,000 of the engine-charged tokens are those 14 GLM steps, each charged its whole allocation because the usage was unknown; about 129,223 were sent to models. Gemini and Opus data are unaffected.",
+   "empty_attempts_note": "GLM (c) left out: none of its requests reached GLM"
+  },
+  {
+   "name": "run15",
+   "date": "2026-12-27",
+   "code": "c8fefa2 (main, with #258)",
+   "config": "v4",
+   "wall_seconds": 1375,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "31a06939690b127bf07d7ced31c7a15cc764e567ee5d6f23ffb8fd37387daf6a",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 120000,
+    "max_seconds": 720,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "bedrock",
+     "model_id": "global.anthropic.claude-opus-4-8",
+     "family": "claude",
+     "temperature": null,
+     "max_output_tokens": 3000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "gemini-3.8-flash",
+     "family": "gemini",
+     "temperature": null,
+     "max_output_tokens": 12000
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "glm",
+     "family": "glm",
+     "temperature": 0,
+     "max_output_tokens": 12000,
+     "note": "Operator-hosted GLM behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 42
+   },
+   "model_calls": 88,
+   "engine_charged_tokens": 250015,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.2,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.9,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 11996
+    },
+    "single_b": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 21163
+    },
+    "single_c": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "tokens": 40526
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.9,
+     "common_miss_rate": 0.1,
+     "supported_retention": 1.0,
+     "tokens": 35479
+    },
+    "heterogeneous_independent": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "tokens": 63920
+    },
+    "debate": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.833,
+     "common_miss_rate": 0.0,
+     "supported_retention": 0.833,
+     "tokens": 76931
+    }
+   },
+   "failed_steps": {},
+   "empty_attempts_by_model": {
+    "a": {
+     "sent_steps": 36,
+     "attempts": 38,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "b": {
+     "sent_steps": 18,
+     "attempts": 22,
+     "empty_attempts": 4,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.1818
+    },
+    "c": {
+     "sent_steps": 18,
+     "attempts": 20,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "debate": {
+     "sent_steps": 6,
+     "attempts": 8,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    }
+   },
+   "note": "Rerun of run14 with the same code, config and arguments once the network was back; started 37 minutes after run14."
   }
  ]
 }

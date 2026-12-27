@@ -4,6 +4,49 @@
 
 本次已實際使用 Windows 控制台、WSL2/Linux、Docker 29.1.3、PostgreSQL 18.6 及固定版本的八種安全工具。09-24 原始驗證主機的 Windows 收據為 Python 3.12.14；10-05 的 Windows 收據為 Python 3.13.15（另以 Windows Python 3.12.10 驗證雜湊鎖定安裝），Linux 測試 venv 為 Python 3.14.4，Node 為 24.19.0。完整 Python/npm 相依套件與工具映像鎖定檔隨原始碼交付。映像與離線 OSV 資料本身不放進 ZIP。
 
+## 2026-12-27 live 比較評估的真模型校準（續）
+
+接續上一節，同一個資料集、split、seed、重複次數與每步預算，又跑了四輪（run12～run15），每輪 42 個工作。這四輪都在 main 上執行，沒有夾帶未合併的 PR。各輪的紀錄同樣寫在 real-model-acceptance-2026-10-11.json 的 `benchmark_calibration_runs`。每輪新增兩項：
+
+- 各組的 `supported_retention`；
+- `empty_attempts_by_model`：依模型數出實際送出的步驟中，有幾次嘗試是空回答。run13 起才有，因為要等 #253。
+
+- **設定**：run12、run13 用 v3。run14、run15 用 v4：v3 再加上 Gemini 的 `max_output_tokens: 12000`（#256），實際約以每步公平上限 10,400 送出。
+- **用量**：四輪共 338 次模型呼叫，引擎記帳 1,824,160 tokens。其中 1,000,000 是 run14 的 GLM：那 14 步沒有任何請求送到上游，因為用量不明，依規則每步以整步額度保守記帳。
+
+| 輪次 | 程式 | 設定 | 完成 | 呼叫 | tokens | 牆鐘 |
+|---|---|---|---|---|---|---|
+| run12 | main 8c83848（#242、#250） | v3 | 36/42 | 87 | 224,757 | 23 分 35 秒 |
+| run13 | main 0693c84（#253） | v3 | 36/42 | 85 | 220,165 | 22 分 43 秒 |
+| run14 | main c8fefa2（#258） | v4 | 23/42 | 78 | 1,129,223 | 15 分 51 秒 |
+| run15 | main c8fefa2（#258） | v4 | 42/42 | 88 | 250,015 | 22 分 55 秒 |
+
+各組 recall（括號內是完成數／6）。凡有完成紀錄的組，precision 都是 1.0：
+
+| 組別 | run12 | run13 | run14 | run15 |
+|---|---|---|---|---|
+| traditional（AST） | 0.2（6） | 0.2（6） | 0.2（6） | 0.2（6） |
+| single_a（Opus 4.8） | 0.9（6） | 0.9（6） | 0.9（6） | 0.9（6） |
+| single_b（Gemini） | 1.0（4） | 1.0（5） | 1.0（5） | 1.0（6） |
+| single_c（GLM） | 1.0（6） | 1.0（6） | –（0） | 1.0（6） |
+| same_model_repeat | 0.9（6） | 0.9（6） | 0.9（6） | 0.9（6） |
+| heterogeneous_independent | 1.0（4） | 1.0（3） | –（0） | 1.0（6） |
+| debate | 0.85（4） | 0.85（4） | –（0） | 0.833（6） |
+
+Gemini 3.8 Flash 的空回答與截斷（每輪送出 18 步）：
+
+| 輪次 | 設定 | 嘗試 | 空回答的嘗試 | 單次比例 | 兩次都空（`empty_response`） | `truncated` |
+|---|---|---|---|---|---|---|
+| run12 | v3 | 29 | 量不到（#253 之前） | – | 6 | 0 |
+| run13 | v3 | 25 | 12 | 48% | 5 | 1 |
+| run14 | v4 | 26 | 13 | 50% | 5 | 0 |
+| run15 | v4 | 22 | 4 | 18% | 0 | 0 |
+
+- **Gemini 空回答的比例隨時段變化很大**：run13～run15 每次嘗試的空回答比例在 18%～50% 之間，合計 29/73 = 40%。run14 與 run15 的程式、設定、參數都相同，開始時間只相隔 37 分鐘，比例卻是 50% 與 18%，所以比例跟輸出上限無關。空回答都是回覆內容為空、照 #242 再問一次的那一種。run13～run15 中，Opus、GLM 與 debate 的空回答都是 0。在完整評估流程中，#258 起，Gemini 審查員設定的備援會在兩次都空時代答；live benchmark 沒有設定備援，所以這些步驟照樣被擋下。
+- **Gemini 截斷**：run13 有 1 步在預設的 3000 被截斷。run13～run15 中，test-notes 第一次就完成的步驟，輸出約為 3000 的 61%～95%（記帳扣掉約 920 的輸入估算）。v4 下 run14、run15 共 36 步都沒有截斷。
+- **run14 的 GLM 資料無效**：執行期間操作者主機到內部網路的連線中斷，loopback 轉發程式解析不到閘道，14 個 GLM 請求都由它自己回 HTTP 500，沒有送到 GLM。single_c、異質組與 debate 都沒有完成任何工作。run15 在網路恢復後重跑，跑之前先確認轉發程式連得到上游；這一輪 42/42 完成，GLM 18 步都有回答，沒有截斷。
+- **debate**：`supported_retention` 在 run12、run13 是 0.85，run15 是 0.833；丟掉的是 test-notes 的 open-redirect 與 function-authorization。異質組與同模型重複組都是 1.0。command-injection：test-cart 都沒有回報，test-notes 每次都有回報，四輪都一樣。
+
 ## 2026-12-26 live 比較評估的真模型校準
 
 以 `python -m vibe_audit.benchmark --mode live` 在 synthetic-v1 的 test split 跑了六輪（run6～run11），每輪 seed 731、重複 3 次、7 組，共 42 個工作。目的是校準比較評估的預算與資料集，不是衡量模型效果：gold 是合成資料，未經人工審核。每輪的模型設定、各組指標、用量與失敗原因記在 real-model-acceptance-2026-10-11.json 的 `benchmark_calibration_runs`。
@@ -164,6 +207,7 @@ PR #44 加入兩項功能：操作者設定的備援模型（`fallback`），以
 | 驗收 | 實際結果 | 證據 |
 |---|---|---|
 | 備援模型與不遮蔽測試字面值（2026-10-11） | 11 次 run；#19、#21～#28 跑完全程，vulnerable 靶場都 fail；宣告的測試 session 在快照中未遮蔽；#22～#26 由備援完整代答審查，家族閘門通過；#27、#28 的 Gemini 沒有拒答；#28 的指揮官拒答一次，恢復後跑完；威脅建模員 6 次都沒有拒答，它的備援尚未用上 | real-model-acceptance-2026-10-11.json |
+| live 比較評估真模型校準（2026-12-27） | 4 輪各 42 個工作：run15 全部完成；Gemini 3.8 Flash 每次嘗試的空回答比例 18%～50%（run13～run15），隨時段變化；設定 v4（Gemini 輸出上限 12000）下 36 步都沒有截斷（#256）；run14 的 GLM 因操作者主機斷網而無效，由 run15 重跑 | real-model-acceptance-2026-10-11.json（`benchmark_calibration_runs`） |
 | live 比較評估真模型校準（2026-12-26） | 6 輪各 42 個工作：run6、run8 全部完成，run11 完成 37；run11 各組 recall 0.2～1.0、precision 1.0，Opus 每次漏掉 open-redirect，debate 3 次都刪掉多數找到的 open-redirect；GLM 截斷在 run11 解決（#239），Gemini 空回答待 #238、#242 | real-model-acceptance-2026-10-11.json（`benchmark_calibration_runs`） |
 | 真模型完整流程（2026-10-10～11） | 17 次 run；5 次跑完全程，vulnerable 靶場都 fail（BOLA、登出、AI agent 未授權匯出），fixed 靶場 pass | real-model-acceptance-2026-10-11.json |
 | Linux 全套回歸（2026-10-10，本輪修正後） | 1254 passed、22 skipped、4 subtests passed；PostgreSQL 18.6 與 Node 24 實際執行 | linux-regression-2026-10-10.xml |
@@ -268,6 +312,49 @@ verify-linux.sh 只在設定 `VIBEAUDIT_JUNIT_XML` 時寫出 JUnit 收據；放�
 Validation date: 2026-09-24; after follow-up fixes from review, the full Windows regression and the frontend build were re-run on 2026-10-02; after the fixes from the in-depth review were completed on 2026-10-03, the full regression (including PostgreSQL integration and the Node 24 fixture), the frontend type check and production build, and the real API + React SSR contract checks were re-run on WSL2/Linux, and the full Linux regression including all Docker integrations was run with Docker 29.1.3; after the third-round review fixes (controller state reclamation, worker lifecycle teardown and deadline alignment, lease log result/request binding and completed-task reuse, dead-code cleanup, etc., PR #6) were merged on 2026-10-04, both full regression suites, the frontend type check and the production build were re-run on Linux; the Docker integrations covered the isolated worker, the three offline scanners, the five dynamic tools and the full pipeline, and the SSR/API contract checks (including fetch-based SSE and download) were re-run against the current code; on 2026-10-05, after the blind-review matching tool and adjudication-file examples were added, both full Linux regressions, the full Windows regression, the frontend type check and production build, the SSR/API contract and the Edge real-browser checks were re-run, and a fresh-venv install with `--require-hashes` was verified on Windows Python 3.12.10; the same day, after hardening reviewer-name normalization and restricting worksheet rationales to independent phases, all of the above receipts were refreshed again. As specified by the user, this round completed the engineering work and the local integrations that do not require model credentials. **These receipts of 2026-09-24 to 10-05 did NOT call real Claude, OpenAI or Nemotron; the 28 real-model runs of 2026-10-10 to 11-03 that came later are recorded in the two sections below, and OpenAI's own API and NVIDIA NIM have still not been called; no multi-model bias reduction, vulnerability-detection-rate or cost improvement has been demonstrated.**
 
 This round actually used the Windows console, WSL2/Linux, Docker 29.1.3, PostgreSQL 18.6 and eight security tools at pinned versions. The original 2026-09-24 verification host's Windows receipts ran Python 3.12.14; the 2026-10-05 Windows receipts ran Python 3.13.15 (a hash-pinned install was also verified on Windows Python 3.12.10), the Linux test venv used Python 3.14.4, and Node was 24.19.0. The complete Python/npm dependency and tool image lockfiles are delivered with the source code. The images and the offline OSV data themselves are not packed into the ZIP.
+
+## 2026-12-27 Real-Model Calibration of the Live Comparison (Continued)
+
+Four more runs (run12–run15) follow the previous section, with the same dataset, split, seed, repetitions and per-step budget, 42 jobs a run. All four ran on main, with no unmerged pull requests. Each run is recorded in `benchmark_calibration_runs` of real-model-acceptance-2026-10-11.json, as before. Each run adds two items:
+
+- each arm's `supported_retention`;
+- `empty_attempts_by_model`: per model, the attempts that came back with no answer, over the steps actually sent. It is present from run13, since it needs #253.
+
+- **Configs**: run12 and run13 used v3. run14 and run15 used v4: v3 plus Gemini `max_output_tokens: 12000` (#256), sent at each step's fair limit of about 10,400.
+- **Usage**: 338 model calls and 1,824,160 engine-charged tokens over the four runs. 1,000,000 of them are run14's GLM: none of those 14 steps' requests reached upstream, and with the usage unknown the rules charged each step its whole allocation.
+
+| Run | Code | Config | Completed | Calls | Tokens | Wall clock |
+|---|---|---|---|---|---|---|
+| run12 | main 8c83848 (#242, #250) | v3 | 36/42 | 87 | 224,757 | 23 min 35 s |
+| run13 | main 0693c84 (#253) | v3 | 36/42 | 85 | 220,165 | 22 min 43 s |
+| run14 | main c8fefa2 (#258) | v4 | 23/42 | 78 | 1,129,223 | 15 min 51 s |
+| run15 | main c8fefa2 (#258) | v4 | 42/42 | 88 | 250,015 | 22 min 55 s |
+
+Recall per arm (completed of 6 in parentheses). Every arm with completed records has precision 1.0:
+
+| Arm | run12 | run13 | run14 | run15 |
+|---|---|---|---|---|
+| traditional (AST) | 0.2 (6) | 0.2 (6) | 0.2 (6) | 0.2 (6) |
+| single_a (Opus 4.8) | 0.9 (6) | 0.9 (6) | 0.9 (6) | 0.9 (6) |
+| single_b (Gemini) | 1.0 (4) | 1.0 (5) | 1.0 (5) | 1.0 (6) |
+| single_c (GLM) | 1.0 (6) | 1.0 (6) | – (0) | 1.0 (6) |
+| same_model_repeat | 0.9 (6) | 0.9 (6) | 0.9 (6) | 0.9 (6) |
+| heterogeneous_independent | 1.0 (4) | 1.0 (3) | – (0) | 1.0 (6) |
+| debate | 0.85 (4) | 0.85 (4) | – (0) | 0.833 (6) |
+
+Gemini 3.8 Flash's empty replies and truncation (18 steps sent each run):
+
+| Run | Config | Attempts | Empty attempts | Per-attempt rate | Empty on both (`empty_response`) | `truncated` |
+|---|---|---|---|---|---|---|
+| run12 | v3 | 29 | not measured (before #253) | – | 6 | 0 |
+| run13 | v3 | 25 | 12 | 48% | 5 | 1 |
+| run14 | v4 | 26 | 13 | 50% | 5 | 0 |
+| run15 | v4 | 22 | 4 | 18% | 0 | 0 |
+
+- **Gemini's empty-reply rate varies widely over time**: from run13 to run15 its per-attempt rate ranged from 18% to 50%, 29 of 73 in all. run14 and run15 ran the same code, config and arguments, starting only 37 minutes apart, yet scored 50% and 18%, so the rate does not depend on the output limit. Every empty reply was empty content, asked again under #242. Opus, GLM and debate had none in run13–run15. In the full assessment, since #258 a fallback configured for a Gemini reviewer answers when both attempts are empty; the live benchmark configures no fallback, so those steps are still blocked.
+- **Gemini truncation**: in run13 one step was truncated at the default 3000. Across run13–run15, the test-notes steps that completed on the first attempt produced about 61%–95% of 3000 (estimated as charged tokens less about 920 of input). Under v4, none of the 36 steps in run14 and run15 was truncated.
+- **run14's GLM data is invalid**: the operator host's link to the internal network went down during the run, so the loopback forwarder could not resolve the gateway and answered all 14 GLM requests with HTTP 500 itself; none reached GLM. single_c, the heterogeneous arm and debate completed no job. run15 reran it once the network was back, after checking that the forwarder could reach upstream; it completed 42/42, and GLM answered all 18 steps without truncation.
+- **Debate**: `supported_retention` was 0.85 in run12 and run13 and 0.833 in run15, dropping test-notes' open-redirect and function-authorization. The heterogeneous and same-model arms scored 1.0. Command-injection was never reported on test-cart and always reported on test-notes, in all four runs.
 
 ## 2026-12-26 Real-Model Calibration of the Live Comparison
 
@@ -429,6 +516,7 @@ The test groups overlap one another; **do not add the rows together and treat th
 | Acceptance | Actual result | Evidence |
 |---|---|---|
 | Fallback model and unredacted test literals (2026-10-11) | 11 runs; #19 and #21–#28 end to end, the vulnerable fixtures failing; the declared test sessions stayed unredacted in the snapshot; in #22–#26 the fallback answered a review in full and the family gate passed; in #27 and #28 Gemini did not refuse; in #28 the commander refused once and the run finished after a resume; the threat modeler did not refuse in six runs, so its fallback not yet used | real-model-acceptance-2026-10-11.json |
+| Real-model calibration of the live comparison (2026-12-27) | 4 runs of 42 jobs each: run15 complete; Gemini 3.8 Flash's per-attempt empty-reply rate 18%–50% (run13–run15), varying over time; no truncation in 36 steps under config v4 (Gemini output limit 12000, #256); run14's GLM data invalid after the operator host lost its network, rerun as run15 | real-model-acceptance-2026-10-11.json (`benchmark_calibration_runs`) |
 | Real-model calibration of the live comparison (2026-12-26) | 6 runs of 42 jobs each: run6 and run8 complete, run11 completing 37; run11 recall 0.2–1.0 and precision 1.0 per arm, Opus missing open-redirect every time and debate dropping the majority-found open-redirect in all 3 cases; GLM truncation resolved in run11 (#239), Gemini empty replies left to #238 and #242 | real-model-acceptance-2026-10-11.json (`benchmark_calibration_runs`) |
 | Full workflow with real models (2026-10-10–11) | 17 runs; 5 end to end, the vulnerable fixtures failing (BOLA, logout, AI agent unauthorized export) and the fixed one passing | real-model-acceptance-2026-10-11.json |
 | Full Linux regression (2026-10-10, after this round) | 1254 passed, 22 skipped, 4 subtests passed; PostgreSQL 18.6 and Node 24 actually ran | linux-regression-2026-10-10.xml |
