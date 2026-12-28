@@ -4930,6 +4930,8 @@
           "minority_retention": null,
           "supported_retention": null,
           "reproduce_rate": 0.0,
+          "precision_records": 6,
+          "unadjudicated_records": 0,
           "completion": 1
         },
         "tokens": 0,
@@ -4951,6 +4953,8 @@
           "minority_retention": null,
           "supported_retention": null,
           "reproduce_rate": 1.0,
+          "precision_records": 6,
+          "unadjudicated_records": 0,
           "completion": 1
         },
         "tokens": 3600,
@@ -4972,6 +4976,8 @@
           "minority_retention": null,
           "supported_retention": null,
           "reproduce_rate": 1.0,
+          "precision_records": 4,
+          "unadjudicated_records": 0,
           "completion": 1
         },
         "tokens": 3600,
@@ -4993,6 +4999,8 @@
           "minority_retention": null,
           "supported_retention": null,
           "reproduce_rate": 1.0,
+          "precision_records": 4,
+          "unadjudicated_records": 0,
           "completion": 1
         },
         "tokens": 3600,
@@ -5014,6 +5022,8 @@
           "minority_retention": null,
           "supported_retention": 1.0,
           "reproduce_rate": 1.0,
+          "precision_records": 6,
+          "unadjudicated_records": 0,
           "completion": 1
         },
         "tokens": 10800,
@@ -5035,6 +5045,8 @@
           "minority_retention": 1.0,
           "supported_retention": 1.0,
           "reproduce_rate": 1.0,
+          "precision_records": 6,
+          "unadjudicated_records": 0,
           "completion": 1
         },
         "tokens": 10800,
@@ -5056,6 +5068,8 @@
           "minority_retention": 0.5,
           "supported_retention": 0.5,
           "reproduce_rate": 1.0,
+          "precision_records": 6,
+          "unadjudicated_records": 0,
           "completion": 1
         },
         "tokens": 14400,
