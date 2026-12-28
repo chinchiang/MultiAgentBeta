@@ -27,6 +27,7 @@
 - README 與控制台的「單次輸出 token 上限」欄位註明：推理模型的 `max_output_tokens` 建議 8000 以上，`budget.max_tokens`（控制台「執行預算」的「模型 token 上限」）也要跟著調高；隱藏的推理也算在上限內，GLM 與 Gemini 3.8 Flash 都在預設的 3000 被截斷過（#260）。預設值維持 3000：調高會讓每次嘗試保留更多 run 的 token 預算，而白箱的三位審查員是同時保留的。
 - `tests/test_validation_calibration.py` 檢查 docs/VALIDATION.md 中英兩段的 live 校準總覽表與 `benchmark_calibration_runs` 一致：每一輪都有一列，完成數、模型呼叫、引擎記帳 tokens 與牆鐘都等於紀錄。這些表格是逐輪手抄的，#259 的數字原本只靠審查者重算才確認。
 - benchmark 各組摘要的 `metrics` 與 `preview_metrics` 新增 `precision_records` 與 `unadjudicated_records`：分別是 precision 平均實際採計的已完成紀錄數，以及含 gold 未標註 ID 的已完成紀錄數（#264）。含這類 ID 的紀錄 precision 為 null，原本平均會默默只採計部分紀錄：run17 中，single_c 的 precision 0.85 只來自 6 筆中的 3 筆（#263）。既有的值都不變；隨附的 `results-synthetic` 與 `results-local` 報告只多了這兩個欄位。
+- pre-commit hook 也會跑 `scripts/reanchor-doc-refs.py --check`，和 CI 的 doc-refs job 相同：`tests/test_doc_refs.py` 只檢查行號參照仍落在檔案內，所以 PR #265 讓 `summarize()` 多了五行，通過 hook，到 CI 才失敗。這項檢查約 0.1 秒，和 `origin/main` 的 merge base 比對；沒有 `origin/main` 時只警告、不擋提交。
 
 ## [0.2.3]
 
@@ -142,6 +143,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - README and the console's output token limit field recommend `max_output_tokens` of 8000 or more for a reasoning model, with a larger `budget.max_tokens` (the console's "Model token limit" under "Run budget"): its hidden reasoning counts against the limit, and the default 3000 truncated GLM and Gemini 3.8 Flash (#260). The default stays 3000, since raising it would make every attempt reserve more of the run's token budget, and the three white-box reviewers reserve theirs at once.
 - `tests/test_validation_calibration.py` checks the live-calibration overview tables in both halves of docs/VALIDATION.md against `benchmark_calibration_runs`: every recorded run has a row, and its completed jobs, model calls, engine-charged tokens and wall clock equal the record. The tables are copied by hand run by run, and #259's figures were confirmed only by a reviewer recomputing them.
 - The benchmark's arm summaries add `precision_records` and `unadjudicated_records` to `metrics` and `preview_metrics`: how many completed records the precision mean scored, and how many carry IDs the gold does not label (#264). A record with such IDs has a null precision, so the mean silently covered only part of the arm: in run17 single_c's precision of 0.85 came from 3 of its 6 records (#263). No existing value changes; the bundled `results-synthetic` and `results-local` reports gain the two fields.
+- The pre-commit hook also runs `scripts/reanchor-doc-refs.py --check`, as CI's doc-refs job does: `tests/test_doc_refs.py` only checks a line reference still lands inside its file, so PR #265 grew `summarize()` by five lines, passed the hook, and failed only in CI. The check takes about 0.1 seconds and compares with the merge base with `origin/main`; without `origin/main` it warns and lets the commit through.
 
 ## [0.2.3]
 
