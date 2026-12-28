@@ -510,7 +510,8 @@ def test_live_every_model_step_gets_equal_retry_attempts():
 
 def test_completion_counts_blocked_runs_and_paired_blocked_sides():
     from vibe_audit.benchmark import summarize
-    scored = {"precision": 1.0, "recall": 1.0, "common_miss_rate": 0.0, "minority_retention": 1.0, "supported_retention": 1.0, "reproduce_rate": None, "completion": 1}
+    scored = {"precision": 1.0, "recall": 1.0, "common_miss_rate": 0.0, "minority_retention": 1.0, "supported_retention": 1.0, "reproduce_rate": None, "completion": 1,
+              "unadjudicated_ids": []}
     usage = {"tokens": 0, "requests": 0, "model_calls": 0, "latency_seconds": 0}
     def record(arm, pair, status):
         done = status == "completed"
@@ -525,7 +526,6 @@ def test_completion_counts_blocked_runs_and_paired_blocked_sides():
     assert summary["arms"]["single_b"]["metrics"] is None
     deltas = {p["pair_id"]: p["paired_differences"] for p in summary["paired_comparisons"] if p["arm"] == "single_b"}
     assert deltas["p1"]["completion"] == 0 and deltas["p2"] == {"precision": None, "recall": None, "reproduce_rate": None, "completion": -1}
-
 
 
 def test_arm_summary_counts_the_records_its_precision_mean_scores_and_those_with_unadjudicated_ids():

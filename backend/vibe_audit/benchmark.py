@@ -230,10 +230,11 @@ def summarize(records):
             finished = [r[field] for r in scored if r["status"] == "completed"]
             means = {key: statistics.mean(values) if (values := [i[key] for i in finished if i[key] is not None]) else None
                      for key in ["precision", "recall", "common_miss_rate", "minority_retention", "supported_retention", "reproduce_rate"]}
-            # A record naming an ID the gold does not label has no precision, so the mean above skips it: say how many
-            # it scored and how many carry such IDs, or a mean over part of the arm reads as one over all of it (#264).
+            # A record has no precision when it names an ID the gold does not label or when it has no TP and no FP, and the
+            # mean above skips it: say how many it scored and how many carry such IDs, or a mean over part of the arm reads
+            # as one over all of it (#264).
             counts = {"precision_records": sum(i["precision"] is not None for i in finished),
-                      "unadjudicated_records": sum(bool(i.get("unadjudicated_ids")) for i in finished)}
+                      "unadjudicated_records": sum(bool(i["unadjudicated_ids"]) for i in finished)}
             return means | counts | {"completion": completion}
         arms[arm] = {"scheduled": len(rows), "completed": sum(r["status"] == "completed" for r in rows),
                      "blocked": sum(r["status"] == "blocked" for r in rows), "completion": completion,
