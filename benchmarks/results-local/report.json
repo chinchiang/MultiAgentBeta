@@ -4006,6 +4006,8 @@
           "minority_retention": null,
           "supported_retention": null,
           "reproduce_rate": 0.0,
+          "precision_records": 6,
+          "unadjudicated_records": 0,
           "completion": 1
         },
         "tokens": 0,

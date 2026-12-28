@@ -527,6 +527,28 @@ def test_completion_counts_blocked_runs_and_paired_blocked_sides():
     assert deltas["p1"]["completion"] == 0 and deltas["p2"] == {"precision": None, "recall": None, "reproduce_rate": None, "completion": -1}
 
 
+
+def test_arm_summary_counts_the_records_its_precision_mean_scores_and_those_with_unadjudicated_ids():
+    """#263: a record naming an ID the gold does not label has precision None, so the arm's mean silently skips it."""
+    from vibe_audit.benchmark import summarize
+    usage = {"tokens": 0, "requests": 0, "model_calls": 0, "latency_seconds": 0}
+    def record(arm, status, precision, unadjudicated):
+        metrics = {"precision": precision, "recall": 0.5, "common_miss_rate": None, "minority_retention": None,
+                   "supported_retention": None, "reproduce_rate": None, "completion": 1, "unadjudicated_ids": unadjudicated}
+        return {"arm": arm, "pair_id": "p", "status": status, "metrics": None, "preview_metrics": metrics, "usage": usage, "cost_usd": None}
+    records = [record("single_c", "completed", 0.5, []), record("single_c", "completed", 1.0, []),
+               record("single_c", "completed", None, ["export.py:11:command-injection"]),
+               # Unfinished: outside every mean, so outside both counts too.
+               record("single_c", "incomplete", None, ["cart:mass-assignment"]),
+               record("single_a", "completed", 1.0, []), record("single_a", "completed", 1.0, [])]
+    arms = summarize(records)["arms"]
+    assert arms["single_c"]["preview_metrics"]["precision"] == 0.75
+    assert arms["single_c"]["preview_metrics"]["precision_records"] == 2
+    assert arms["single_c"]["preview_metrics"]["unadjudicated_records"] == 1
+    assert arms["single_a"]["preview_metrics"]["precision_records"] == 2
+    assert arms["single_a"]["preview_metrics"]["unadjudicated_records"] == 0
+    assert arms["single_c"]["metrics"] is None
+
 def test_unfinished_arm_does_not_enter_quality_averages():
     async def models(profile, system, payload, policy):
         if payload["peer_reviews"]:
