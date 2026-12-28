@@ -4,6 +4,63 @@
 
 本次已實際使用 Windows 控制台、WSL2/Linux、Docker 29.1.3、PostgreSQL 18.6 及固定版本的八種安全工具。09-24 原始驗證主機的 Windows 收據為 Python 3.12.14；10-05 的 Windows 收據為 Python 3.13.15（另以 Windows Python 3.12.10 驗證雜湊鎖定安裝），Linux 測試 venv 為 Python 3.14.4，Node 為 24.19.0。完整 Python/npm 相依套件與工具映像鎖定檔隨原始碼交付。映像與離線 OSV 資料本身不放進 ZIP。
 
+## 2026-12-28 live 比較評估的真模型校準：設定 v5、v6
+
+接續上一節，又跑了六輪（run16～run21），每輪 42 個工作。資料集、split、seed、重複次數與每步預算都和上一節相同，而且都在 main 上執行。各輪的紀錄寫在 real-model-acceptance-2026-10-11.json 的 `benchmark_calibration_runs`，各組另外帶上 `precision_records` 與 `unadjudicated_records`：這兩個欄位是用 main 的 `summarize()`，對每一輪的紀錄重算出來的（#264）。
+
+- **設定**：所有 profile 的 `max_output_tokens` 都是 12000，實際會受每步公平上限（約 10,400）限制。內網模型都經過 loopback 轉發程式連線。
+
+  | 設定 | 輪次 | a | b | c |
+  |---|---|---|---|---|
+  | v5 | run16、run17 | OpenAI `gpt-6.2-sol` | 內網 `deepseek` | 內網 `qwen35` |
+  | v6a | run18 | Claude Opus 5.5（Bedrock） | Gemini 3.8 Flash | 內網 GLM |
+  | v6b | run19 | Claude Opus 5.5 | `gpt-6.2-sol` | 內網 `deepseek` |
+  | v6c | run20、run21 | Claude Opus 5.5 | 內網 `qwen35` | 內網 `muse`（`json_mode: json_schema`） |
+
+  - v6 的 a 每一輪都是 Opus 5.5，所以 debate 的仲裁者與 same_model_repeat 用的都是同一個模型。
+  - temperature 都不送。只有 GLM 例外：它沿用 v3，沒有寫 temperature，所以是預設值 0。
+- **用量**：六輪共 475 次模型呼叫，引擎記帳 973,476 tokens。run20 中 `muse` 被拒絕的請求，判定為不計費，記帳是 0。
+
+| 輪次 | 程式 | 設定 | 完成 | 呼叫 | tokens | 牆鐘 |
+|---|---|---|---|---|---|---|
+| run16 | main 803ff27（#262） | v5 | 42/42 | 78 | 123,507 | 7 分 39 秒 |
+| run17 | main 803ff27（#262） | v5 | 42/42 | 78 | 115,325 | 7 分 12 秒 |
+| run18 | main 795d552（#265、#266） | v6a | 37/42 | 83 | 240,419 | 27 分 38 秒 |
+| run19 | main 795d552（#265、#266） | v6b | 42/42 | 79 | 150,888 | 9 分 45 秒 |
+| run20 | main 795d552（#265、#266） | v6c | 24/42 | 75 | 131,253 | 11 分 19 秒 |
+| run21 | main 1df306f（#269） | v6c | 42/42 | 82 | 212,084 | 18 分 26 秒 |
+
+各組的「precision／recall（完成數）」如下。precision 只採計 `precision_records` 那幾筆；採計的筆數少於完成數時，另外註明採計幾筆：
+
+| 組別 | run16 | run17 | run18 | run19 | run20 | run21 |
+|---|---|---|---|---|---|---|
+| traditional | 1.0／0.2（6） | 1.0／0.2（6） | 1.0／0.2（6） | 1.0／0.2（6） | 1.0／0.2（6） | 1.0／0.2（6） |
+| single_a | Sol 1.0／1.0（6） | Sol 1.0／1.0（6） | Opus 5.5 1.0／1.0（6） | Opus 5.5 1.0／1.0（6） | Opus 5.5 1.0／1.0（6） | Opus 5.5 1.0／1.0（6） |
+| single_b | DeepSeek 0.754／0.9（6） | DeepSeek 0.624／0.967（6） | Gemini 1.0／1.0（4） | Sol 1.0／1.0（6） | qwen35 0.887（採 4）／0.567（6） | qwen35 0.875（採 4）／0.533（6） |
+| single_c | qwen35 0.91（採 5）／0.633（6） | qwen35 0.85（採 3）／0.433（6） | GLM 1.0／1.0（6） | DeepSeek 0.726（採 5）／0.933（6） | muse –（0） | muse 1.0／1.0（6） |
+| same_model_repeat | 1.0／1.0（6） | 1.0／1.0（6） | 1.0／1.0（6） | 1.0／1.0（6） | 1.0／1.0（6） | 1.0／1.0（6） |
+| heterogeneous_independent | 0.712（採 4）／1.0（6） | 0.665（採 4）／1.0（6） | 1.0／1.0（5） | 0.689／1.0（6） | –（0） | 0.897／1.0（6） |
+| debate | 1.0／1.0（6） | 1.0／1.0（6） | 1.0／1.0（4） | 1.0／1.0（6） | –（0） | 1.0／1.0（6） |
+
+- **新的 a**：`gpt-6.2-sol`（run16、run17、run19 的 single 組）與 Opus 5.5（run18～run21），在每一輪的 precision 與 recall 都是 1.0。Opus 4.8 在 run10～run15 每次都漏掉 test-notes 的 open-redirect。
+- **debate 的仲裁者（推論）**：
+  - a 是 `gpt-6.2-sol` 或 Opus 5.5 時，debate 的 precision 與 `supported_retention` 每一輪都是 1.0。即使初審之一回報了誘餌，結果也一樣：同一輪的異質組保留聯集，precision 只有 0.665～0.897。
+  - 上一節中，Opus 4.8 當仲裁者，會刪掉多數初審都找到的 open-redirect（0.833～0.85）。
+  - 這是不同模型組合之間的比較，所以只能算推論。
+  - 完整評估流程中沒有仲裁者這個角色：白箱的 adjudication 保留所有主張的聯集、核對引用，最多一輪 challenger。所以這個觀察不能直接用來決定 challenger 要用哪個模型，這一點沒有驗證過。
+- **DeepSeek 會回報誘餌**：
+  - 單一模型組的 precision 是 0.754、0.624（v5），以及 0.726（v6b，採計 5 筆）。
+  - 在 run16、run17，每個獨立審查步驟平均回報 2.1～2.3 個誘餌，test-cart 的 command-injection 誘餌被回報了 7/9 與 8/9（#263 的留言）。
+  - 完整評估流程中，challenger 與引用驗證能不能擋下這些誤報，還沒有驗證。
+- **qwen35 的 recall 偏低，ID 也不符命名規則**：
+  - 四輪的 recall 是 0.433～0.633，最常漏掉的是 `object-authorization`。
+  - 每一輪都有 1～3 筆紀錄含格式錯誤的 ID，例如 `export.py:11:command-injection`。這些 ID 記為未裁定，所以 precision 只採計部分紀錄；run17 的異質組也因為聯集帶進這些 ID 而受到影響（#263、#264）。run16 異質組只採計 4 筆，原因則不同：那 2 筆含有 gold 沒有標註位置的 AST 規則 ID，例如 `ast:eval:app.py:10`。
+- **muse**：
+  - 用 `json_object` 模式時，一律回 `{}`。
+  - 用 `json_schema` 模式時，只要 schema 帶有 `uniqueItems`，內網閘道就回 HTTP 400。因此 run20 中 `muse` 的 18 步全部被擋下（#267）。
+  - #269 讓送給 `json_schema` 端點的 schema 也拿掉 `uniqueItems`，回答仍在本機依完整的 schema 驗證。run21 重跑 v6c，`muse` 答完 18 步，single_c 的 precision 與 recall 都是 1.0。
+- **Gemini 3.8 Flash**：run18 每次嘗試的空回答比例是 14/27 = 52%，有 5 步兩次都空，被擋下。這和上一節的 18%～50% 屬於同一種現象（#246）。
+
 ## 2026-12-27 live 比較評估的真模型校準（續）
 
 接續上一節，同一個資料集、split、seed、重複次數與每步預算，又跑了四輪（run12～run15），每輪 42 個工作。這四輪都在 main 上執行，沒有夾帶未合併的 PR。各輪的紀錄同樣寫在 real-model-acceptance-2026-10-11.json 的 `benchmark_calibration_runs`。每輪新增兩項：
@@ -207,6 +264,7 @@ PR #44 加入兩項功能：操作者設定的備援模型（`fallback`），以
 | 驗收 | 實際結果 | 證據 |
 |---|---|---|
 | 備援模型與不遮蔽測試字面值（2026-10-11） | 11 次 run；#19、#21～#28 跑完全程，vulnerable 靶場都 fail；宣告的測試 session 在快照中未遮蔽；#22～#26 由備援完整代答審查，家族閘門通過；#27、#28 的 Gemini 沒有拒答；#28 的指揮官拒答一次，恢復後跑完；威脅建模員 6 次都沒有拒答，它的備援尚未用上 | real-model-acceptance-2026-10-11.json |
+| live 比較評估真模型校準（2026-12-28） | 6 輪各 42 個工作（設定 v5、v6）：gpt-6.2-sol 與 Opus 5.5 的單一模型組每輪 precision、recall 都是 1.0；DeepSeek 會回報誘餌，qwen35 recall 0.433～0.633；muse 因 uniqueItems 回 HTTP 400，#269 修正後 run21 完成 42/42 | real-model-acceptance-2026-10-11.json（`benchmark_calibration_runs`） |
 | live 比較評估真模型校準（2026-12-27） | 4 輪各 42 個工作：run15 全部完成；Gemini 3.8 Flash 每次嘗試的空回答比例 18%～50%（run13～run15），隨時段變化；設定 v4（Gemini 輸出上限 12000）下 36 步都沒有截斷（#256）；run14 的 GLM 因操作者主機斷網而無效，由 run15 重跑 | real-model-acceptance-2026-10-11.json（`benchmark_calibration_runs`） |
 | live 比較評估真模型校準（2026-12-26） | 6 輪各 42 個工作：run6、run8 全部完成，run11 完成 37；run11 各組 recall 0.2～1.0、precision 1.0，Opus 每次漏掉 open-redirect，debate 3 次都刪掉多數找到的 open-redirect；GLM 截斷在 run11 解決（#239），Gemini 空回答待 #238、#242 | real-model-acceptance-2026-10-11.json（`benchmark_calibration_runs`） |
 | 真模型完整流程（2026-10-10～11） | 17 次 run；5 次跑完全程，vulnerable 靶場都 fail（BOLA、登出、AI agent 未授權匯出），fixed 靶場 pass | real-model-acceptance-2026-10-11.json |
@@ -312,6 +370,63 @@ verify-linux.sh 只在設定 `VIBEAUDIT_JUNIT_XML` 時寫出 JUnit 收據；放�
 Validation date: 2026-09-24; after follow-up fixes from review, the full Windows regression and the frontend build were re-run on 2026-10-02; after the fixes from the in-depth review were completed on 2026-10-03, the full regression (including PostgreSQL integration and the Node 24 fixture), the frontend type check and production build, and the real API + React SSR contract checks were re-run on WSL2/Linux, and the full Linux regression including all Docker integrations was run with Docker 29.1.3; after the third-round review fixes (controller state reclamation, worker lifecycle teardown and deadline alignment, lease log result/request binding and completed-task reuse, dead-code cleanup, etc., PR #6) were merged on 2026-10-04, both full regression suites, the frontend type check and the production build were re-run on Linux; the Docker integrations covered the isolated worker, the three offline scanners, the five dynamic tools and the full pipeline, and the SSR/API contract checks (including fetch-based SSE and download) were re-run against the current code; on 2026-10-05, after the blind-review matching tool and adjudication-file examples were added, both full Linux regressions, the full Windows regression, the frontend type check and production build, the SSR/API contract and the Edge real-browser checks were re-run, and a fresh-venv install with `--require-hashes` was verified on Windows Python 3.12.10; the same day, after hardening reviewer-name normalization and restricting worksheet rationales to independent phases, all of the above receipts were refreshed again. As specified by the user, this round completed the engineering work and the local integrations that do not require model credentials. **These receipts of 2026-09-24 to 10-05 did NOT call real Claude, OpenAI or Nemotron; the 28 real-model runs of 2026-10-10 to 11-03 that came later are recorded in the two sections below, and OpenAI's own API and NVIDIA NIM have still not been called; no multi-model bias reduction, vulnerability-detection-rate or cost improvement has been demonstrated.**
 
 This round actually used the Windows console, WSL2/Linux, Docker 29.1.3, PostgreSQL 18.6 and eight security tools at pinned versions. The original 2026-09-24 verification host's Windows receipts ran Python 3.12.14; the 2026-10-05 Windows receipts ran Python 3.13.15 (a hash-pinned install was also verified on Windows Python 3.12.10), the Linux test venv used Python 3.14.4, and Node was 24.19.0. The complete Python/npm dependency and tool image lockfiles are delivered with the source code. The images and the offline OSV data themselves are not packed into the ZIP.
+
+## 2026-12-28 Real-Model Calibration of the Live Comparison: Configs v5 and v6
+
+Six more runs (run16–run21) follow the previous section, 42 jobs each, with the same dataset, split, seed, repetitions and per-step budget, all on main. Each run is in `benchmark_calibration_runs` of real-model-acceptance-2026-10-11.json, where every arm also carries `precision_records` and `unadjudicated_records`, recomputed with main's `summarize()` over the run's records (#264).
+
+- **Configs**: every profile has `max_output_tokens` 12000, capped by each step's fair limit of about 10,400. The internal models are reached through the loopback forwarder.
+
+  | Config | Runs | a | b | c |
+  |---|---|---|---|---|
+  | v5 | run16, run17 | OpenAI `gpt-6.2-sol` | internal `deepseek` | internal `qwen35` |
+  | v6a | run18 | Claude Opus 5.5 (Bedrock) | Gemini 3.8 Flash | internal GLM |
+  | v6b | run19 | Claude Opus 5.5 | `gpt-6.2-sol` | internal `deepseek` |
+  | v6c | run20, run21 | Claude Opus 5.5 | internal `qwen35` | internal `muse` (`json_mode: json_schema`) |
+
+  - v6 keeps Opus 5.5 as a in every run, so the debate arbiter and same_model_repeat are one model.
+  - No temperature is sent, except that GLM, as in v3, sets none and so runs at the default 0.
+- **Usage**: 475 model calls and 973,476 engine-charged tokens over the six runs. The requests refused for `muse` in run20 were judged unbilled and charged 0.
+
+| Run | Code | Config | Completed | Calls | Tokens | Wall clock |
+|---|---|---|---|---|---|---|
+| run16 | main 803ff27 (#262) | v5 | 42/42 | 78 | 123,507 | 7 min 39 s |
+| run17 | main 803ff27 (#262) | v5 | 42/42 | 78 | 115,325 | 7 min 12 s |
+| run18 | main 795d552 (#265, #266) | v6a | 37/42 | 83 | 240,419 | 27 min 38 s |
+| run19 | main 795d552 (#265, #266) | v6b | 42/42 | 79 | 150,888 | 9 min 45 s |
+| run20 | main 795d552 (#265, #266) | v6c | 24/42 | 75 | 131,253 | 11 min 19 s |
+| run21 | main 1df306f (#269) | v6c | 42/42 | 82 | 212,084 | 18 min 26 s |
+
+Per arm, "precision/recall (completed)". Precision averages only the `precision_records` records; where it scores fewer than completed, the count scored is noted:
+
+| Arm | run16 | run17 | run18 | run19 | run20 | run21 |
+|---|---|---|---|---|---|---|
+| traditional | 1.0/0.2 (6) | 1.0/0.2 (6) | 1.0/0.2 (6) | 1.0/0.2 (6) | 1.0/0.2 (6) | 1.0/0.2 (6) |
+| single_a | Sol 1.0/1.0 (6) | Sol 1.0/1.0 (6) | Opus 5.5 1.0/1.0 (6) | Opus 5.5 1.0/1.0 (6) | Opus 5.5 1.0/1.0 (6) | Opus 5.5 1.0/1.0 (6) |
+| single_b | DeepSeek 0.754/0.9 (6) | DeepSeek 0.624/0.967 (6) | Gemini 1.0/1.0 (4) | Sol 1.0/1.0 (6) | qwen35 0.887 (4 scored)/0.567 (6) | qwen35 0.875 (4 scored)/0.533 (6) |
+| single_c | qwen35 0.91 (5 scored)/0.633 (6) | qwen35 0.85 (3 scored)/0.433 (6) | GLM 1.0/1.0 (6) | DeepSeek 0.726 (5 scored)/0.933 (6) | muse – (0) | muse 1.0/1.0 (6) |
+| same_model_repeat | 1.0/1.0 (6) | 1.0/1.0 (6) | 1.0/1.0 (6) | 1.0/1.0 (6) | 1.0/1.0 (6) | 1.0/1.0 (6) |
+| heterogeneous_independent | 0.712 (4 scored)/1.0 (6) | 0.665 (4 scored)/1.0 (6) | 1.0/1.0 (5) | 0.689/1.0 (6) | – (0) | 0.897/1.0 (6) |
+| debate | 1.0/1.0 (6) | 1.0/1.0 (6) | 1.0/1.0 (4) | 1.0/1.0 (6) | – (0) | 1.0/1.0 (6) |
+
+- **The new a models**: `gpt-6.2-sol` (its single arms in run16, run17 and run19) and Opus 5.5 (run18–run21) scored precision and recall 1.0 in every run. Opus 4.8 missed test-notes' open-redirect every time in run10–run15.
+- **The debate arbiter (inference)**:
+  - With `gpt-6.2-sol` or Opus 5.5 as a, debate's precision and `supported_retention` were 1.0 in every run, even when an initial reviewer reported decoys, while the heterogeneous arm, which keeps the union, scored 0.665–0.897 in the same runs.
+  - In the previous section Opus 4.8 as arbiter dropped the majority-found open-redirect (0.833–0.85).
+  - This compares different model combinations, so it is an inference.
+  - The full assessment has no arbiter: white-box adjudication keeps the union of all claims, checks citations and runs at most one challenger round. So this does not tell which model to use as challenger, and that is unverified.
+- **DeepSeek reports decoys**:
+  - Its single-model precision was 0.754 and 0.624 (v5), and 0.726 (v6b, 5 scored).
+  - In run16 and run17 each independent review step reported 2.1–2.3 decoys on average, and test-cart's command-injection decoy was reported 7/9 and 8/9 times (#263's comments).
+  - Whether the full assessment's challenger and citation checks stop these is unverified.
+- **qwen35 has low recall and IDs off the naming convention**:
+  - Its recall over four runs was 0.433–0.633, most often missing `object-authorization`.
+  - Every run had 1–3 records with IDs such as `export.py:11:command-injection`. Those IDs are unadjudicated, so precision scores only part of the arm, and in run17 the heterogeneous arm took them in through its union too (#263, #264). run16's heterogeneous arm also scored only 4 records, for another reason: those 2 carried AST rule IDs at locations the gold does not label, such as `ast:eval:app.py:10`.
+- **muse**:
+  - In `json_object` mode it always returned `{}`.
+  - In `json_schema` mode the internal gateway refused, with HTTP 400, every schema carrying `uniqueItems`, so all 18 of its steps in run20 were blocked (#267).
+  - #269 stopped sending `uniqueItems` to `json_schema` endpoints, with answers still validated locally against the full schema. run21 reran v6c: `muse` answered all 18 steps, and single_c scored precision and recall 1.0.
+- **Gemini 3.8 Flash**: in run18, 14 of 27 attempts (52%) came back empty and 5 steps were blocked after two empty attempts, the same behaviour as the previous section's 18%–50% (#246).
 
 ## 2026-12-27 Real-Model Calibration of the Live Comparison (Continued)
 
@@ -516,6 +631,7 @@ The test groups overlap one another; **do not add the rows together and treat th
 | Acceptance | Actual result | Evidence |
 |---|---|---|
 | Fallback model and unredacted test literals (2026-10-11) | 11 runs; #19 and #21–#28 end to end, the vulnerable fixtures failing; the declared test sessions stayed unredacted in the snapshot; in #22–#26 the fallback answered a review in full and the family gate passed; in #27 and #28 Gemini did not refuse; in #28 the commander refused once and the run finished after a resume; the threat modeler did not refuse in six runs, so its fallback not yet used | real-model-acceptance-2026-10-11.json |
+| Real-model calibration of the live comparison (2026-12-28) | 6 runs of 42 jobs each (configs v5, v6): gpt-6.2-sol and Opus 5.5 single-model arms at precision and recall 1.0 every run; DeepSeek reports decoys, qwen35 recall 0.433–0.633; muse refused with HTTP 400 over uniqueItems until #269, after which run21 completed 42/42 | real-model-acceptance-2026-10-11.json (`benchmark_calibration_runs`) |
 | Real-model calibration of the live comparison (2026-12-27) | 4 runs of 42 jobs each: run15 complete; Gemini 3.8 Flash's per-attempt empty-reply rate 18%–50% (run13–run15), varying over time; no truncation in 36 steps under config v4 (Gemini output limit 12000, #256); run14's GLM data invalid after the operator host lost its network, rerun as run15 | real-model-acceptance-2026-10-11.json (`benchmark_calibration_runs`) |
 | Real-model calibration of the live comparison (2026-12-26) | 6 runs of 42 jobs each: run6 and run8 complete, run11 completing 37; run11 recall 0.2–1.0 and precision 1.0 per arm, Opus missing open-redirect every time and debate dropping the majority-found open-redirect in all 3 cases; GLM truncation resolved in run11 (#239), Gemini empty replies left to #238 and #242 | real-model-acceptance-2026-10-11.json (`benchmark_calibration_runs`) |
 | Full workflow with real models (2026-10-10–11) | 17 runs; 5 end to end, the vulnerable fixtures failing (BOLA, logout, AI agent unauthorized export) and the fixed one passing | real-model-acceptance-2026-10-11.json |
