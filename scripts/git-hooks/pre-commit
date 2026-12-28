@@ -3,10 +3,10 @@
 # exists: package-release.py lists files with git ls-files, so a file staged with git add but missing from
 # source-manifest.sha256 fails here. It hashes the working tree, not the index, so after a partial git add -p CI decides.
 # Then each staged file must keep the line ending it has at HEAD and not mix CRLF with LF (scripts/check-line-endings.py).
-# Last, the documentation tests (about 3 seconds): the bilingual structure, the README tree, doc line references, line
+# Next, the documentation tests (about 3 seconds): the bilingual structure, the README tree, doc line references, line
 # endings and packaging records, which a wording change most often breaks. They run with git's GIT_INDEX_FILE, so
 # what they list is this commit's index; the ones that run git in a throwaway repository clear GIT_* themselves
-# (tests/conftest.py, isolated_git).
+# (tests/conftest.py, isolated_git). After them, reanchor-doc-refs.py --check, as CI's doc-refs job runs it.
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 python=.venv/bin/python
@@ -36,5 +36,17 @@ if "$python" -c "import pytest" 2>/dev/null; then
   fi
 else
   printf '%s\n' "pre-commit: $python has no pytest, so the documentation tests were skipped; sh scripts/dev-env.sh venv installs it." >&2
+fi
+# tests/test_doc_refs.py only sees a line reference still land inside its file; the check CI's doc-refs job runs follows
+# the lines each reference names from the merge base with origin/main to where the code moved them (#265 grew a
+# function by five lines and passed the tests above). Like the manifest check it reads the working tree. Without
+# origin/main there is nothing to compare with, so it warns and CI decides.
+if git rev-parse -q --verify refs/remotes/origin/main >/dev/null; then
+  if ! "$python" scripts/reanchor-doc-refs.py --check; then
+    printf '%s\n' 'pre-commit: run python scripts/reanchor-doc-refs.py, check each moved reference still names the same lines, git add the docs and commit again.' >&2
+    failed=1
+  fi
+else
+  printf '%s\n' 'pre-commit: no origin/main, so doc line references were not followed to moved code; git fetch origin to check them before pushing.' >&2
 fi
 [ -z "$failed" ]
