@@ -585,7 +585,13 @@ export function CreateForm({
                           </small>
                         </div>
                       )}
-                      <Field label={t("單次輸出 token 上限", "Output token limit per call")}>
+                      <Field
+                        label={t("單次輸出 token 上限", "Output token limit per call")}
+                        hint={t(
+                          "推理模型建議 8000 以上，並調高「執行預算」的「模型 token 上限」。",
+                          '8000 or more is recommended for reasoning models, with a larger "Model token limit" under "Run budget".',
+                        )}
+                      >
                         <input
                           type="number"
                           min={256}

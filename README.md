@@ -6,6 +6,8 @@ Multi-Agent 資安測試工具包：**白箱獨立審查 → 威脅建模 → �
 
 AI Commander 負責派工；程式 Harness 強制範圍、階段、權限、預算與證據。三個 reviewer 可分別指定 Claude、OpenAI、Nemotron 或本地端點；沒有靜默 fallback：只有操作者明確設定的備援模型，會在指定 Agent 拒答、輸出被截斷或每次都沒有回答時代答，並記在報告裡（Gemini 3.8 Flash 會間歇回傳空回答，run13（2026-12-27）的 25 次嘗試有 12 次，用它當審查員時建議設定備援，見 #246）；也不用多數票決定漏洞。
 
+每個模型 profile 的 `max_output_tokens` 預設 3000，一般模型夠用。推理模型（例如 GLM、Gemini 3.8 Flash）隱藏的推理也算在這個上限裡，用 3000 可能被截斷，建議明寫 8000 以上：依 #260 由真模型校準估計，GLM 在 test-notes 樣本的輸出約 4,500～8,950 tokens（記帳扣掉約 850 的輸入）。每次嘗試送出前都會先保留「輸入＋輸出上限＋餘裕」的保留額度，白箱的三位審查員又是同時送出，保留額度會疊加，所以調高輸出上限時，run 的 `budget.max_tokens` 也要跟著調高。
+
 [發布驗收與公告清單](docs/RELEASE_ACCEPTANCE.md)記錄發行驗收結果及持續追蹤項目。
 
 **已以真模型跑過 28 次 run（2026-10-10～11-03），其中 14 次到達 `stage=complete`，這 14 次均為 `status=incomplete`，其餘停在中途後修正；用量至少約 422 萬 tokens（沒有完整回報）。對象只有本 repo 的合成靶場，用來驗收流程，不是評估效果；沒有付費效果實驗，不宣稱減偏、檢出率或成本改善。** 用過的模型是 Claude Opus 5.5 與 Sonnet 5.5（Bedrock）、Gemini 3.8 Flash（經 OpenAI 相容端點）、Gemma 4，以及在本地 LM Studio 上的 Nemotron 3 Super 與 Qwen；OpenAI 自家的 API（api.openai.com）與 NVIDIA NIM 還沒有以真模型驗收。每次 run 的設定與結果、真實工具與隔離基礎設施的驗收，都列在 [驗證紀錄](docs/VALIDATION.md)；本地測試使用明確標示的合成模型/靶場。
@@ -237,6 +239,8 @@ npm.cmd run build
 Multi-Agent security testing toolkit: **white-box independent review → threat modeling → cases and Oracles → isolated black-box → evidence adjudication**.
 
 The AI Commander dispatches work; the programmatic Harness enforces scope, phases, permissions, budgets, and evidence. The three reviewers can each be pointed at Claude, OpenAI, Nemotron, or a local endpoint; there is no silent fallback: only a fallback model the operator configures answers, when a named agent refuses, is truncated or gives no answer on any attempt, and the report records it (Gemini 3.8 Flash intermittently returns empty replies, 12 of 25 attempts in run13 (2026-12-27), so a Gemini reviewer should have a fallback; see #246); vulnerabilities are not decided by majority vote.
+
+Each model profile's `max_output_tokens` defaults to 3000, enough for most models. A reasoning model's hidden reasoning (GLM or Gemini 3.8 Flash, for instance) counts against that limit, and 3000 can truncate it, so 8000 or more is recommended: #260 estimates from the real-model calibration that GLM's output on the test-notes sample was about 4,500–8,950 tokens (charged tokens less about 850 of input). Every attempt reserves its input, output limit and a margin before it is sent, and the three white-box reviewers send at once, so their reservations add up: when you raise the output limit, raise the run's `budget.max_tokens` with it.
 
 [Release acceptance and advisory register](docs/RELEASE_ACCEPTANCE.md) records release checks and ongoing monitoring.
 
