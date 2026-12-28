@@ -380,12 +380,18 @@ def _response_format(profile: dict, schema: dict | None) -> dict:
     return {"type": "json_object"}
 
 
-def _schema_for_endpoint(schema):
-    """The schema sent to the endpoint: without maxItems, which Gemini's API refuses (HTTP 400) at the sizes used here.
+# Left out of every schema a json_schema endpoint is sent, because some endpoints refuse a request carrying them.
+_KEYWORDS_NOT_SENT_TO_ENDPOINTS = frozenset({"maxItems", "uniqueItems"})
 
-    Only a request hint changes; the answer is still validated locally against the full schema, caps included."""
+
+def _schema_for_endpoint(schema):
+    """The schema sent to the endpoint: without maxItems, which Gemini's API refuses with HTTP 400 at the sizes used
+    here, or uniqueItems, which the operator's internal gateway serving muse refuses with HTTP 400 (#268).
+
+    Only a request hint changes; the answer is still validated locally against the full schema, caps and uniqueness
+    included."""
     if isinstance(schema, dict):
-        return {key: _schema_for_endpoint(value) for key, value in schema.items() if key != "maxItems"}
+        return {key: _schema_for_endpoint(value) for key, value in schema.items() if key not in _KEYWORDS_NOT_SENT_TO_ENDPOINTS}
     if isinstance(schema, list):
         return [_schema_for_endpoint(value) for value in schema]
     return schema
