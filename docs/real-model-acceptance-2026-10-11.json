@@ -2901,7 +2901,7 @@
    "note": "The threat modeler did not refuse and wrote the threat model itself, so its fallback was not used. reviewer-gemini did not refuse either, as in #27. In adjudication the challenge round, which falls to the commander when no challenger is configured, was refused once by the commander (claude-opus-5-5); the fallback's fallback_for lists only reviewer-gemini and threat-modeler, so the run failed at adjudication and one resume ran it to the end. 17 model calls against #27's 15: one is the refused challenge; the other is a schema retry the record does not attribute to a stage. Same environment and run input as #27."
   }
  ],
- "benchmark_calibration_note": "Live comparison benchmark runs (python -m vibe_audit.benchmark --mode live) on the synthetic-v1 test split, 2026-12-26 to 2026-12-27: seed 731, 3 repetitions, 7 arms, 42 jobs each. They calibrate the benchmark's budget and the dataset, not model efficacy: the gold is synthetic and not human-reviewed. Tokens are engine-charged, so a failed step with unknown usage counts its whole allocation. Metrics are preview_metrics macro means over completed records. Code names the commits run, some from pull requests not merged at the time. Config v1: Gemini and GLM at temperature 0, max_output_tokens 3000; v2: Gemini temperature null, GLM max_output_tokens 8000 (capped by the per-step fair output limit, about 3,100, see #238). v3: v2 with GLM max_output_tokens 12000 (capped at about 10,600 once #239 raised the per-step budget). v4 (2026-12-27, run14 and run15): v3 with Gemini max_output_tokens 12000 as well, because run13 truncated one Gemini 3.8 Flash step at the default 3000 (#256). From run12, arms carry supported_retention; from run13 (#253), empty_attempts_by_model counts, per model, the attempts that came back with no answer, over the steps actually sent (run12 predates it). Gemini 3.8 Flash's per-attempt empty rate was 0.48, 0.5 and 0.1818 in run13–run15, so it varies widely over time: run14 and run15 ran the same code, config and arguments 37 minutes apart. run14's GLM data is invalid (see its note); run15 reruns it. run12–run15 are also reported in #246, and run14 and run15 in #256. Opus 4.8 always at temperature null. Hosts, accounts and endpoints are omitted.",
+ "benchmark_calibration_note": "Live comparison benchmark runs (python -m vibe_audit.benchmark --mode live) on the synthetic-v1 test split, 2026-12-26 to 2026-12-28: seed 731, 3 repetitions, 7 arms, 42 jobs each. They calibrate the benchmark's budget and the dataset, not model efficacy: the gold is synthetic and not human-reviewed. Tokens are engine-charged, so a failed step with unknown usage counts its whole allocation. Metrics are preview_metrics macro means over completed records. Code names the commits run, some from pull requests not merged at the time. Config v1: Gemini and GLM at temperature 0, max_output_tokens 3000; v2: Gemini temperature null, GLM max_output_tokens 8000 (capped by the per-step fair output limit, about 3,100, see #238). v3: v2 with GLM max_output_tokens 12000 (capped at about 10,600 once #239 raised the per-step budget). v4 (2026-12-27, run14 and run15): v3 with Gemini max_output_tokens 12000 as well, because run13 truncated one Gemini 3.8 Flash step at the default 3000 (#256). From run12, arms carry supported_retention; from run13 (#253), empty_attempts_by_model counts, per model, the attempts that came back with no answer, over the steps actually sent (run12 predates it). Gemini 3.8 Flash's per-attempt empty rate was 0.48, 0.5 and 0.1818 in run13–run15, so it varies widely over time: run14 and run15 ran the same code, config and arguments 37 minutes apart. run14's GLM data is invalid (see its note); run15 reruns it. run12–run15 are also reported in #246, and run14 and run15 in #256. Opus 4.8 always at temperature null. Hosts, accounts and endpoints are omitted. Config v5 (run16, run17): a = OpenAI gpt-6.2-sol, b = internal deepseek, c = internal qwen35, every profile at temperature null and max_output_tokens 12000 (#263). Config v6 (run18-run21) keeps a = Claude Opus 5.5 on Bedrock in every run, so the debate arbiter and same_model_repeat stay one model: v6a b = Gemini 3.8 Flash, c = GLM (temperature left at the default 0, as in v3); v6b b = gpt-6.2-sol, c = deepseek; v6c b = qwen35, c = internal muse in json_mode json_schema (#267). From run16 the arms also carry precision_records and unadjudicated_records, recomputed with main's summarize() over each run's records (#264): a record with IDs the gold does not label has no precision, so the precision mean covers only precision_records of the arm. run20's muse steps were all refused with HTTP 400 until #269 stopped sending uniqueItems to json_schema endpoints; run21 reruns v6c after it.",
  "benchmark_calibration_runs": [
   {
    "name": "run6",
@@ -4184,6 +4184,976 @@
     }
    },
    "note": "Rerun of run14 with the same code, config and arguments once the network was back; started 37 minutes after run14."
+  },
+  {
+   "name": "run16",
+   "date": "2026-12-28",
+   "code": "803ff27 (main, with #262)",
+   "config": "v5",
+   "wall_seconds": 459,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "31a06939690b127bf07d7ced31c7a15cc764e567ee5d6f23ffb8fd37387daf6a",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 120000,
+    "max_seconds": 720,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "openai",
+     "model_id": "gpt-6.2-sol",
+     "family": "openai",
+     "temperature": null,
+     "max_output_tokens": 12000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "deepseek",
+     "family": "deepseek",
+     "temperature": null,
+     "max_output_tokens": 12000,
+     "note": "Operator-hosted model behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "qwen35",
+     "family": "qwen",
+     "temperature": null,
+     "max_output_tokens": 12000,
+     "note": "Operator-hosted model behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 42
+   },
+   "model_calls": 78,
+   "engine_charged_tokens": 123507,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.2,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 7019
+    },
+    "single_b": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 0.754,
+     "recall": 0.9,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 9282
+    },
+    "single_c": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 0.91,
+     "recall": 0.633,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 5,
+     "unadjudicated_records": 1,
+     "tokens": 14432
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 21103
+    },
+    "heterogeneous_independent": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 0.712,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 4,
+     "unadjudicated_records": 2,
+     "tokens": 33551
+    },
+    "debate": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 38120
+    }
+   },
+   "failed_steps": {},
+   "empty_attempts_by_model": {
+    "a": {
+     "sent_steps": 36,
+     "attempts": 36,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "b": {
+     "sent_steps": 18,
+     "attempts": 18,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "c": {
+     "sent_steps": 18,
+     "attempts": 18,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "debate": {
+     "sent_steps": 6,
+     "attempts": 6,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    }
+   }
+  },
+  {
+   "name": "run17",
+   "date": "2026-12-28",
+   "code": "803ff27 (main, with #262)",
+   "config": "v5",
+   "wall_seconds": 432,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "31a06939690b127bf07d7ced31c7a15cc764e567ee5d6f23ffb8fd37387daf6a",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 120000,
+    "max_seconds": 720,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "openai",
+     "model_id": "gpt-6.2-sol",
+     "family": "openai",
+     "temperature": null,
+     "max_output_tokens": 12000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "deepseek",
+     "family": "deepseek",
+     "temperature": null,
+     "max_output_tokens": 12000,
+     "note": "Operator-hosted model behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "qwen35",
+     "family": "qwen",
+     "temperature": null,
+     "max_output_tokens": 12000,
+     "note": "Operator-hosted model behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 42
+   },
+   "model_calls": 78,
+   "engine_charged_tokens": 115325,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.2,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 7195
+    },
+    "single_b": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 0.624,
+     "recall": 0.967,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 9109
+    },
+    "single_c": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 0.85,
+     "recall": 0.433,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 3,
+     "unadjudicated_records": 3,
+     "tokens": 11466
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 21846
+    },
+    "heterogeneous_independent": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 0.665,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 4,
+     "unadjudicated_records": 2,
+     "tokens": 28683
+    },
+    "debate": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 37026
+    }
+   },
+   "failed_steps": {},
+   "empty_attempts_by_model": {
+    "a": {
+     "sent_steps": 36,
+     "attempts": 36,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "b": {
+     "sent_steps": 18,
+     "attempts": 18,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "c": {
+     "sent_steps": 18,
+     "attempts": 18,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "debate": {
+     "sent_steps": 6,
+     "attempts": 6,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    }
+   },
+   "note": "Same code, config and arguments as run16."
+  },
+  {
+   "name": "run18",
+   "date": "2026-12-28",
+   "code": "795d552 (main, with #265 and #266)",
+   "config": "v6a",
+   "wall_seconds": 1658,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "31a06939690b127bf07d7ced31c7a15cc764e567ee5d6f23ffb8fd37387daf6a",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 120000,
+    "max_seconds": 720,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "bedrock",
+     "model_id": "global.anthropic.claude-opus-5-5",
+     "family": "claude",
+     "temperature": null,
+     "max_output_tokens": 12000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "gemini-3.8-flash",
+     "family": "gemini",
+     "temperature": null,
+     "max_output_tokens": 12000
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "glm",
+     "family": "glm",
+     "temperature": 0,
+     "max_output_tokens": 12000,
+     "note": "Operator-hosted model behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 37,
+    "incomplete": 3,
+    "blocked": 2
+   },
+   "model_calls": 83,
+   "engine_charged_tokens": 240419,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.2,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 14149
+    },
+    "single_b": {
+     "completed": 4,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 4,
+     "unadjudicated_records": 0,
+     "tokens": 18783
+    },
+    "single_c": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 33319
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 44942
+    },
+    "heterogeneous_independent": {
+     "completed": 5,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 5,
+     "unadjudicated_records": 0,
+     "tokens": 57610
+    },
+    "debate": {
+     "completed": 4,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 4,
+     "unadjudicated_records": 0,
+     "tokens": 71616
+    }
+   },
+   "failed_steps": {
+    "b: empty_response": 5
+   },
+   "empty_attempts_by_model": {
+    "a": {
+     "sent_steps": 36,
+     "attempts": 37,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "b": {
+     "sent_steps": 18,
+     "attempts": 27,
+     "empty_attempts": 14,
+     "empty_on_every_attempt": 5,
+     "empty_rate": 0.5185
+    },
+    "c": {
+     "sent_steps": 15,
+     "attempts": 15,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "debate": {
+     "sent_steps": 4,
+     "attempts": 4,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    }
+   }
+  },
+  {
+   "name": "run19",
+   "date": "2026-12-28",
+   "code": "795d552 (main, with #265 and #266)",
+   "config": "v6b",
+   "wall_seconds": 585,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "31a06939690b127bf07d7ced31c7a15cc764e567ee5d6f23ffb8fd37387daf6a",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 120000,
+    "max_seconds": 720,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "bedrock",
+     "model_id": "global.anthropic.claude-opus-5-5",
+     "family": "claude",
+     "temperature": null,
+     "max_output_tokens": 12000
+    },
+    {
+     "alias": "b",
+     "provider": "openai",
+     "model_id": "gpt-6.2-sol",
+     "family": "openai",
+     "temperature": null,
+     "max_output_tokens": 12000
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "deepseek",
+     "family": "deepseek",
+     "temperature": null,
+     "max_output_tokens": 12000,
+     "note": "Operator-hosted model behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 42
+   },
+   "model_calls": 79,
+   "engine_charged_tokens": 150888,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.2,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 13924
+    },
+    "single_b": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 7028
+    },
+    "single_c": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 0.726,
+     "recall": 0.933,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 5,
+     "unadjudicated_records": 1,
+     "tokens": 8779
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 42083
+    },
+    "heterogeneous_independent": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 0.689,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 30143
+    },
+    "debate": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 48931
+    }
+   },
+   "failed_steps": {},
+   "empty_attempts_by_model": {
+    "a": {
+     "sent_steps": 36,
+     "attempts": 37,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "b": {
+     "sent_steps": 18,
+     "attempts": 18,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "c": {
+     "sent_steps": 18,
+     "attempts": 18,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "debate": {
+     "sent_steps": 6,
+     "attempts": 6,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    }
+   }
+  },
+  {
+   "name": "run20",
+   "date": "2026-12-28",
+   "code": "795d552 (main, with #265 and #266)",
+   "config": "v6c",
+   "wall_seconds": 679,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "31a06939690b127bf07d7ced31c7a15cc764e567ee5d6f23ffb8fd37387daf6a",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 120000,
+    "max_seconds": 720,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "bedrock",
+     "model_id": "global.anthropic.claude-opus-5-5",
+     "family": "claude",
+     "temperature": null,
+     "max_output_tokens": 12000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "qwen35",
+     "family": "qwen",
+     "temperature": null,
+     "max_output_tokens": 12000,
+     "note": "Operator-hosted model behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "muse",
+     "family": "muse",
+     "temperature": null,
+     "max_output_tokens": 12000,
+     "json_mode": "json_schema",
+     "note": "Operator-hosted model behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 24,
+    "blocked": 6,
+    "incomplete": 12
+   },
+   "model_calls": 75,
+   "engine_charged_tokens": 131253,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.2,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 14266
+    },
+    "single_b": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 0.887,
+     "recall": 0.567,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 4,
+     "unadjudicated_records": 2,
+     "tokens": 15447
+    },
+    "single_c": {
+     "completed": 0,
+     "scheduled": 6,
+     "precision": null,
+     "recall": null,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": null,
+     "unadjudicated_records": null,
+     "tokens": 0
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 49523
+    },
+    "heterogeneous_independent": {
+     "completed": 0,
+     "scheduled": 6,
+     "precision": null,
+     "recall": null,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 0,
+     "unadjudicated_records": 0,
+     "tokens": 26215
+    },
+    "debate": {
+     "completed": 0,
+     "scheduled": 6,
+     "precision": null,
+     "recall": null,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 0,
+     "unadjudicated_records": 0,
+     "tokens": 25802
+    }
+   },
+   "failed_steps": {
+    "c: provider_http_400": 18
+   },
+   "empty_attempts_by_model": {
+    "a": {
+     "sent_steps": 36,
+     "attempts": 39,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "b": {
+     "sent_steps": 18,
+     "attempts": 18,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "c": {
+     "sent_steps": 18,
+     "attempts": 18,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    }
+   },
+   "note": "muse (c) could not answer: in json_object mode it always returned {}, and in json_schema mode the gateway refused every request whose schema carried uniqueItems with HTTP 400, unbilled. All 18 of its steps were blocked (#267)."
+  },
+  {
+   "name": "run21",
+   "date": "2026-12-28",
+   "code": "1df306f (main, with #269)",
+   "config": "v6c",
+   "wall_seconds": 1106,
+   "dataset_id": "synthetic-workflow-v1",
+   "dataset_hash": "31a06939690b127bf07d7ced31c7a15cc764e567ee5d6f23ffb8fd37387daf6a",
+   "split": "test",
+   "seed": 731,
+   "repetitions": 3,
+   "budget": {
+    "max_tokens": 120000,
+    "max_seconds": 720,
+    "max_requests": 12,
+    "max_model_calls": 8
+   },
+   "models": [
+    {
+     "alias": "a",
+     "provider": "bedrock",
+     "model_id": "global.anthropic.claude-opus-5-5",
+     "family": "claude",
+     "temperature": null,
+     "max_output_tokens": 12000
+    },
+    {
+     "alias": "b",
+     "provider": "openai_compatible",
+     "model_id": "qwen35",
+     "family": "qwen",
+     "temperature": null,
+     "max_output_tokens": 12000,
+     "note": "Operator-hosted model behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    },
+    {
+     "alias": "c",
+     "provider": "openai_compatible",
+     "model_id": "muse",
+     "family": "muse",
+     "temperature": null,
+     "max_output_tokens": 12000,
+     "json_mode": "json_schema",
+     "note": "Operator-hosted model behind an OpenAI-compatible gateway, reached through a loopback forwarder that bypasses the gateway's response cache"
+    }
+   ],
+   "jobs": {
+    "completed": 42
+   },
+   "model_calls": 82,
+   "engine_charged_tokens": 212084,
+   "arms": {
+    "traditional": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 0.2,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 0
+    },
+    "single_a": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 14514
+    },
+    "single_b": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 0.875,
+     "recall": 0.533,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 4,
+     "unadjudicated_records": 2,
+     "tokens": 16092
+    },
+    "single_c": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": null,
+     "supported_retention": null,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 21581
+    },
+    "same_model_repeat": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 47023
+    },
+    "heterogeneous_independent": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 0.897,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 49560
+    },
+    "debate": {
+     "completed": 6,
+     "scheduled": 6,
+     "precision": 1.0,
+     "recall": 1.0,
+     "common_miss_rate": 0.0,
+     "supported_retention": 1.0,
+     "precision_records": 6,
+     "unadjudicated_records": 0,
+     "tokens": 63314
+    }
+   },
+   "failed_steps": {},
+   "empty_attempts_by_model": {
+    "a": {
+     "sent_steps": 36,
+     "attempts": 40,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "b": {
+     "sent_steps": 18,
+     "attempts": 18,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "c": {
+     "sent_steps": 18,
+     "attempts": 18,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    },
+    "debate": {
+     "sent_steps": 6,
+     "attempts": 6,
+     "empty_attempts": 0,
+     "empty_on_every_attempt": 0,
+     "empty_rate": 0.0
+    }
+   },
+   "note": "Rerun of run20 once #269 stopped sending uniqueItems to json_schema endpoints; muse answered all 18 steps."
   }
  ]
 }
