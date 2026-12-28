@@ -159,7 +159,7 @@ trust_boundaries:
 
 agents:
   # 所有模型呼叫都是 ModelAnswers 的模型回答，經 providers.LiteLLMPort.send 送出一次：不傳 tools，回覆含 tool_calls 即拒絕
-  # （providers.py:403-426、623），輸出須過 JSON schema 與 Pydantic（extra=forbid）（answers.py:192-309）。所以除了 test_designer，模型的輸出不觸發動作；但會成為下一個模型的輸入
+  # （providers.py:409-432、629），輸出須過 JSON schema 與 Pydantic（extra=forbid）（answers.py:192-309）。所以除了 test_designer，模型的輸出不觸發動作；但會成為下一個模型的輸入
   # （commander → reviewers、reviewers → challenger／threat_modeler／reporter、challenger → threat_modeler、architecture_mapper → threat_modeler；retest 時上一個 run 的
   # test_designer 案例 → 新 run 的 threat_modeler；test_designer 寫的案例標題成為黑箱發現的標題 → reporter），見 t-agent-trust-propagation。
   # 目標回應從不送回任何模型（blackbox.py:187-202；observation 不進模型輸入）。
@@ -297,7 +297,7 @@ threats:
     description: 啟用 cloud_allowed 時，去識別化後的受測原始碼、發現與操作者備註會送往第三方模型供應商。
     mitigation: >-
       預設 local_only；cloud 需操作者列出 allowed_model_origins，且須 HTTPS、全域 IP、IP 釘選、不跟隨 redirect、trust_env=False、
-      關閉 LiteLLM telemetry 與 callback（providers.py:146-396）。由操作者依資料分級逐 run 決定。
+      關閉 LiteLLM telemetry 與 callback（providers.py:146-402）。由操作者依資料分級逐 run 決定。
     status: accepted
     gate: null
   - id: t-probe-key-exfil

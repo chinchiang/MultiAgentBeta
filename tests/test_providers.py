@@ -879,12 +879,19 @@ async def test_a_content_filtered_reply_is_a_metered_refusal_not_an_unknown_fail
     assert error.value.code == "refusal" and error.value.usage["tokens_known"] is True and error.value.usage["tokens"] == 12
 
 
-def test_the_schema_sent_to_an_endpoint_drops_only_maxitems():
-    from vibe_audit.contracts import ReviewProposal
-    schema = ReviewProposal.model_json_schema()
-    sent = providers._schema_for_endpoint(schema)
-    assert "maxItems" not in json.dumps(sent) and "maxItems" in json.dumps(schema)
-    assert json.dumps(sent).count("maxLength") == json.dumps(schema).count("maxLength")
+def test_the_schema_sent_to_an_endpoint_drops_only_maxitems_and_uniqueitems():
+    # Gemini's API refuses maxItems and the internal gateway serving muse refuses uniqueItems, both with HTTP 400 (#268).
+    schema = {"type": "object", "additionalProperties": False, "required": ["finding_ids", "rationale"],
+              "properties": {"finding_ids": {"type": "array", "maxItems": 200, "uniqueItems": True, "minItems": 0,
+                                             "items": {"type": "string", "maxLength": 300}},
+                             "rationale": {"type": "string", "maxLength": 30000}}}
+    before = json.dumps(schema)
+    assert providers._schema_for_endpoint(schema) == {
+        "type": "object", "additionalProperties": False, "required": ["finding_ids", "rationale"],
+        "properties": {"finding_ids": {"type": "array", "minItems": 0, "items": {"type": "string", "maxLength": 300}},
+                       "rationale": {"type": "string", "maxLength": 30000}}}
+    # Only the request hint changes: the caller's schema, used for local validation, keeps every keyword.
+    assert json.dumps(schema) == before
 
 
 @pytest.mark.asyncio

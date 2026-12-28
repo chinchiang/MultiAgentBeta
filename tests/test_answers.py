@@ -112,6 +112,20 @@ async def test_an_empty_answer_after_an_invalid_one_fails_as_invalid_because_the
     assert run["reserved_tokens"] == 0
 
 
+
+async def test_duplicate_ids_still_fail_locally_when_the_endpoint_is_not_sent_uniqueitems(run, store):
+    """#268: the schema a json_schema endpoint receives drops uniqueItems, but ModelAnswers validates the full one."""
+    schema = {"type": "object", "additionalProperties": False, "required": ["finding_ids"],
+              "properties": {"finding_ids": {"type": "array", "uniqueItems": True, "items": {"type": "string"}}}}
+    duplicated = '{"finding_ids":["test-cart:sql-injection","test-cart:sql-injection"]}'
+    port = FakePort([reply(duplicated, tokens=12), reply(duplicated, tokens=13)])
+    profile = {**run["manifest"]["models"][0], "json_mode": "json_schema"}
+    with pytest.raises(ProviderError) as error:
+        await answers(run, store, port).ask(profile, "Review", {}, schema=schema)
+    assert error.value.code == "schema_validation"
+    assert str(error.value) == "Model output failed local JSON/schema validation (finding_ids: uniqueItems)"
+    assert [call["schema"] for call in port.calls] == [schema, schema]
+
 async def test_a_second_invalid_answer_fails_naming_the_field_and_rule_but_never_the_answer(run, store):
     port = FakePort([reply('{"ok":"leaked model text"}', tokens=12), reply('{"ok":"leaked model text"}', tokens=13)])
     profile = run["manifest"]["models"][0]

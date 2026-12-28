@@ -28,6 +28,7 @@
 - `tests/test_validation_calibration.py` 檢查 docs/VALIDATION.md 中英兩段的 live 校準總覽表與 `benchmark_calibration_runs` 一致：每一輪都有一列，完成數、模型呼叫、引擎記帳 tokens 與牆鐘都等於紀錄。這些表格是逐輪手抄的，#259 的數字原本只靠審查者重算才確認。
 - benchmark 各組摘要的 `metrics` 與 `preview_metrics` 新增 `precision_records` 與 `unadjudicated_records`：分別是 precision 平均實際採計的已完成紀錄數，以及含 gold 未標註 ID 的已完成紀錄數（#264）。含這類 ID 的紀錄 precision 為 null，原本平均會默默只採計部分紀錄：run17 中，single_c 的 precision 0.85 只來自 6 筆中的 3 筆（#263）。既有的值都不變；隨附的 `results-synthetic` 與 `results-local` 報告只多了這兩個欄位。
 - pre-commit hook 也會跑 `scripts/reanchor-doc-refs.py --check`，和 CI 的 doc-refs job 相同：`tests/test_doc_refs.py` 只檢查行號參照仍落在檔案內，所以 PR #265 讓 `summarize()` 多了五行，通過 hook，到 CI 才失敗。這項檢查約 0.1 秒，和 `origin/main` 的 merge base 比對；沒有 `origin/main` 時只警告、不擋提交。
+- json_schema 模式送給端點的 schema 也拿掉 `uniqueItems`（#268）：操作者內網閘道的 `muse`，對帶有它的請求一律回 HTTP 400，校準 run20 中 `muse` 的 18 步因此全部被擋下（#267）。和 Gemini 的 `maxItems` 一樣，只改送出的提示；回覆仍在本機依完整 schema 驗證，同一個 ID 列兩次照樣不合格並重問。
 
 ## [0.2.3]
 
@@ -144,6 +145,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 - `tests/test_validation_calibration.py` checks the live-calibration overview tables in both halves of docs/VALIDATION.md against `benchmark_calibration_runs`: every recorded run has a row, and its completed jobs, model calls, engine-charged tokens and wall clock equal the record. The tables are copied by hand run by run, and #259's figures were confirmed only by a reviewer recomputing them.
 - The benchmark's arm summaries add `precision_records` and `unadjudicated_records` to `metrics` and `preview_metrics`: how many completed records the precision mean scored, and how many carry IDs the gold does not label (#264). A record with such IDs has a null precision, so the mean silently covered only part of the arm: in run17 single_c's precision of 0.85 came from 3 of its 6 records (#263). No existing value changes; the bundled `results-synthetic` and `results-local` reports gain the two fields.
 - The pre-commit hook also runs `scripts/reanchor-doc-refs.py --check`, as CI's doc-refs job does: `tests/test_doc_refs.py` only checks a line reference still lands inside its file, so PR #265 grew `summarize()` by five lines, passed the hook, and failed only in CI. The check takes about 0.1 seconds and compares with the merge base with `origin/main`; without `origin/main` it warns and lets the commit through.
+- In json_schema mode the schema sent to the endpoint also drops `uniqueItems` (#268): the operator's internal gateway serving `muse` answered every request carrying it with HTTP 400, so in calibration run20 all 18 of `muse`'s steps were blocked (#267). Only the request hint changes, as with `maxItems` for Gemini; answers are still validated locally against the full schema, so a reply listing the same ID twice still fails and is asked again.
 
 ## [0.2.3]
 
