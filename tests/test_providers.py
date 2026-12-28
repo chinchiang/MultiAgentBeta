@@ -879,18 +879,29 @@ async def test_a_content_filtered_reply_is_a_metered_refusal_not_an_unknown_fail
     assert error.value.code == "refusal" and error.value.usage["tokens_known"] is True and error.value.usage["tokens"] == 12
 
 
-def test_the_schema_sent_to_an_endpoint_drops_only_maxitems_and_uniqueitems():
+@pytest.mark.asyncio
+async def test_a_json_schema_endpoint_is_sent_the_schema_without_maxitems_or_uniqueitems(profile, policy, monkeypatch):
     # Gemini's API refuses maxItems and the internal gateway serving muse refuses uniqueItems, both with HTTP 400 (#268).
-    schema = {"type": "object", "additionalProperties": False, "required": ["finding_ids", "rationale"],
-              "properties": {"finding_ids": {"type": "array", "maxItems": 200, "uniqueItems": True, "minItems": 0,
-                                             "items": {"type": "string", "maxLength": 300}},
-                             "rationale": {"type": "string", "maxLength": 30000}}}
+    schema = {"type": "object", "additionalProperties": False, "required": ["finding_ids"],
+              "properties": {"finding_ids": {"anyOf": [{"type": "array", "maxItems": 200, "uniqueItems": True,
+                                                         "items": {"type": "string", "maxLength": 300}},
+                                                        {"type": "null"}]}}}
     before = json.dumps(schema)
-    assert providers._schema_for_endpoint(schema) == {
-        "type": "object", "additionalProperties": False, "required": ["finding_ids", "rationale"],
-        "properties": {"finding_ids": {"type": "array", "minItems": 0, "items": {"type": "string", "maxLength": 300}},
-                       "rationale": {"type": "string", "maxLength": 30000}}}
-    # Only the request hint changes: the caller's schema, used for local validation, keeps every keyword.
+    captured = []
+    def handler(request):
+        captured.append(json.loads(request.content))
+        body = {"id": "synthetic", "object": "chat.completion", "created": 1, **response()}
+        return httpx.Response(200, headers={"content-type": "application/json"}, stream=httpx.ByteStream(json.dumps(body).encode()))
+    def init(transport, origin, pinned_ip):
+        transport.origin, transport.pinned_ip, transport.dispatched, transport.status, transport.body = origin, pinned_ip, False, None, b""
+        transport.inner = httpx.MockTransport(handler)
+    monkeypatch.setattr(providers._OriginTransport, "__init__", init)
+    await send({**profile, "json_mode": "json_schema"}, {**policy, "response_schema": schema})
+    assert captured[0]["response_format"]["json_schema"]["schema"] == {
+        "type": "object", "additionalProperties": False, "required": ["finding_ids"],
+        "properties": {"finding_ids": {"anyOf": [{"type": "array", "items": {"type": "string", "maxLength": 300}},
+                                                 {"type": "null"}]}}}
+    # Only the request hint changes: the caller's schema, which ModelAnswers validates the answer against, is untouched.
     assert json.dumps(schema) == before
 
 
