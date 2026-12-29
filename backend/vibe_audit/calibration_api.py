@@ -9,12 +9,14 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from .benchmark import DEFAULT_BUDGET, DEFAULT_DATASET, BenchmarkError, load_dataset, run_benchmark, schedule
+from .benchmark import DEFAULT_BUDGET, DEFAULT_DATASET, BenchmarkError, _live_budget, load_dataset, run_benchmark, schedule
 from .diagnostics import note_failure
 from .domain import now
 from .messages import zh
 
 DATASETS = DEFAULT_DATASET.parent
+DATA_POLICY = "A live round needs an explicit data policy"
+THREE_FAMILIES = "a, b and c must be three saved models of three different families"
 FAILED = "Calibration round stopped by an unexpected error; the local diagnostics log has where"
 
 
@@ -22,10 +24,14 @@ class RoundInput(BaseModel):
     """What the operator chooses for a calibration round before it is started."""
     model_config = ConfigDict(extra="forbid")
     dataset: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,120}\.json$")
-    mode: Literal["synthetic", "local_tools"]
+    mode: Literal["synthetic", "local_tools", "live"]
     split: Literal["train", "validation", "test"] = "test"
     seed: int = 731
     repetitions: int = Field(default=3, ge=1, le=100)
+    # A live round only: the saved model settings that answer as a, b and c, and the data policy they are sent under.
+    models: dict[str, str] | None = None
+    data_policy: Literal["local_only", "cloud_allowed"] | None = None
+    allowed_model_origins: list[str] = Field(default_factory=list, max_length=20)
 
 
 class StartInput(BaseModel):
@@ -49,17 +55,30 @@ def _datasets():
     return found
 
 
-def _new_round(data: RoundInput):
-    """A created round: its settings, the jobs it schedules and the most they could be charged."""
+def _new_round(data: RoundInput, saved_models):
+    """A created round: its settings, the jobs it schedules and the most they could be charged. A live round keeps a
+    copy of the three saved model settings it asks with, so a later edit to a setting changes nothing it sends."""
     if data.dataset not in {d["file"] for d in _datasets()}:
         raise HTTPException(422, "Choose one of the datasets in benchmarks/")
     try:
         jobs = schedule(load_dataset(DATASETS / data.dataset), data.repetitions, data.seed, data.split)
     except BenchmarkError as exc:
         raise HTTPException(422, str(exc)) from None
-    budget = dict(DEFAULT_BUDGET)
-    return {"id": "round-" + uuid.uuid4().hex[:12], "status": "created", "created_at": now(), "settings": data.model_dump(),
-            "budget": budget, "jobs": len(jobs), "worst_case_tokens": len(jobs) * budget["max_tokens"]}
+    created = {"id": "round-" + uuid.uuid4().hex[:12], "status": "created", "created_at": now(), "settings": data.model_dump()}
+    if data.mode == "live":
+        if data.data_policy is None:
+            raise HTTPException(422, DATA_POLICY)
+        by_id = {profile["id"]: profile for profile in saved_models}
+        models = data.models or {}
+        if set(models) != {"a", "b", "c"} or any(model_id not in by_id for model_id in models.values()):
+            raise HTTPException(422, THREE_FAMILIES)
+        created["profiles"] = {alias: by_id[models[alias]] for alias in "abc"}
+        if len({profile["family"] for profile in created["profiles"].values()}) != 3:
+            raise HTTPException(422, THREE_FAMILIES)
+        budget = _live_budget(None)
+    else:
+        budget = dict(DEFAULT_BUDGET)
+    return created | {"budget": budget, "jobs": len(jobs), "worst_case_tokens": len(jobs) * budget["max_tokens"]}
 
 
 def _execute(store, calibration_round, cancel):
@@ -100,7 +119,8 @@ def calibration_router(store, *, session):
 
     @router.post("", status_code=201)
     async def create(data: RoundInput):
-        created = await asyncio.to_thread(_new_round, data)
+        saved_models = await asyncio.to_thread(store.settings, "model")
+        created = await asyncio.to_thread(_new_round, data, saved_models)
         await asyncio.to_thread(store.save_calibration_round, created)
         return created
 

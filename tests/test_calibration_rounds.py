@@ -82,3 +82,58 @@ def test_a_round_whose_run_breaks_ends_failed_with_a_fixed_reason(client, tmp_pa
     assert done["status"] == "failed"
     assert done["error"] == "Calibration round stopped by an unexpected error; the local diagnostics log has where"
     assert done["error_zh"] == "校準輪次因未預期的錯誤而停止；發生的位置記在本機的診斷 log"
+
+
+def saved_models(client, families=("family-a", "family-b", "family-c")):
+    """Three model settings saved through the console, as the operator would, one per family given."""
+    for alias, family in zip("abc", families):
+        profile = {"id": f"reviewer-{alias}", "role": "reviewer", "provider": "openai_compatible", "model_id": f"test-{alias}",
+                   "family": family, "endpoint": "http://127.0.0.1:9999/v1", "credential_env": "", "max_output_tokens": 1000}
+        assert client.put(f"/api/models/reviewer-{alias}", json=profile).status_code == 200
+    return {alias: f"reviewer-{alias}" for alias in "abc"}
+
+
+def live_round(models):
+    return {"dataset": "synthetic-v1.json", "mode": "live", "split": "test", "seed": 731, "repetitions": 1, "models": models,
+            "data_policy": "local_only", "allowed_model_origins": ["http://127.0.0.1:9999"]}
+
+
+def test_a_live_round_uses_three_saved_models_and_keeps_them_as_they_were(client):
+    models = saved_models(client)
+    response = client.post("/api/calibration-rounds", json=live_round(models))
+    assert response.status_code == 201, response.text
+    created = response.json()
+    # A live job is allocated 120000 tokens, and the test split schedules 14 jobs.
+    assert created["jobs"] == 14 and created["worst_case_tokens"] == 1680000
+    assert {alias: p["model_id"] for alias, p in created["profiles"].items()} == {"a": "test-a", "b": "test-b", "c": "test-c"}
+    # Editing a saved model later changes nothing the created round asks with.
+    edited = {"id": "reviewer-a", "role": "reviewer", "provider": "openai_compatible", "model_id": "edited", "family": "family-a",
+              "endpoint": "http://127.0.0.1:9999/v1", "credential_env": "", "max_output_tokens": 1000}
+    client.put("/api/models/reviewer-a", json=edited)
+    assert client.get(f"/api/calibration-rounds/{created['id']}").json()["profiles"]["a"]["model_id"] == "test-a"
+
+
+def test_a_live_round_needs_three_model_families(client):
+    # The heterogeneous and debate arms compare three families; two models of one family would compare less.
+    models = saved_models(client, families=("family-a", "family-a", "family-c"))
+    response = client.post("/api/calibration-rounds", json=live_round(models))
+    assert response.status_code == 422
+    assert response.json()["detail"] == "a, b and c must be three saved models of three different families"
+    assert client.get("/api/calibration-rounds").json()["rounds"] == []
+
+
+@pytest.mark.parametrize("models", [{"a": "reviewer-a", "b": "reviewer-b"}, {"a": "reviewer-a", "b": "reviewer-b", "c": "never-saved"}, None])
+def test_a_live_round_names_a_saved_model_for_each_of_a_b_and_c(client, models):
+    saved_models(client)
+    response = client.post("/api/calibration-rounds", json=live_round(models))
+    assert response.status_code == 422
+    assert response.json()["detail"] == "a, b and c must be three saved models of three different families"
+
+
+def test_a_live_round_states_its_data_policy(client):
+    # Where the dataset's code may be sent is the operator's call each time; there is no default.
+    body = live_round(saved_models(client))
+    del body["data_policy"]
+    response = client.post("/api/calibration-rounds", json=body)
+    assert response.status_code == 422
+    assert response.json()["detail"] == "A live round needs an explicit data policy"

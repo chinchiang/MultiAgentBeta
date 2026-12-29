@@ -137,6 +137,8 @@ ZH = {
     "Choose one of the datasets in benchmarks/": "請選擇 benchmarks/ 裡的資料集",
     "Calibration round not found": "找不到這個校準輪次",
     "Calibration round already started": "這個校準輪次已經開始過",
+    "a, b and c must be three saved models of three different families": "a、b、c 必須是三個已儲存、屬於三個不同家族的模型",
+    "A live round needs an explicit data policy": "live 校準輪次必須明確指定資料政策",
     "Calibration round stopped by an unexpected error; the local diagnostics log has where": "校準輪次因未預期的錯誤而停止；發生的位置記在本機的診斷 log",
     # workspace_api.py
     "Project ID mismatch": "專案 ID 不符",
