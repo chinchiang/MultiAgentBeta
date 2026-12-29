@@ -638,8 +638,14 @@ def test_a_round_stream_ends_when_its_round_is_deleted(client):
     assert time.monotonic() - started < 5
 
 
-@pytest.mark.parametrize("credentials,status", [("none", 401), ("session_without_csrf", 403)])
-def test_every_calibration_round_route_refuses_a_request_without_the_operators_session_and_csrf_token(client, credentials, status):
+# The middleware refuses every /api/ path first: 401 without a session, 403 without its CSRF token. With it let
+# through, the router's own check still refuses both, as Local session required (401): a router mounted where the
+# middleware's path test misses it is still the operator's only.
+@pytest.mark.parametrize("credentials,middleware,status", [("none", True, 401), ("session_without_csrf", True, 403),
+                                                          ("none", False, 401), ("session_without_csrf", False, 401)])
+def test_every_calibration_round_route_refuses_a_request_without_the_operators_session_and_csrf_token(
+        client, monkeypatch, credentials, middleware, status):
+    from vibe_audit import api
     created = client.post("/api/calibration-rounds", json=SYNTHETIC).json()
     # Each route with a request that the operator's session would have had carried out, so a refusal is the session's.
     requests = {
@@ -657,6 +663,10 @@ def test_every_calibration_round_route_refuses_a_request_without_the_operators_s
     served = {(method, path) for path, operations in client.app.openapi()["paths"].items()
               if path.startswith("/api/calibration-rounds") for method in operations}
     assert served == set(requests)
+    if not middleware:
+        async def let_through(self, request):
+            return None
+        monkeypatch.setattr(api._Console, "guard", let_through)
     stranger = TestClient(client.app)
     if credentials == "session_without_csrf":
         # A session of its own, as another page in the browser would hold, without the CSRF token from its storage.
@@ -664,5 +674,7 @@ def test_every_calibration_round_route_refuses_a_request_without_the_operators_s
     for (method, path), options in requests.items():
         response = getattr(stranger, method)(path.format(round_id=created["id"]), **options)
         assert response.status_code == status, (method, path, response.text)
+        if not middleware:
+            assert response.json()["detail"] == "Local session required"
     # Nothing was created, started or deleted.
     assert client.get("/api/calibration-rounds").json()["rounds"] == [created]
