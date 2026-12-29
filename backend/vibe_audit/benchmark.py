@@ -18,6 +18,8 @@ from jsonschema import validate
 from .schemas import BENCHMARK_DATASET_SCHEMA, BENCHMARK_OBSERVATION_SCHEMA
 
 ARMS = ("traditional", "single_a", "single_b", "single_c", "same_model_repeat", "heterogeneous_independent", "debate")
+# The aliases of the three models a live round asks, as the arms name them.
+ALIASES = ("a", "b", "c")
 DEFAULT_BUDGET = {"max_tokens": 12000, "max_seconds": 60, "max_requests": 12, "max_model_calls": 6}
 # The live default's tokens for each model step of the longest arm (see live_budget).
 LIVE_STEP_TOKENS = 30000
@@ -92,9 +94,9 @@ def arm_steps(arm):
     if arm == "same_model_repeat":
         return [("a", "independent")] * 3
     if arm == "heterogeneous_independent":
-        return [(model, "independent") for model in "abc"]
+        return [(model, "independent") for model in ALIASES]
     if arm == "debate":
-        return [(model, "independent") for model in "abc"] + [("debate", "debate")]
+        return [(model, "independent") for model in ALIASES] + [("debate", "debate")]
     raise BenchmarkError("Unknown benchmark arm")
 
 

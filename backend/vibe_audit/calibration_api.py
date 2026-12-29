@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from .benchmark import (DEFAULT_BUDGET, DEFAULT_DATASET, LIVE_STEP_TOKENS, MODEL_FINDINGS_SCHEMA, BenchmarkError, live_budget,
+from .benchmark import (ALIASES, DEFAULT_BUDGET, DEFAULT_DATASET, LIVE_STEP_TOKENS, MODEL_FINDINGS_SCHEMA, BenchmarkError, live_budget,
                         live_profiles, answers_runner, arm_steps, heterogeneous_ready, load_dataset, model_key, run_benchmark, schedule,
                         traditional_ast)
 from .diagnostics import note_failure
@@ -115,7 +115,7 @@ def _new_round(data: RoundInput, saved_models, earlier_rounds):
         models = data.models or {}
         if set(models) != {"a", "b", "c"} or any(model_id not in by_id for model_id in models.values()):
             raise HTTPException(422, THREE_FAMILIES)
-        created["profiles"] = {alias: by_id[models[alias]] for alias in "abc"}
+        created["profiles"] = {alias: by_id[models[alias]] for alias in ALIASES}
         # The rules the live run itself applies, checked now so a round that could not answer every arm is never created.
         try:
             live_profiles(created["profiles"])
@@ -148,7 +148,7 @@ async def _probe(calibration_round, port):
     payload = {"input": sample["input"], "tool_context": await asyncio.to_thread(traditional_ast, sample["input"]), "peer_reviews": []}
     policy = {**_model_policy(settings), "max_tokens": LIVE_STEP_TOKENS, "max_model_calls": 2, "timeout_seconds": 180, "response_schema": MODEL_FINDINGS_SCHEMA}
     runner, spent = answers_runner(port), 0
-    for alias in "abc":
+    for alias in ALIASES:
         try:
             answered = await runner(calibration_round["profiles"][alias], PROBE, payload, policy)
         except ProviderError as exc:
