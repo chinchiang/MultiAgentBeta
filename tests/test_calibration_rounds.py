@@ -389,7 +389,9 @@ def test_a_round_left_running_by_a_restart_ends_incomplete_and_lets_the_next_one
         gate.set()
 
 
-def test_a_round_left_probing_by_a_restart_ends_incomplete_too(client, tmp_path):
+def probing_round(client):
+    """A live round whose start is held on its first probe, its start request sent from a thread of its own because
+    it waits on its probes. The caller lets the gate go, then joins the thread."""
     import asyncio
     import threading
     from fakes import FakePort, answer_with
@@ -400,14 +402,18 @@ def test_a_round_left_probing_by_a_restart_ends_incomplete_too(client, tmp_path)
         return answer_with({"finding_ids": [], "rationale": "Fake port answer, not a real model result"}, tokens=11)
     client.app.state.engine.model_port = FakePort(answer=answer)
     created = client.post("/api/calibration-rounds", json=live_round(saved_models(client))).json()
-    # The start request waits on its probes, so it is sent from a thread of its own.
     sending = threading.Thread(target=client.post, args=(f"/api/calibration-rounds/{created['id']}/start",),
                                kwargs={"json": {"confirmed_max_round_tokens": 1680000}})
     sending.start()
+    deadline = time.monotonic() + 10
+    while not asked and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return created, gate, sending
+
+
+def test_a_round_left_probing_by_a_restart_ends_incomplete_too(client, tmp_path):
+    created, gate, sending = probing_round(client)
     try:
-        deadline = time.monotonic() + 10
-        while not asked and time.monotonic() < deadline:
-            time.sleep(0.01)
         restarted = create_app(tmp_path, testing=True)
         with TestClient(restarted) as again:
             again.headers["X-CSRF-Token"] = again.get(
@@ -503,3 +509,40 @@ def test_only_a_round_with_a_report_exports_and_only_the_two_files_the_cli_write
         assert refused.json()["detail_zh"] == "校準輪次還沒有可以匯出的報告"
     assert client.get(f"/api/calibration-rounds/{waiting['id']}/export", params={"file": "../store.db"}).status_code == 422
     assert client.get("/api/calibration-rounds/round-unknown/export", params={"file": "report.json"}).status_code == 404
+
+
+def test_a_deleted_round_is_gone_from_the_list_and_every_route(client):
+    kept = client.post("/api/calibration-rounds", json=SYNTHETIC).json()
+    done = client.post("/api/calibration-rounds", json=SYNTHETIC).json()
+    client.post(f"/api/calibration-rounds/{done['id']}/start", json={"confirmed_max_round_tokens": 168000})
+    finished(client, done["id"])
+    response = client.post(f"/api/calibration-rounds/{done['id']}/delete")
+    assert response.status_code == 200, response.text
+    assert response.json() == {"deleted": done["id"]}
+    assert client.get(f"/api/calibration-rounds/{done['id']}").status_code == 404
+    assert client.get(f"/api/calibration-rounds/{done['id']}/export", params={"file": "report.json"}).status_code == 404
+    assert [r["id"] for r in client.get("/api/calibration-rounds").json()["rounds"]] == [kept["id"]]
+    assert client.post(f"/api/calibration-rounds/{done['id']}/delete").status_code == 404
+
+
+def test_a_running_round_is_not_deleted(client):
+    round_id, gate = running_round(client, saved_models(client))
+    try:
+        refused = client.post(f"/api/calibration-rounds/{round_id}/delete")
+        assert refused.status_code == 409
+        assert refused.json()["detail"] == "Stop the calibration round before deleting it"
+        assert refused.json()["detail_zh"] == "請先停止校準輪次再刪除"
+        assert client.get(f"/api/calibration-rounds/{round_id}").json()["status"] == "running"
+    finally:
+        gate.set()
+    finished(client, round_id)
+
+
+def test_a_round_being_probed_is_not_deleted(client):
+    created, gate, sending = probing_round(client)
+    try:
+        assert client.post(f"/api/calibration-rounds/{created['id']}/delete").status_code == 409
+    finally:
+        gate.set()
+        sending.join(20)
+    finished(client, created["id"])

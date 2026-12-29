@@ -73,6 +73,7 @@ SQL = {
     "upsert_calibration_round": "INSERT INTO calibration_rounds VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
     "calibration_round": "SELECT payload FROM calibration_rounds WHERE id=?",
     "calibration_rounds": "SELECT payload FROM calibration_rounds ORDER BY created DESC, id",
+    "delete_calibration_round": "DELETE FROM calibration_rounds WHERE id=?",
     "last_event": "SELECT max(seq) FROM events WHERE run_id=?",
     "insert_event": "INSERT INTO events VALUES (?,?,?) ON CONFLICT DO NOTHING",
     "events": "SELECT payload FROM events WHERE run_id=? ORDER BY seq",
@@ -655,6 +656,12 @@ class Store:
     def calibration_rounds(self) -> builtins.list[dict]:
         with self.lock:
             return [json.loads(r[0]) for r in self._execute(self.sql["calibration_rounds"]).fetchall()]
+
+    def delete_calibration_round(self, round_id: str):
+        """Remove one round's row. The caller decides whether the round may go; this only removes it."""
+        with self.lock:
+            self.confirm_controller()
+            self._execute(self.sql["delete_calibration_round"], (round_id,))
 
     @staticmethod
     def _assemble(run: dict, version: int, events: list[dict]) -> dict:

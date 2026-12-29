@@ -295,6 +295,21 @@ def calibration_router(store, engine, *, session):
         return Response(body, media_type=media,
                         headers={"Content-Disposition": f'attachment; filename="{round_id}-{file}"'})
 
+    @router.post("/{round_id}/delete")
+    async def delete(round_id: str):
+        # Under the start lock, so a round cannot be started between this check and its removal.
+        async with starting:
+            found = await asyncio.to_thread(store.calibration_round, round_id)
+            if found is None:
+                raise HTTPException(404, "Calibration round not found")
+            # A round's run saves it last of all, so until then it reads as starting or running: removed earlier, that
+            # save would bring it back.
+            if found["status"] in {"starting", "running"}:
+                raise HTTPException(409, "Stop the calibration round before deleting it")
+            await asyncio.to_thread(store.delete_calibration_round, round_id)
+            tasks.pop(round_id, None)
+        return {"deleted": round_id}
+
     @router.get("")
     async def rounds():
         return {"rounds": await asyncio.to_thread(store.calibration_rounds)}
