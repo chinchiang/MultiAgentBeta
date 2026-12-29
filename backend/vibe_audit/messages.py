@@ -147,6 +147,7 @@ ZH = {
     "The probes used the round's whole token limit, so it was not started": "試探已經用完這一輪的 token 上限，所以沒有開跑",
     "Calibration round stopped by an unexpected error; the local diagnostics log has where": "校準輪次因未預期的錯誤而停止；發生的位置記在本機的診斷 log",
     "Controller restarted during the calibration round; start a new round": "控制器在校準輪次進行中重新啟動；請開始新的一輪",
+    "Calibration round has no report to export": "校準輪次還沒有可以匯出的報告",
     # workspace_api.py
     "Project ID mismatch": "專案 ID 不符",
     "Agent ID mismatch": "代理 ID 不符",

@@ -447,3 +447,59 @@ def test_a_console_shut_down_mid_round_stops_it_and_saves_it_before_closing(tmp_
         assert after["usage"]["tokens"] > 33 and "tokens_known" not in after["usage"]
     finally:
         again.__exit__(None, None, None)
+
+
+def unmeasured(value):
+    """value without the wall-clock measurements, the only fields two runs of the same round write differently."""
+    if isinstance(value, dict):
+        return {k: unmeasured(v) for k, v in value.items() if k not in {"latency_seconds", "measured_wall_seconds"}}
+    if isinstance(value, list):
+        return [unmeasured(v) for v in value]
+    return value
+
+
+def test_a_finished_round_exports_what_the_cli_writes_for_the_same_round(client, tmp_path):
+    import json
+    import os
+    import subprocess
+    import sys
+    from vibe_audit import calibration_api
+    cli = tmp_path / "cli"
+    subprocess.run([sys.executable, "-m", "vibe_audit.benchmark", "--dataset", str(calibration_api.DATASETS / "synthetic-v1.json"),
+                    "--output", str(cli), "--mode", "synthetic", "--split", "test", "--seed", "731", "--repetitions", "1",
+                    "--max-round-tokens", "168000"], check=True, capture_output=True, env=os.environ | {"PYTHONPATH": "backend"})
+    created = client.post("/api/calibration-rounds", json=SYNTHETIC).json()
+    client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 168000})
+    finished(client, created["id"])
+    report = client.get(f"/api/calibration-rounds/{created['id']}/export", params={"file": "report.json"})
+    assert report.status_code == 200, report.text
+    assert report.headers["content-disposition"] == f'attachment; filename="{created["id"]}-report.json"'
+    assert unmeasured(report.json()) == unmeasured(json.loads((cli / "report.json").read_text(encoding="utf-8")))
+    results = client.get(f"/api/calibration-rounds/{created['id']}/export", params={"file": "results.jsonl"})
+    assert results.status_code == 200, results.text
+    assert results.headers["content-disposition"] == f'attachment; filename="{created["id"]}-results.jsonl"'
+    # One JSON record per line, each line ended, as the CLI writes them.
+    assert results.text.endswith("\n")
+    assert unmeasured([json.loads(line) for line in results.text.splitlines()]) == unmeasured(
+        [json.loads(line) for line in (cli / "results.jsonl").read_text(encoding="utf-8").splitlines()])
+
+
+def test_only_a_round_with_a_report_exports_and_only_the_two_files_the_cli_writes(client, tmp_path, monkeypatch):
+    import shutil
+    from vibe_audit import calibration_api
+    datasets = tmp_path / "datasets"
+    datasets.mkdir()
+    shutil.copy(calibration_api.DATASETS / "synthetic-v1.json", datasets / "synthetic-v1.json")
+    monkeypatch.setattr(calibration_api, "DATASETS", datasets)
+    waiting = client.post("/api/calibration-rounds", json=SYNTHETIC).json()
+    broken = client.post("/api/calibration-rounds", json=SYNTHETIC).json()
+    # Broken after creation, the second round's run raises and ends failed, with no report.
+    (datasets / "synthetic-v1.json").write_text("{", encoding="utf-8")
+    client.post(f"/api/calibration-rounds/{broken['id']}/start", json={"confirmed_max_round_tokens": 168000})
+    assert finished(client, broken["id"])["status"] == "failed"
+    for round_id in (waiting["id"], broken["id"]):
+        refused = client.get(f"/api/calibration-rounds/{round_id}/export", params={"file": "report.json"})
+        assert refused.status_code == 409 and refused.json()["detail"] == "Calibration round has no report to export"
+        assert refused.json()["detail_zh"] == "校準輪次還沒有可以匯出的報告"
+    assert client.get(f"/api/calibration-rounds/{waiting['id']}/export", params={"file": "../store.db"}).status_code == 422
+    assert client.get("/api/calibration-rounds/round-unknown/export", params={"file": "report.json"}).status_code == 404

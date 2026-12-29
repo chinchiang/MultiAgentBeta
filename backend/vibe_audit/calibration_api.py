@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import json
 import threading
 import uuid
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from .benchmark import (DEFAULT_BUDGET, DEFAULT_DATASET, LIVE_STEP_TOKENS, MODEL_FINDINGS_SCHEMA, BenchmarkError, _live_budget,
@@ -276,6 +277,23 @@ def calibration_router(store, engine, *, session):
             raise HTTPException(409, "Calibration round is not running")
         running[1].set()
         return {"id": round_id, "cancel_requested": True}
+
+    @router.get("/{round_id}/export")
+    async def export(round_id: str, file: Literal["report.json", "results.jsonl"] = Query()):
+        """A finished round's report or records, written as the benchmark CLI writes them to --output."""
+        found = await asyncio.to_thread(store.calibration_round, round_id)
+        if found is None:
+            raise HTTPException(404, "Calibration round not found")
+        if "report" not in found:
+            raise HTTPException(409, "Calibration round has no report to export")
+        if file == "report.json":
+            body = json.dumps({**found["report"], "records": found["records"]}, ensure_ascii=False, indent=2) + "\n"
+            media = "application/json"
+        else:
+            body = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in found["records"])
+            media = "application/x-ndjson"
+        return Response(body, media_type=media,
+                        headers={"Content-Disposition": f'attachment; filename="{round_id}-{file}"'})
 
     @router.get("")
     async def rounds():
