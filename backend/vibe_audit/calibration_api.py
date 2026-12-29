@@ -13,8 +13,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from .benchmark import (DEFAULT_BUDGET, DEFAULT_DATASET, LIVE_STEP_TOKENS, MODEL_FINDINGS_SCHEMA, BenchmarkError, _live_budget,
-                        _live_profiles, answers_runner, arm_steps, heterogeneous_ready, load_dataset, model_key, run_benchmark, schedule,
+from .benchmark import (DEFAULT_BUDGET, DEFAULT_DATASET, LIVE_STEP_TOKENS, MODEL_FINDINGS_SCHEMA, BenchmarkError, live_budget,
+                        live_profiles, answers_runner, arm_steps, heterogeneous_ready, load_dataset, model_key, run_benchmark, schedule,
                         traditional_ast)
 from .diagnostics import note_failure
 from .domain import now
@@ -118,12 +118,12 @@ def _new_round(data: RoundInput, saved_models, earlier_rounds):
         created["profiles"] = {alias: by_id[models[alias]] for alias in "abc"}
         # The rules the live run itself applies, checked now so a round that could not answer every arm is never created.
         try:
-            _live_profiles(created["profiles"])
+            live_profiles(created["profiles"])
         except BenchmarkError:
             raise HTTPException(422, REAL_PROVIDERS) from None
         if not heterogeneous_ready(created["profiles"]):
             raise HTTPException(422, THREE_FAMILIES)
-        budget = _live_budget(None)
+        budget = live_budget(None)
     else:
         budget = dict(DEFAULT_BUDGET)
     estimated = _estimate(created["profiles"], jobs, earlier_rounds) if data.mode == "live" else None

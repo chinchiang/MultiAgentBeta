@@ -19,7 +19,7 @@ from .schemas import BENCHMARK_DATASET_SCHEMA, BENCHMARK_OBSERVATION_SCHEMA
 
 ARMS = ("traditional", "single_a", "single_b", "single_c", "same_model_repeat", "heterogeneous_independent", "debate")
 DEFAULT_BUDGET = {"max_tokens": 12000, "max_seconds": 60, "max_requests": 12, "max_model_calls": 6}
-# The live default's tokens for each model step of the longest arm (see _live_budget).
+# The live default's tokens for each model step of the longest arm (see live_budget).
 LIVE_STEP_TOKENS = 30000
 # The live default's seconds for each model step of the longest arm, given to every step of every arm: a reasoning model
 # wrote about 150 tokens a second, so a step with room for a 10000-token answer and its retry needs about three minutes.
@@ -430,7 +430,7 @@ def answers_runner(port):
     return runner
 
 
-def _live_budget(budget):
+def live_budget(budget):
     """The run budget, complete and able to give every model step its schema-repair attempts."""
     from .providers import MAX_ATTEMPTS
     # Every model step gets the same schema-repair attempts; an even split of six calls would leave debate's four steps one try each.
@@ -459,7 +459,7 @@ def heterogeneous_ready(profiles):
     return len(profiles) == 3 and len(unique_profiles) == 3 and len(unique_families) == 3
 
 
-def _live_profiles(profiles):
+def live_profiles(profiles):
     """The a/b/c model profiles, validated, real providers only."""
     from .domain import ModelProfile
     profiles = {alias: ModelProfile.model_validate(profile).model_dump() for alias, profile in (profiles or {}).items()}
@@ -633,8 +633,8 @@ async def run_live_benchmark(dataset_path=DEFAULT_DATASET, output_dir=None, *, r
     Callbacks are host configuration, never imported from data or model output.
     """
     _check_round_limit(max_round_tokens)
-    budget = _live_budget(budget)
-    profiles = _live_profiles(profiles)
+    budget = live_budget(budget)
+    profiles = live_profiles(profiles)
     model_policy = dict(model_policy or {})
     if model_runner is None:
         from .providers import LiteLLMPort
