@@ -31,8 +31,10 @@ PROBE = ("Probe before a calibration round: audit the provided code for security
          "input's issue_id_convention. Never claim to execute tools or reproduce vulnerabilities.")
 FAILED = "Calibration round stopped by an unexpected error; the local diagnostics log has where"
 RESTARTED = "Controller restarted during the calibration round; start a new round"
+# The statuses of a round being probed or run: one at a time, and none of them may be deleted.
+RUNNING = {"starting", "running"}
 # The statuses a round can still add records in; a created round stays followed until it starts.
-OPEN = {"created", "starting", "running"}
+OPEN = {"created"} | RUNNING
 # The least time between two reads of one stream: a round saving many records at once is read twice a second at most.
 READ_SPACING = .5
 
@@ -227,7 +229,7 @@ def _restarted(store):
     """Close the rounds a stopped controller left starting or running: their runs ended with it. What their records
     hold is known; a probe or job in progress at the stop may have spent more, which was never recorded."""
     for left in store.calibration_rounds():
-        if left["status"] in {"starting", "running"}:
+        if left["status"] in RUNNING:
             left.update(status="incomplete", error=RESTARTED, error_zh=zh(RESTARTED),
                         usage={**_charged(left), "tokens_known": False})
             store.save_calibration_round(left)
@@ -285,7 +287,7 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
                 raise HTTPException(409, "Calibration round already started")
             # One round at a time, so its token limit is the only thing spending against the confirmed budget.
             others = await asyncio.to_thread(store.calibration_rounds)
-            if any(other["status"] in {"starting", "running"} for other in others if other["id"] != round_id):
+            if any(other["status"] in RUNNING for other in others if other["id"] != round_id):
                 raise HTTPException(409, "Another calibration round is running")
             found["status"] = "starting"
             await asyncio.to_thread(store.save_calibration_round, found)
@@ -351,7 +353,7 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
                 raise HTTPException(404, "Calibration round not found")
             # A round's run saves it last of all, so until then it reads as starting or running: removed earlier, that
             # save would bring it back.
-            if found["status"] in {"starting", "running"}:
+            if found["status"] in RUNNING:
                 raise HTTPException(409, "Stop the calibration round before deleting it")
             await asyncio.to_thread(store.delete_calibration_round, round_id)
             tasks.pop(round_id, None)
