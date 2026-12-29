@@ -118,7 +118,7 @@ MultiAgentBeta/
 │   ├── __main__.py                #   啟動 uvicorn（只聽 127.0.0.1）並印出含權杖的網址
 │   ├── api.py                     #   FastAPI：session／CSRF／Host-Origin、runs、approve-cases、SSE、證據、報告、靜態介面
 │   ├── workspace_api.py           #   專案、模型範本、標準目錄、追溯、複測、裁決、清理確認
-│   ├── calibration_api.py         #   控制台的校準輪次：可用的資料集（#282）
+│   ├── calibration_api.py         #   控制台的校準輪次：資料集、建立、開跑前試探、背景執行與用量估計（#282）
 │   ├── service.py                 #   執行協調與階段派工
 │   ├── lifecycle.py               #   執行結果、取消與結案清理
 │   ├── preflight.py               #   執行前檢查與快照
@@ -353,7 +353,7 @@ MultiAgentBeta/
 │   ├── __main__.py                #   starts uvicorn (127.0.0.1 only) and prints the URL with the token
 │   ├── api.py                     #   FastAPI: session/CSRF/Host-Origin, runs, approve-cases, SSE, evidence, reports, static UI
 │   ├── workspace_api.py           #   projects, model templates, standards catalog, trace, retest, decisions, cleanup attestation
-│   ├── calibration_api.py         #   the console's calibration rounds: the datasets a round may use (#282)
+│   ├── calibration_api.py         #   the console's calibration rounds: datasets, creation, probes before a start, the background run, usage estimates (#282)
 │   ├── service.py                 #   Engine coordination and stage dispatch
 │   ├── lifecycle.py               #   Attempt outcomes, cancellation and cleanup
 │   ├── preflight.py               #   Preflight checks and source snapshots

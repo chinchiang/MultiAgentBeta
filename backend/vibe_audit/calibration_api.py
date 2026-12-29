@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import threading
 import uuid
 from typing import Literal
@@ -11,14 +12,18 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .benchmark import (DEFAULT_BUDGET, DEFAULT_DATASET, LIVE_STEP_TOKENS, MODEL_FINDINGS_SCHEMA, BenchmarkError, _live_budget,
-                        answers_runner, arm_steps, load_dataset, run_benchmark, schedule, traditional_ast)
+                        _live_profiles, answers_runner, arm_steps, heterogeneous_ready, load_dataset, run_benchmark, schedule,
+                        traditional_ast)
 from .diagnostics import note_failure
 from .domain import now
 from .messages import zh
 
 DATASETS = DEFAULT_DATASET.parent
 DATA_POLICY = "A live round needs an explicit data policy"
+REAL_PROVIDERS = "A live round asks real providers, not the demo"
+ORIGINS = "A live round lists the model origins it may reach"
 THREE_FAMILIES = "a, b and c must be three saved models of three different families"
+PROBES_USED_LIMIT = "The probes used the round's whole token limit, so it was not started"
 PROBE_FAILED = "A model did not answer the probe, so the round was not started"
 PROBE = ("Probe before a calibration round: audit the provided code for security issues. Use stable issue locators from the "
          "input's issue_id_convention. Never claim to execute tools or reproduce vulnerabilities.")
@@ -36,7 +41,7 @@ class RoundInput(BaseModel):
     # A live round only: the saved model settings that answer as a, b and c, and the data policy they are sent under.
     models: dict[str, str] | None = None
     data_policy: Literal["local_only", "cloud_allowed"] | None = None
-    allowed_model_origins: list[str] = Field(default_factory=list, max_length=20)
+    allowed_model_origins: list[str] | None = Field(default=None, max_length=20)
 
 
 class StartInput(BaseModel):
@@ -93,12 +98,19 @@ def _new_round(data: RoundInput, saved_models, earlier_rounds):
     if data.mode == "live":
         if data.data_policy is None:
             raise HTTPException(422, DATA_POLICY)
+        if not data.allowed_model_origins:
+            raise HTTPException(422, ORIGINS)
         by_id = {profile["id"]: profile for profile in saved_models}
         models = data.models or {}
         if set(models) != {"a", "b", "c"} or any(model_id not in by_id for model_id in models.values()):
             raise HTTPException(422, THREE_FAMILIES)
         created["profiles"] = {alias: by_id[models[alias]] for alias in "abc"}
-        if len({profile["family"] for profile in created["profiles"].values()}) != 3:
+        # The rules the live run itself applies, checked now so a round that could not answer every arm is never created.
+        try:
+            _live_profiles(created["profiles"])
+        except BenchmarkError:
+            raise HTTPException(422, REAL_PROVIDERS) from None
+        if not heterogeneous_ready(created["profiles"]):
             raise HTTPException(422, THREE_FAMILIES)
         budget = _live_budget(None)
     else:
@@ -114,9 +126,10 @@ async def _probe(calibration_round, port):
     the tokens the probes were charged."""
     from .providers import ProviderError
     settings = calibration_round["settings"]
-    dataset = load_dataset(DATASETS / settings["dataset"])
+    # Reading and parsing a file run off the event loop, as every other blocking step of a request does.
+    dataset = await asyncio.to_thread(load_dataset, DATASETS / settings["dataset"])
     sample = next(s for p in dataset["projects"] if p["split"] == settings["split"] for s in p["samples"])
-    payload = {"input": sample["input"], "tool_context": traditional_ast(sample["input"]), "peer_reviews": []}
+    payload = {"input": sample["input"], "tool_context": await asyncio.to_thread(traditional_ast, sample["input"]), "peer_reviews": []}
     policy = {"data_policy": settings["data_policy"], "allowed_model_origins": settings["allowed_model_origins"],
               "max_tokens": LIVE_STEP_TOKENS, "max_model_calls": 2, "timeout_seconds": 180, "response_schema": MODEL_FINDINGS_SCHEMA}
     runner, spent = answers_runner(port), 0
@@ -129,10 +142,17 @@ async def _probe(calibration_round, port):
     return None, spent
 
 
+def _charged(calibration_round):
+    """What the round has been charged so far: its probes and the jobs whose records it holds."""
+    return {"tokens": calibration_round.get("probe_tokens", 0) + sum(r["usage"]["tokens"] for r in calibration_round.get("records", []))}
+
+
 def _execute(store, calibration_round, cancel, port):
     """Run a started round to its end, saving each job's record as it finishes and the report once the round stops.
     A live round asks with the profiles it copied, under its own data policy, through the port it was probed with."""
     settings = calibration_round["settings"]
+    # The probes were charged to the round, so the jobs get what is left of the limit the operator confirmed.
+    jobs_limit = calibration_round["max_round_tokens"] - calibration_round.get("probe_tokens", 0)
     live = {}
     if settings["mode"] == "live":
         live = {"profiles": calibration_round["profiles"], "model_port": port,
@@ -145,19 +165,18 @@ def _execute(store, calibration_round, cancel, port):
 
     try:
         report = run_benchmark(DATASETS / settings["dataset"], mode=settings["mode"], repetitions=settings["repetitions"],
-                               seed=settings["seed"], split=settings["split"], max_round_tokens=calibration_round["max_round_tokens"],
+                               seed=settings["seed"], split=settings["split"], max_round_tokens=jobs_limit,
                                cancel=cancel, on_record=follow, **live)
     except Exception as exc:
         # The record keeps fixed words; the exception's type and where it came from go to this machine's log only.
         note_failure(f"calibration round {calibration_round['id']}", exc)
-        calibration_round.update(status="failed", error=FAILED, error_zh=zh(FAILED))
+        calibration_round.update(status="failed", error=FAILED, error_zh=zh(FAILED), usage=_charged(calibration_round))
         store.save_calibration_round(calibration_round)
         return
     calibration_round["records"] = report["records"]
     # The records are kept once, beside the report; an export puts them back where the CLI writes them.
     calibration_round["report"] = {key: value for key, value in report.items() if key != "records"}
-    # What the round was charged: its jobs, and the probes asked before it started.
-    calibration_round["usage"] = {"tokens": sum(r["usage"]["tokens"] for r in report["records"]) + calibration_round.get("probe_tokens", 0)}
+    calibration_round["usage"] = _charged(calibration_round)
     calibration_round["status"] = "completed" if report["status"] == "completed" else "incomplete"
     store.save_calibration_round(calibration_round)
 
@@ -180,25 +199,46 @@ def calibration_router(store, engine, *, session):
         return created
 
     tasks = {}
+    # Checking that a round is still created and marking it as starting happen under one lock, so two starts sent at
+    # once cannot both pass the check and probe, and pay for, the same round twice.
+    starting = asyncio.Lock()
 
     @router.post("/{round_id}/start", status_code=202)
     async def start(round_id: str, data: StartInput):
-        found = await asyncio.to_thread(store.calibration_round, round_id)
-        if found is None:
-            raise HTTPException(404, "Calibration round not found")
-        if found["status"] != "created":
-            raise HTTPException(409, "Calibration round already started")
+        async with starting:
+            found = await asyncio.to_thread(store.calibration_round, round_id)
+            if found is None:
+                raise HTTPException(404, "Calibration round not found")
+            if found["status"] != "created":
+                raise HTTPException(409, "Calibration round already started")
+            found["status"] = "starting"
+            await asyncio.to_thread(store.save_calibration_round, found)
         if found["settings"]["mode"] == "live":
-            failed, spent = await _probe(found, engine.model_port)
-            found["probe_tokens"] = found.get("probe_tokens", 0) + spent
-            if failed is not None:
+            try:
+                failed, spent = await _probe(found, engine.model_port)
+            except Exception as exc:
+                # Anything but a model's own error: the round ends failed, as a broken run does, rather than starting forever.
+                note_failure(f"calibration round {round_id} probe", exc)
+                found.update(status="failed", error=FAILED, error_zh=zh(FAILED), usage=_charged(found))
                 await asyncio.to_thread(store.save_calibration_round, found)
-                return JSONResponse({"detail": PROBE_FAILED, "detail_zh": zh(PROBE_FAILED), **failed}, status_code=409)
+                return JSONResponse({"detail": FAILED, "detail_zh": zh(FAILED)}, status_code=409)
+            found["probe_tokens"] = found.get("probe_tokens", 0) + spent
+            found["usage"] = _charged(found)
+            refusal = (dict(detail=PROBE_FAILED, detail_zh=zh(PROBE_FAILED), **failed) if failed is not None
+                       else dict(detail=PROBES_USED_LIMIT, detail_zh=zh(PROBES_USED_LIMIT))
+                       if found["probe_tokens"] >= data.confirmed_max_round_tokens else None)
+            if refusal is not None:
+                # Not started: the round can be started again once the operator has looked at why.
+                found["status"] = "created"
+                await asyncio.to_thread(store.save_calibration_round, found)
+                return JSONResponse(refusal, status_code=409)
         found.update(status="running", max_round_tokens=data.confirmed_max_round_tokens, records=[])
         await asyncio.to_thread(store.save_calibration_round, found)
+        # The background run changes found as it goes; the response is the round as it was when it started.
+        started = copy.deepcopy(found)
         cancel = threading.Event()
         tasks[round_id] = (asyncio.create_task(asyncio.to_thread(_execute, store, found, cancel, engine.model_port)), cancel)
-        return found
+        return started
 
     @router.get("")
     async def rounds():

@@ -446,6 +446,14 @@ def _live_budget(budget):
     return budget
 
 
+def heterogeneous_ready(profiles):
+    """Whether the a/b/c profiles can answer the heterogeneous and debate arms: three distinct exact model configurations
+    of three declared families, told apart without regard to case."""
+    unique_profiles = {(p["provider"], p["model_id"], p["endpoint"]) for p in profiles.values()}
+    unique_families = {p["family"].casefold() for p in profiles.values()}
+    return len(profiles) == 3 and len(unique_profiles) == 3 and len(unique_families) == 3
+
+
 def _live_profiles(profiles):
     """The a/b/c model profiles, validated, real providers only."""
     from .domain import ModelProfile
@@ -486,9 +494,7 @@ async def _run_live_job(job, sample, context, budget, profiles, model_policy, mo
     costs = [context["cost_usd"]]
     if context["status"] != "completed":
         issues.append(context.get("reason", "Shared tool context incomplete"))
-    unique_profiles = {(p["provider"], p["model_id"], p["endpoint"]) for p in profiles.values()}
-    unique_families = {p["family"].casefold() for p in profiles.values()}
-    if job["arm"] in {"heterogeneous_independent", "debate"} and (len(unique_profiles) != 3 or len(unique_families) != 3):
+    if job["arm"] in {"heterogeneous_independent", "debate"} and not heterogeneous_ready(profiles):
         issues.append("Heterogeneous strategies require three distinct exact model configurations and declared families")
     longest = max(len(arm_steps(arm)) for arm in ARMS if arm != "traditional")
     fair_step_tokens = max(0, budget["max_tokens"] - context["tokens"]) // longest

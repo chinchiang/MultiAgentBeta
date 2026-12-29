@@ -49,7 +49,7 @@ def finished(client, round_id, timeout=20):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         current = client.get(f"/api/calibration-rounds/{round_id}").json()
-        if current["status"] not in {"created", "running"}:
+        if current["status"] not in {"created", "starting", "running"}:
             return current
         time.sleep(0.05)
     raise AssertionError(f"round {round_id} still {current['status']} after {timeout}s")
@@ -82,6 +82,8 @@ def test_a_round_whose_run_breaks_ends_failed_with_a_fixed_reason(client, tmp_pa
     assert done["status"] == "failed"
     assert done["error"] == "Calibration round stopped by an unexpected error; the local diagnostics log has where"
     assert done["error_zh"] == "校準輪次因未預期的錯誤而停止；發生的位置記在本機的診斷 log"
+    # It broke before any job ended and asked no probe, so it was charged nothing, and says so.
+    assert done["usage"] == {"tokens": 0}
 
 
 def saved_models(client, families=("family-a", "family-b", "family-c")):
@@ -155,7 +157,7 @@ def test_a_live_round_whose_model_fails_its_probe_does_not_start(client):
     assert {key: response.json()[key] for key in ("alias", "code")} == {"alias": "c", "code": "provider_http_400"}
     after = client.get(f"/api/calibration-rounds/{created['id']}").json()
     # a and b answered once each at 11 tokens; the probe's cost is the round's even though it never started.
-    assert after["status"] == "created" and after["probe_tokens"] == 22
+    assert after["status"] == "created" and after["probe_tokens"] == 22 and after["usage"]["tokens"] == 22
 
 
 def test_a_live_round_whose_probes_pass_runs_and_charges_its_probes_too(client):
@@ -186,3 +188,120 @@ def test_a_live_round_is_estimated_from_what_its_models_were_charged_before(clie
     second = client.post("/api/calibration-rounds", json=live_round(models)).json()
     # Every step the first round sent was charged 11, and the second asks the same 2 samples x 13 model steps.
     assert second["estimated_tokens"] == 286
+
+
+@pytest.mark.parametrize("origins", ["missing", []])
+def test_a_live_round_states_which_model_origins_it_may_reach(client, origins):
+    # As with the data policy, the endpoints a round may send to are chosen each time; an empty list would refuse them all.
+    body = live_round(saved_models(client))
+    if origins == "missing":
+        del body["allowed_model_origins"]
+    else:
+        body["allowed_model_origins"] = origins
+    response = client.post("/api/calibration-rounds", json=body)
+    assert response.status_code == 422
+    assert response.json()["detail"] == "A live round lists the model origins it may reach"
+
+
+def save_profiles(client, profiles):
+    for profile in profiles:
+        assert client.put(f"/api/models/{profile['id']}", json=profile).status_code == 200
+    return {alias: profile["id"] for alias, profile in zip("abc", profiles)}
+
+
+def profile(alias, **changes):
+    return {"id": f"reviewer-{alias}", "role": "reviewer", "provider": "openai_compatible", "model_id": f"test-{alias}",
+            "family": f"family-{alias}", "endpoint": "http://127.0.0.1:9999/v1", "credential_env": "", "max_output_tokens": 1000} | changes
+
+
+@pytest.mark.parametrize("lineup, detail", [
+    # The heterogeneous and debate arms tell families apart without regard to case, as the engine does.
+    ([profile("a", family="OpenAI"), profile("b", family="openai"), profile("c")],
+     "a, b and c must be three saved models of three different families"),
+    # Three settings that send the same request are one model, whatever family each names.
+    ([profile("a", model_id="same"), profile("b", model_id="same"), profile("c", model_id="same")],
+     "a, b and c must be three saved models of three different families"),
+    ([profile("a", provider="demo"), profile("b"), profile("c")], "A live round asks real providers, not the demo"),
+])
+def test_a_live_round_is_refused_at_creation_for_what_the_engine_would_refuse_when_it_ran(client, lineup, detail):
+    response = client.post("/api/calibration-rounds", json=live_round(save_profiles(client, lineup)))
+    assert response.status_code == 422
+    assert response.json()["detail"] == detail
+
+
+def answering_port(client, tokens=11):
+    from fakes import FakePort, answer_with
+    port = FakePort(answer=lambda profile, messages, schema: answer_with(
+        {"finding_ids": ["ast:eval:app.py:2"], "rationale": "Fake port answer, not a real model result"}, tokens=tokens))
+    client.app.state.engine.model_port = port
+    return port
+
+
+def test_the_probes_come_out_of_the_limit_the_operator_confirmed(client):
+    answering_port(client)
+    created = client.post("/api/calibration-rounds", json=live_round(saved_models(client))).json()
+    # The probes charge 3 x 11 = 33, leaving the jobs 120000 of the 120033 confirmed: the first job (single_b, one step
+    # of 11) meets that exactly and runs; the second would need 11 + 120000 and does not. Without the probes taken
+    # out, 120033 would have let it start.
+    client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 120033})
+    done = finished(client, created["id"])
+    assert [r["issues"] == ["Round token limit reached"] for r in done["records"]] == [False] + [True] * 13
+    assert done["usage"]["tokens"] == 44
+
+
+def test_a_round_whose_probes_use_its_whole_limit_does_not_start(client):
+    answering_port(client)
+    created = client.post("/api/calibration-rounds", json=live_round(saved_models(client))).json()
+    # The three probes charge 33, all of the limit, and leave the jobs nothing.
+    response = client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 33})
+    assert response.status_code == 409
+    assert response.json()["detail"] == "The probes used the round's whole token limit, so it was not started"
+    after = client.get(f"/api/calibration-rounds/{created['id']}").json()
+    assert after["status"] == "created" and after["usage"]["tokens"] == 33
+
+
+def test_a_round_started_twice_at_once_starts_and_is_probed_once(client):
+    import asyncio
+    import threading
+    from fakes import FakePort, answer_with
+    gate, asked = threading.Event(), []
+    async def answer(profile, messages, schema):
+        asked.append(profile["id"])
+        # The first probe waits here, so the first start is still probing when the second arrives.
+        await asyncio.to_thread(gate.wait, 10)
+        return answer_with({"finding_ids": [], "rationale": "Fake port answer, not a real model result"}, tokens=11)
+    client.app.state.engine.model_port = FakePort(answer=answer)
+    created = client.post("/api/calibration-rounds", json=live_round(saved_models(client))).json()
+    start = f"/api/calibration-rounds/{created['id']}/start"
+    first = {}
+    worker = threading.Thread(target=lambda: first.update(response=client.post(start, json={"confirmed_max_round_tokens": 1680000})))
+    worker.start()
+    deadline = time.monotonic() + 10
+    while not asked and time.monotonic() < deadline:
+        time.sleep(0.01)
+    second = client.post(start, json={"confirmed_max_round_tokens": 1680000})
+    gate.set()
+    worker.join(10)
+    assert second.status_code == 409 and second.json()["detail"] == "Calibration round already started"
+    assert first["response"].status_code == 202
+    finished(client, created["id"])
+    # One set of probes, a then b then c, each asked once; the round's own steps follow on the same port.
+    assert asked[:3] == ["reviewer-a", "reviewer-b", "reviewer-c"] and client.get(f"/api/calibration-rounds/{created['id']}").json()["probe_tokens"] == 33
+
+
+def test_a_live_round_whose_probe_breaks_ends_failed_instead_of_hanging_as_starting(client, tmp_path, monkeypatch):
+    import shutil
+    from vibe_audit import calibration_api
+    answering_port(client)
+    datasets = tmp_path / "datasets"
+    datasets.mkdir()
+    shutil.copy(calibration_api.DATASETS / "synthetic-v1.json", datasets / "synthetic-v1.json")
+    monkeypatch.setattr(calibration_api, "DATASETS", datasets)
+    created = client.post("/api/calibration-rounds", json=live_round(saved_models(client))).json()
+    # The probe reads the dataset for its question; broken now, it raises before any model is asked.
+    (datasets / "synthetic-v1.json").write_text("{", encoding="utf-8")
+    response = client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 1680000})
+    assert response.status_code == 409
+    after = client.get(f"/api/calibration-rounds/{created['id']}").json()
+    assert after["status"] == "failed"
+    assert after["error"] == "Calibration round stopped by an unexpected error; the local diagnostics log has where"
