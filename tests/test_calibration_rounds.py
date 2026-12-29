@@ -156,3 +156,18 @@ def test_a_live_round_whose_model_fails_its_probe_does_not_start(client):
     after = client.get(f"/api/calibration-rounds/{created['id']}").json()
     # a and b answered once each at 11 tokens; the probe's cost is the round's even though it never started.
     assert after["status"] == "created" and after["probe_tokens"] == 22
+
+
+def test_a_live_round_whose_probes_pass_runs_and_charges_its_probes_too(client):
+    from fakes import FakePort, answer_with
+    port = FakePort(answer=lambda profile, messages, schema: answer_with(
+        {"finding_ids": ["ast:eval:app.py:2"], "rationale": "Fake port answer, not a real model result"}, tokens=11))
+    client.app.state.engine.model_port = port
+    created = client.post("/api/calibration-rounds", json=live_round(saved_models(client))).json()
+    assert client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 1680000}).status_code == 202
+    done = finished(client, created["id"])
+    assert done["status"] == "completed" and len(done["records"]) == 14
+    # Each sample asks 13 model steps (3 singles, 3 repeats, 3 heterogeneous, 4 debate) and the AST arm charges nothing:
+    # 2 samples x 13 steps x 11 tokens = 286, and the three probes 3 x 11 = 33.
+    assert done["probe_tokens"] == 33 and done["usage"]["tokens"] == 319
+    assert len(port.calls) == 29

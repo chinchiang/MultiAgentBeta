@@ -107,9 +107,14 @@ async def _probe(calibration_round, port):
     return None, spent
 
 
-def _execute(store, calibration_round, cancel):
-    """Run a started round to its end, saving each job's record as it finishes and the report once the round stops."""
+def _execute(store, calibration_round, cancel, port):
+    """Run a started round to its end, saving each job's record as it finishes and the report once the round stops.
+    A live round asks with the profiles it copied, under its own data policy, through the port it was probed with."""
     settings = calibration_round["settings"]
+    live = {}
+    if settings["mode"] == "live":
+        live = {"profiles": calibration_round["profiles"], "model_port": port,
+                "model_policy": {"data_policy": settings["data_policy"], "allowed_model_origins": settings["allowed_model_origins"]}}
     records = calibration_round["records"] = []
 
     def follow(record):
@@ -119,7 +124,7 @@ def _execute(store, calibration_round, cancel):
     try:
         report = run_benchmark(DATASETS / settings["dataset"], mode=settings["mode"], repetitions=settings["repetitions"],
                                seed=settings["seed"], split=settings["split"], max_round_tokens=calibration_round["max_round_tokens"],
-                               cancel=cancel, on_record=follow)
+                               cancel=cancel, on_record=follow, **live)
     except Exception as exc:
         # The record keeps fixed words; the exception's type and where it came from go to this machine's log only.
         note_failure(f"calibration round {calibration_round['id']}", exc)
@@ -129,7 +134,8 @@ def _execute(store, calibration_round, cancel):
     calibration_round["records"] = report["records"]
     # The records are kept once, beside the report; an export puts them back where the CLI writes them.
     calibration_round["report"] = {key: value for key, value in report.items() if key != "records"}
-    calibration_round["usage"] = {"tokens": sum(r["usage"]["tokens"] for r in report["records"])}
+    # What the round was charged: its jobs, and the probes asked before it started.
+    calibration_round["usage"] = {"tokens": sum(r["usage"]["tokens"] for r in report["records"]) + calibration_round.get("probe_tokens", 0)}
     calibration_round["status"] = "completed" if report["status"] == "completed" else "incomplete"
     store.save_calibration_round(calibration_round)
 
@@ -168,7 +174,7 @@ def calibration_router(store, engine, *, session):
         found.update(status="running", max_round_tokens=data.confirmed_max_round_tokens, records=[])
         await asyncio.to_thread(store.save_calibration_round, found)
         cancel = threading.Event()
-        tasks[round_id] = (asyncio.create_task(asyncio.to_thread(_execute, store, found, cancel)), cancel)
+        tasks[round_id] = (asyncio.create_task(asyncio.to_thread(_execute, store, found, cancel, engine.model_port)), cancel)
         return found
 
     @router.get("")
