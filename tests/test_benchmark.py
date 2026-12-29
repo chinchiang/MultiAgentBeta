@@ -1,4 +1,10 @@
+import asyncio
 import json
+import os
+import subprocess
+import sys
+import threading
+from pathlib import Path
 
 import pytest
 
@@ -178,6 +184,78 @@ def test_budget_exhaustion_never_becomes_a_clean_completed_arm():
     assert report["status"] == "incomplete"
 
 
+def test_a_round_limit_below_one_jobs_allocation_starts_no_job():
+    # The default budget gives every job 12000 tokens, so a round limit of 11999 cannot hold even the first job.
+    report = run_benchmark(repetitions=1, max_round_tokens=11999)
+    assert len(report["records"]) == 14
+    assert all(row["status"] == "blocked" and row["observations"] == [] for row in report["records"])
+    assert all(row["issues"] == ["Round token limit reached"] for row in report["records"])
+    assert report["status"] == "incomplete"
+
+
+def test_the_round_limit_stops_the_round_at_the_first_job_that_could_pass_it():
+    # Every synthetic model step is charged 600 and each job is allocated 12000. Under seed 731 the round opens with
+    # single_b, single_a, single_c and debate on test-cart: before them 0, 600, 1200 and 1800 are charged, so the fourth
+    # meets the 13800 limit exactly and still starts; the fifth would need 4200 + 12000.
+    report = run_benchmark(repetitions=1, max_round_tokens=13800)
+    stopped = [row["issues"] == ["Round token limit reached"] for row in report["records"]]
+    assert stopped == [False] * 4 + [True] * 10
+    assert [row["arm"] for row in report["records"][:4]] == ["single_b", "single_a", "single_c", "debate"]
+    assert sum(row["usage"]["tokens"] for row in report["records"]) == 4200
+
+
+def test_a_round_cancelled_before_it_starts_runs_no_job():
+    cancel = threading.Event()
+    cancel.set()
+    report = run_benchmark(repetitions=1, cancel=cancel)
+    assert len(report["records"]) == 14
+    assert all(row["status"] == "blocked" and row["observations"] == [] for row in report["records"])
+    assert all(row["issues"] == ["Round cancelled"] for row in report["records"])
+    assert report["status"] == "incomplete"
+
+
+def test_each_job_is_reported_once_as_it_ends_with_the_record_results_jsonl_keeps(tmp_path):
+    seen = []
+    run_benchmark(output_dir=tmp_path, repetitions=1, on_record=seen.append)
+    written = [json.loads(line) for line in (tmp_path / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert len(seen) == 14
+    assert [json.loads(json.dumps(row)) for row in seen] == written
+
+
+def test_a_record_callback_that_raises_changes_nothing_the_round_scores():
+    def broken(record):
+        raise RuntimeError("follower gone")
+    plain = run_benchmark(repetitions=1)
+    followed = run_benchmark(repetitions=1, on_record=broken)
+    assert [(r["arm"], r["status"], r["finding_ids"], r["usage"]["tokens"]) for r in followed["records"]] == \
+        [(r["arm"], r["status"], r["finding_ids"], r["usage"]["tokens"]) for r in plain["records"]]
+    assert followed["summary"]["arms"] == plain["summary"]["arms"]
+
+
+def test_a_round_cancelled_mid_way_keeps_and_scores_the_jobs_already_finished():
+    cancel, seen = threading.Event(), []
+    def follow(record):
+        seen.append(record)
+        if len(seen) == 3:
+            cancel.set()
+    report = run_benchmark(repetitions=1, cancel=cancel, on_record=follow)
+    cancelled = [row["issues"] == ["Round cancelled"] for row in report["records"]]
+    assert cancelled == [False] * 3 + [True] * 11
+    assert all(row["status"] == "completed" and row["preview_metrics"] is not None for row in report["records"][:3])
+    assert report["status"] == "incomplete"
+
+
+def test_the_command_line_takes_a_round_token_limit(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    env = os.environ | {"PYTHONPATH": str(root / "backend")}
+    done = subprocess.run([sys.executable, "-m", "vibe_audit.benchmark", "--mode", "synthetic", "--repetitions", "1",
+                           "--max-round-tokens", "11999", "--output", str(tmp_path)], cwd=root, env=env,
+                          capture_output=True, text=True, check=True)
+    assert json.loads(done.stdout)["status"] == "incomplete"
+    records = [json.loads(line) for line in (tmp_path / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert len(records) == 14 and all(row["issues"] == ["Round token limit reached"] for row in records)
+
+
 def test_local_tools_are_real_while_model_arms_remain_blocked():
     report = run_benchmark(mode="local_tools", repetitions=1)
     traditional = [row for row in report["records"] if row["arm"] == "traditional"]
@@ -243,6 +321,53 @@ ROOMY = {"max_tokens": 400000, "max_seconds": 60, "max_requests": 12, "max_model
 def findings(*ids, tokens=10):
     from fakes import answer_with
     return answer_with({"finding_ids": list(ids), "rationale": "Fake port answer, not a real model result"}, tokens=tokens)
+
+
+def test_a_live_round_limit_stops_before_the_next_job_and_skips_the_tool_context_of_samples_it_never_reaches():
+    from fakes import FakePort
+    tool_inputs = []
+    async def tools(input_data, budget):
+        tool_inputs.append(input_data)
+        return traditional_ast(input_data)
+    port = FakePort(answer=lambda profile, messages, schema: findings("ast:eval:app.py:2"))
+    # ROOMY allocates each job 400000. The first job (single_b on test-cart) meets the 400000 limit exactly and runs;
+    # its step is charged 10, so the second could pass the limit and the round stops there.
+    report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY,
+                           model_port=port, tool_runner=tools, max_round_tokens=400000)
+    stopped = [row["issues"] == ["Round token limit reached"] for row in report["records"]]
+    assert stopped == [False] + [True] * 13
+    assert report["records"][0]["arm"] == "single_b" and report["records"][0]["usage"]["tokens"] == 10
+    assert [data["files"] for data in tool_inputs] == [load_dataset(DEFAULT_DATASET)["projects"][2]["samples"][0]["input"]["files"]]
+    assert report["status"] == "incomplete"
+
+
+def test_each_live_job_is_reported_once_as_it_ends_with_the_record_results_jsonl_keeps(tmp_path):
+    from fakes import FakePort
+    seen = []
+    port = FakePort(answer=lambda profile, messages, schema: findings("ast:eval:app.py:2"))
+    run_benchmark(output_dir=tmp_path, mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY,
+                  model_port=port, on_record=seen.append)
+    written = [json.loads(line) for line in (tmp_path / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert len(seen) == 14
+    assert [json.loads(json.dumps(row)) for row in seen] == written
+
+
+def test_a_live_round_cancelled_mid_way_sends_nothing_more_and_keeps_the_jobs_already_finished():
+    from fakes import FakePort
+    cancel, seen = asyncio.Event(), []
+    def follow(record):
+        seen.append(record)
+        if len(seen) == 2:
+            cancel.set()
+    port = FakePort(answer=lambda profile, messages, schema: findings("ast:eval:app.py:2"))
+    report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY,
+                           model_port=port, cancel=cancel, on_record=follow)
+    cancelled = [row["issues"] == ["Round cancelled"] for row in report["records"]]
+    assert cancelled == [False] * 2 + [True] * 12
+    assert all(row["status"] == "completed" for row in report["records"][:2])
+    # single_b and single_a ask one step each; nothing is sent once the round is cancelled.
+    assert len(port.calls) == 2
+    assert report["status"] == "incomplete"
 
 
 def test_the_default_live_runner_asks_through_the_model_port_and_charges_what_it_reports():

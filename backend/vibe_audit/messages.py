@@ -145,6 +145,9 @@ ZH = {
     "Refuting a finding needs an execution in which the security property held": "駁回發現需要一次安全性質成立的執行",
     "A case testing these threats observed a violation in this run; the finding cannot be refuted": "測試這些威脅的案例在此執行中觀測到違規；不能駁回這個發現",
     "Source directory is outside configured source roots": "原始碼目錄不在設定的來源根目錄之內",
+    # benchmark.py: why a calibration round started no more jobs (#283), for the console's calibration rounds (#282)
+    "Round cancelled": "這一輪已取消",
+    "Round token limit reached": "已達這一輪的 token 上限",
 }
 
 # Activity events, gaps and verdicts the engine writes itself. Model, scanner, target and operator text is
