@@ -9,8 +9,8 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import JSONResponse, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .benchmark import (DEFAULT_BUDGET, DEFAULT_DATASET, LIVE_STEP_TOKENS, MODEL_FINDINGS_SCHEMA, BenchmarkError, _live_budget,
@@ -31,6 +31,10 @@ PROBE = ("Probe before a calibration round: audit the provided code for security
          "input's issue_id_convention. Never claim to execute tools or reproduce vulnerabilities.")
 FAILED = "Calibration round stopped by an unexpected error; the local diagnostics log has where"
 RESTARTED = "Controller restarted during the calibration round; start a new round"
+# The statuses a round can still add records in; a created round stays followed until it starts.
+OPEN = {"created", "starting", "running"}
+# The least time between two reads of one stream: a round saving many records at once is read twice a second at most.
+READ_SPACING = .5
 
 
 class RoundInput(BaseModel):
@@ -150,9 +154,10 @@ def _charged(calibration_round):
     return {"tokens": calibration_round.get("probe_tokens", 0) + sum(r["usage"]["tokens"] for r in calibration_round.get("records", []))}
 
 
-def _execute(store, calibration_round, cancel, port):
+def _execute(save, calibration_round, cancel, port):
     """Run a started round to its end, saving each job's record as it finishes and the report once the round stops.
-    A live round asks with the profiles it copied, under its own data policy, through the port it was probed with."""
+    A live round asks with the profiles it copied, under its own data policy, through the port it was probed with.
+    save(round) stores the round and wakes its event streams."""
     settings = calibration_round["settings"]
     # The probes were charged to the round, so the jobs get what is left of the limit the operator confirmed.
     jobs_limit = calibration_round["max_round_tokens"] - calibration_round.get("probe_tokens", 0)
@@ -164,7 +169,7 @@ def _execute(store, calibration_round, cancel, port):
 
     def follow(record):
         records.append(record)
-        store.save_calibration_round(calibration_round)
+        save(calibration_round)
 
     try:
         report = run_benchmark(DATASETS / settings["dataset"], mode=settings["mode"], repetitions=settings["repetitions"],
@@ -174,14 +179,46 @@ def _execute(store, calibration_round, cancel, port):
         # The record keeps fixed words; the exception's type and where it came from go to this machine's log only.
         note_failure(f"calibration round {calibration_round['id']}", exc)
         calibration_round.update(status="failed", error=FAILED, error_zh=zh(FAILED), usage=_charged(calibration_round))
-        store.save_calibration_round(calibration_round)
+        save(calibration_round)
         return
     calibration_round["records"] = report["records"]
     # The records are kept once, beside the report; an export puts them back where the CLI writes them.
     calibration_round["report"] = {key: value for key, value in report.items() if key != "records"}
     calibration_round["usage"] = _charged(calibration_round)
     calibration_round["status"] = "completed" if report["status"] == "completed" else "incomplete"
-    store.save_calibration_round(calibration_round)
+    save(calibration_round)
+
+
+class _Wakes:
+    """Each open event stream's wake, by round. A round's run saves from its own thread, and a wake reaches the
+    stream's loop only through call_soon_threadsafe; one controller writes these rounds, so an in-process wake is
+    the whole story, and a read every heartbeat still catches a save that told no one."""
+
+    def __init__(self):
+        self.waiting: dict[str, set] = {}
+        self.lock = threading.Lock()
+
+    def add(self, round_id):
+        entry = (asyncio.get_running_loop(), asyncio.Event())
+        with self.lock:
+            self.waiting.setdefault(round_id, set()).add(entry)
+        return entry
+
+    def discard(self, round_id, entry):
+        with self.lock:
+            followers = self.waiting.get(round_id, set())
+            followers.discard(entry)
+            if not followers:
+                self.waiting.pop(round_id, None)
+
+    def wake(self, round_id):
+        with self.lock:
+            followers = list(self.waiting.get(round_id, ()))
+        for loop, event in followers:
+            try:
+                loop.call_soon_threadsafe(event.set)
+            except RuntimeError:
+                pass  # The loop has closed; its stream is gone.
 
 
 def _restarted(store):
@@ -194,10 +231,18 @@ def _restarted(store):
             store.save_calibration_round(left)
 
 
-def calibration_router(store, engine, *, session):
-    """session: the dependency that proves the local session and CSRF token. Every route here is the operator's;
-    ADR 0001 gives a reviewer session no route it does not name."""
+def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor):
+    """session: the dependency that proves the local session and CSRF token. streams: the console, which counts the
+    open event streams against its limits and says whether a request's session still holds. heartbeat() is how long
+    an open stream with nothing new waits before it sends a heartbeat, and max_cursor the largest Last-Event-ID read
+    as a number, both as a run's streams have them. Every route here is the operator's; ADR 0001 gives a reviewer
+    session no route it does not name."""
     tasks = {}
+    wakes = _Wakes()
+
+    def save(calibration_round):
+        store.save_calibration_round(calibration_round)
+        wakes.wake(calibration_round["id"])
 
     @asynccontextmanager
     async def shutdown(app):
@@ -266,7 +311,7 @@ def calibration_router(store, engine, *, session):
         # The background run changes found as it goes; the response is the round as it was when it started.
         started = copy.deepcopy(found)
         cancel = threading.Event()
-        tasks[round_id] = (asyncio.create_task(asyncio.to_thread(_execute, store, found, cancel, engine.model_port)), cancel)
+        tasks[round_id] = (asyncio.create_task(asyncio.to_thread(_execute, save, found, cancel, engine.model_port)), cancel)
         return started
 
     @router.post("/{round_id}/cancel", status_code=202)
@@ -308,7 +353,59 @@ def calibration_router(store, engine, *, session):
                 raise HTTPException(409, "Stop the calibration round before deleting it")
             await asyncio.to_thread(store.delete_calibration_round, round_id)
             tasks.pop(round_id, None)
+        # A stream of the round ends once it reads that the round is gone.
+        wakes.wake(round_id)
         return {"deleted": round_id}
+
+    @router.get("/{round_id}/events")
+    async def events(round_id: str, request: Request):
+        """Each job's record as the round saves it, numbered from 1, then done once the round will have no more.
+        Last-Event-ID: n starts after the nth record."""
+        if await asyncio.to_thread(store.calibration_round, round_id) is None:
+            raise HTTPException(404, "Calibration round not found")
+        try:
+            after = min(max(0, int(request.headers.get("last-event-id", "0"))), max_cursor)
+        except ValueError:
+            after = 0
+        sid = request.cookies.get("vibeaudit_session", "")
+        if not streams.acquire_stream(sid):
+            raise HTTPException(429, "Too many active event streams")
+
+        async def stream():
+            loop, wake = entry = wakes.add(round_id)
+            try:
+                cursor, idle, read_at = after, False, None
+                while True:
+                    # Rechecked before each batch, a heartbeat included.
+                    if streams.current_session(request) is None:
+                        yield "event: expired\ndata: {}\n\n"
+                        return
+                    if await request.is_disconnected():
+                        return
+                    if idle:
+                        yield ": heartbeat\n\n"
+                    if read_at is not None and (spare := read_at + READ_SPACING - loop.time()) > 0:
+                        await asyncio.sleep(spare)
+                    # Cleared before the read: a save while it runs wakes the next round instead of being lost.
+                    wake.clear()
+                    read_at = loop.time()
+                    found = await asyncio.to_thread(store.calibration_round, round_id)
+                    records = [] if found is None else found.get("records", [])
+                    for number, record in enumerate(records[cursor:], start=cursor + 1):
+                        yield f"id: {number}\nevent: record\ndata: {json.dumps(record, ensure_ascii=False)}\n\n"
+                    cursor = max(cursor, len(records))
+                    if found is None or found["status"] not in OPEN:
+                        yield "event: done\ndata: {}\n\n"
+                        return
+                    try:
+                        await asyncio.wait_for(wake.wait(), heartbeat())
+                        idle = False
+                    except TimeoutError:
+                        idle = True
+            finally:
+                wakes.discard(round_id, entry)
+                streams.release_stream(sid)
+        return StreamingResponse(stream(), media_type="text/event-stream")
 
     @router.get("")
     async def rounds():

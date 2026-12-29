@@ -546,3 +546,77 @@ def test_a_round_being_probed_is_not_deleted(client):
         gate.set()
         sending.join(20)
     finished(client, created["id"])
+
+
+def sent(response):
+    """The id and event lines of an event stream, in order, with each record event's data."""
+    import json
+    lines, data = [], []
+    for line in response.text.splitlines():
+        if line.startswith(("id:", "event:")):
+            lines.append(line)
+        elif line.startswith("data:") and lines and lines[-1] == "event: record":
+            data.append(json.loads(line[len("data:"):]))
+    return lines, data
+
+
+def test_a_round_streams_each_job_record_as_it_is_saved_and_then_done(client):
+    import threading
+    round_id, gate = running_round(client, saved_models(client))
+    # Let go of the held step once the stream is open; its first read finds no job ended yet.
+    threading.Timer(0.5, gate.set).start()
+    started = time.monotonic()
+    try:
+        response = client.get(f"/api/calibration-rounds/{round_id}/events")
+    finally:
+        gate.set()
+    assert response.status_code == 200 and response.headers["content-type"].startswith("text/event-stream")
+    lines, records = sent(response)
+    # 14 jobs, each sent once as its record is saved, numbered from 1, then the end.
+    assert lines == [line for n in range(1, 15) for line in (f"id: {n}", "event: record")] + ["event: done"]
+    assert records == client.get(f"/api/calibration-rounds/{round_id}").json()["records"]
+    # Woken by the saves, not by a heartbeat, which comes every 15 seconds.
+    assert time.monotonic() - started < 5
+
+
+def test_a_round_stream_resumes_after_the_last_record_its_reader_saw(client):
+    created = client.post("/api/calibration-rounds", json=SYNTHETIC).json()
+    client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 168000})
+    records = finished(client, created["id"])["records"]
+    events = f"/api/calibration-rounds/{created['id']}/events"
+    lines, sent_records = sent(client.get(events, headers={"Last-Event-ID": "12"}))
+    assert lines == ["id: 13", "event: record", "id: 14", "event: record", "event: done"]
+    assert sent_records == records[12:]
+    # A cursor that is no number reads from the start; one past every record there can be sends only the end.
+    assert sent(client.get(events, headers={"Last-Event-ID": "soon"}))[0][:2] == ["id: 1", "event: record"]
+    assert sent(client.get(events, headers={"Last-Event-ID": "99999999999999999999"}))[0] == ["event: done"]
+
+
+def test_a_round_stream_ends_when_its_session_does(client, monkeypatch):
+    from vibe_audit import api
+    created = client.post("/api/calibration-rounds", json=SYNTHETIC).json()
+    # Each clock read moves a third of the idle limit, so a session opened now outlives its stream by a few reads; a
+    # created round's stream stays open until it starts, so only the session's end can close it.
+    ticks = [0]
+    def clock():
+        ticks[0] += 1
+        return 1000.0 + ticks[0] * api.SESSION_IDLE_SECONDS / 3
+    monkeypatch.setattr(api, "clock", clock)
+    monkeypatch.setattr(api, "HEARTBEAT_SECONDS", .05)
+    reader = TestClient(client.app)
+    reader.headers["X-CSRF-Token"] = reader.get(
+        "/api/session", headers={"X-VibeAudit-Token": client.app.state.session_token}).json()["csrf_token"]
+    response = reader.get(f"/api/calibration-rounds/{created['id']}/events")
+    assert response.status_code == 200
+    assert response.text.rstrip().endswith("event: expired\ndata: {}")
+    assert "event: done" not in response.text
+
+
+def test_a_round_stream_is_refused_for_an_unknown_round_and_past_the_stream_limit(client, monkeypatch):
+    from vibe_audit import api
+    assert client.get("/api/calibration-rounds/round-unknown/events").status_code == 404
+    created = client.post("/api/calibration-rounds", json=SYNTHETIC).json()
+    # The same limit as a run's streams: with none left for this session, the stream is not opened.
+    monkeypatch.setattr(api, "MAX_STREAMS_PER_SESSION", 0)
+    refused = client.get(f"/api/calibration-rounds/{created['id']}/events")
+    assert refused.status_code == 429 and refused.json()["detail"] == "Too many active event streams"

@@ -584,7 +584,8 @@ def create_app(data_dir=None, database_url=None, testing=False, session_token=No
     from .workspace_api import workspace_router
     app.include_router(workspace_router(store,console.engine,console.source_roots,session=console.require_session))
     from .calibration_api import calibration_router
-    app.include_router(calibration_router(store,console.engine,session=console.require_session))
+    app.include_router(calibration_router(store,console.engine,session=console.require_session,streams=console,
+                                      heartbeat=lambda:HEARTBEAT_SECONDS,max_cursor=MAX_EVENT_CURSOR))
     _error_handlers(app,console)
     _session_routes(app,api,console)
     _meta_routes(app,api,console)
