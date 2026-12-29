@@ -446,10 +446,15 @@ def _live_budget(budget):
     return budget
 
 
+def model_key(profile):
+    """What tells one model configuration from another: the provider, model and endpoint its requests go to."""
+    return (profile["provider"], profile["model_id"], profile["endpoint"])
+
+
 def heterogeneous_ready(profiles):
     """Whether the a/b/c profiles can answer the heterogeneous and debate arms: three distinct exact model configurations
     of three declared families, told apart without regard to case."""
-    unique_profiles = {(p["provider"], p["model_id"], p["endpoint"]) for p in profiles.values()}
+    unique_profiles = {model_key(p) for p in profiles.values()}
     unique_families = {p["family"].casefold() for p in profiles.values()}
     return len(profiles) == 3 and len(unique_profiles) == 3 and len(unique_families) == 3
 

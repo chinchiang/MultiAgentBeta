@@ -225,6 +225,21 @@ def test_a_live_round_is_estimated_from_what_its_models_were_charged_before(clie
     assert second["estimated_tokens"] == 286
 
 
+def test_a_live_round_is_not_estimated_from_a_model_that_only_shares_its_model_id(client):
+    answering_port(client)
+    first = client.post("/api/calibration-rounds", json=live_round(saved_models(client))).json()
+    client.post(f"/api/calibration-rounds/{first['id']}/start", json={"confirmed_max_round_tokens": 1680000})
+    assert finished(client, first["id"])["status"] == "completed"
+    # The same model_ids behind another endpoint are other models, as heterogeneous_ready tells them apart:
+    # what the first round's models were charged says nothing about these.
+    elsewhere = save_profiles(client, [profile(alias, id=f"elsewhere-{alias}", endpoint="http://127.0.0.1:9998/v1")
+                                       for alias in "abc"])
+    body = live_round(elsewhere) | {"allowed_model_origins": ["http://127.0.0.1:9998"]}
+    second = client.post("/api/calibration-rounds", json=body)
+    assert second.status_code == 201, second.text
+    assert second.json()["estimated_tokens"] is None
+
+
 @pytest.mark.parametrize("origins", ["missing", []])
 def test_a_live_round_states_which_model_origins_it_may_reach(client, origins):
     # As with the data policy, the endpoints a round may send to are chosen each time; an empty list would refuse them all.

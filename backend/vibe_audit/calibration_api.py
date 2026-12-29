@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .benchmark import (DEFAULT_BUDGET, DEFAULT_DATASET, LIVE_STEP_TOKENS, MODEL_FINDINGS_SCHEMA, BenchmarkError, _live_budget,
-                        _live_profiles, answers_runner, arm_steps, heterogeneous_ready, load_dataset, run_benchmark, schedule,
+                        _live_profiles, answers_runner, arm_steps, heterogeneous_ready, load_dataset, model_key, run_benchmark, schedule,
                         traditional_ast)
 from .diagnostics import note_failure
 from .domain import now
@@ -74,8 +74,9 @@ def _datasets():
 
 def _estimate(profiles, jobs, earlier_rounds):
     """What a live round's jobs could be expected to charge: for every model step it asks, what that step's model was
-    charged on average for each step it was sent in earlier completed rounds. None while any of a, b and c has no
-    such step to go by. The debate's arbitration is a's step; the probes are not counted."""
+    charged on average for each step it was sent in earlier completed rounds, a model being told apart by model_key as
+    heterogeneous_ready tells it. None while any of a, b and c has no such step to go by. The debate's arbitration is
+    a's step; the probes are not counted."""
     charged = {}
     for earlier in earlier_rounds:
         if earlier.get("status") != "completed":
@@ -83,8 +84,8 @@ def _estimate(profiles, jobs, earlier_rounds):
         for record in earlier.get("records", []):
             for observation in record["observations"]:
                 if observation.get("profile") and observation["response"]["model_calls"] > 0:
-                    charged.setdefault(observation["profile"]["model_id"], []).append(observation["response"]["tokens"])
-    per_step = {alias: charged.get(profile["model_id"]) for alias, profile in profiles.items()}
+                    charged.setdefault(model_key(observation["profile"]), []).append(observation["response"]["tokens"])
+    per_step = {alias: charged.get(model_key(profile)) for alias, profile in profiles.items()}
     if any(not tokens for tokens in per_step.values()):
         return None
     mean = {alias: sum(tokens) / len(tokens) for alias, tokens in per_step.items()}
@@ -93,7 +94,8 @@ def _estimate(profiles, jobs, earlier_rounds):
 
 
 def _new_round(data: RoundInput, saved_models, earlier_rounds):
-    """A created round: its settings, the jobs it schedules and the most they could be charged. A live round keeps a
+    """A created round: its settings, the jobs it schedules and the most they could be charged (a live round's probes
+    not included: they are charged before its jobs, out of the same confirmed limit). A live round keeps a
     copy of the three saved model settings it asks with, so a later edit to a setting changes nothing it sends."""
     if data.dataset not in {d["file"] for d in _datasets()}:
         raise HTTPException(422, "Choose one of the datasets in benchmarks/")
