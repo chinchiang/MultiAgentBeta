@@ -162,6 +162,14 @@ def _charged(calibration_round):
     return {"tokens": calibration_round.get("probe_tokens", 0) + sum(r["usage"]["tokens"] for r in calibration_round.get("records", []))}
 
 
+def _end(calibration_round, status, reason, *, usage_known=True):
+    """End the round with a fixed reason, in both languages, and what it has been charged. usage_known=False marks
+    that something in progress when it ended may have spent more than its records hold."""
+    calibration_round.update(status=status, error=reason, error_zh=zh(reason), usage=_charged(calibration_round))
+    if not usage_known:
+        calibration_round["usage"]["tokens_known"] = False
+
+
 def _run_round(save, calibration_round, cancel, port):
     """Run a started round to its end, saving each job's record as it finishes and the report once the round stops.
     A live round asks with the profiles it copied, under its own data policy, through the port it was probed with.
@@ -186,7 +194,7 @@ def _run_round(save, calibration_round, cancel, port):
     except Exception as exc:
         # The record keeps fixed words; the exception's type and where it came from go to this machine's log only.
         note_failure(f"calibration round {calibration_round['id']}", exc)
-        calibration_round.update(status="failed", error=FAILED, error_zh=zh(FAILED), usage=_charged(calibration_round))
+        _end(calibration_round, "failed", FAILED)
         save(calibration_round)
         return
     calibration_round["records"] = report["records"]
@@ -234,8 +242,7 @@ def _close_interrupted(store):
     hold is known; a probe or job in progress at the stop may have spent more, which was never recorded."""
     for left in store.calibration_rounds():
         if left["status"] in RUNNING:
-            left.update(status="incomplete", error=RESTARTED, error_zh=zh(RESTARTED),
-                        usage={**_charged(left), "tokens_known": False})
+            _end(left, "incomplete", RESTARTED, usage_known=False)
             store.save_calibration_round(left)
 
 
@@ -301,7 +308,7 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
             except Exception as exc:
                 # Anything but a model's own error: the round ends failed, as a broken run does, rather than starting forever.
                 note_failure(f"calibration round {round_id} probe", exc)
-                found.update(status="failed", error=FAILED, error_zh=zh(FAILED), usage=_charged(found))
+                _end(found, "failed", FAILED)
                 await asyncio.to_thread(store.save_calibration_round, found)
                 return JSONResponse({"detail": FAILED, "detail_zh": zh(FAILED)}, status_code=409)
             found["probe_tokens"] = found.get("probe_tokens", 0) + spent
