@@ -65,3 +65,20 @@ def test_a_started_round_runs_in_the_background_and_keeps_every_job(client):
     # Every synthetic model step is charged 600, so a sample's seven arms charge 600 + 600 + 600 (the singles),
     # 1800 (same_model_repeat), 1800 (heterogeneous), 2400 (debate) and 0 (traditional): 7800, and two samples 15600.
     assert done["usage"]["tokens"] == 15600
+
+
+def test_a_round_whose_run_breaks_ends_failed_with_a_fixed_reason(client, tmp_path, monkeypatch):
+    import shutil
+    from vibe_audit import calibration_api
+    datasets = tmp_path / "datasets"
+    datasets.mkdir()
+    shutil.copy(calibration_api.DATASETS / "synthetic-v1.json", datasets / "synthetic-v1.json")
+    monkeypatch.setattr(calibration_api, "DATASETS", datasets)
+    created = client.post("/api/calibration-rounds", json=SYNTHETIC).json()
+    # The dataset breaks between creation and start, so the round's own run raises in the background.
+    (datasets / "synthetic-v1.json").write_text("{", encoding="utf-8")
+    assert client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 168000}).status_code == 202
+    done = finished(client, created["id"])
+    assert done["status"] == "failed"
+    assert done["error"] == "Calibration round stopped by an unexpected error; the local diagnostics log has where"
+    assert done["error_zh"] == "校準輪次因未預期的錯誤而停止；發生的位置記在本機的診斷 log"

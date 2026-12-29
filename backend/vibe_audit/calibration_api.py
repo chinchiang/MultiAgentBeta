@@ -10,9 +10,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from .benchmark import DEFAULT_BUDGET, DEFAULT_DATASET, BenchmarkError, load_dataset, run_benchmark, schedule
+from .diagnostics import note_failure
 from .domain import now
+from .messages import zh
 
 DATASETS = DEFAULT_DATASET.parent
+FAILED = "Calibration round stopped by an unexpected error; the local diagnostics log has where"
 
 
 class RoundInput(BaseModel):
@@ -68,9 +71,16 @@ def _execute(store, calibration_round, cancel):
         records.append(record)
         store.save_calibration_round(calibration_round)
 
-    report = run_benchmark(DATASETS / settings["dataset"], mode=settings["mode"], repetitions=settings["repetitions"],
-                           seed=settings["seed"], split=settings["split"], max_round_tokens=calibration_round["max_round_tokens"],
-                           cancel=cancel, on_record=follow)
+    try:
+        report = run_benchmark(DATASETS / settings["dataset"], mode=settings["mode"], repetitions=settings["repetitions"],
+                               seed=settings["seed"], split=settings["split"], max_round_tokens=calibration_round["max_round_tokens"],
+                               cancel=cancel, on_record=follow)
+    except Exception as exc:
+        # The record keeps fixed words; the exception's type and where it came from go to this machine's log only.
+        note_failure(f"calibration round {calibration_round['id']}", exc)
+        calibration_round.update(status="failed", error=FAILED, error_zh=zh(FAILED))
+        store.save_calibration_round(calibration_round)
+        return
     calibration_round["records"] = report["records"]
     # The records are kept once, beside the report; an export puts them back where the CLI writes them.
     calibration_round["report"] = {key: value for key, value in report.items() if key != "records"}
