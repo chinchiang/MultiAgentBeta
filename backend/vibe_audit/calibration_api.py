@@ -211,6 +211,10 @@ def calibration_router(store, engine, *, session):
                 raise HTTPException(404, "Calibration round not found")
             if found["status"] != "created":
                 raise HTTPException(409, "Calibration round already started")
+            # One round at a time, so its token limit is the only thing spending against the confirmed budget.
+            others = await asyncio.to_thread(store.calibration_rounds)
+            if any(other["status"] in {"starting", "running"} for other in others if other["id"] != round_id):
+                raise HTTPException(409, "Another calibration round is running")
             found["status"] = "starting"
             await asyncio.to_thread(store.save_calibration_round, found)
         if found["settings"]["mode"] == "live":
@@ -239,6 +243,15 @@ def calibration_router(store, engine, *, session):
         cancel = threading.Event()
         tasks[round_id] = (asyncio.create_task(asyncio.to_thread(_execute, store, found, cancel, engine.model_port)), cancel)
         return started
+
+    @router.post("/{round_id}/cancel", status_code=202)
+    async def cancel(round_id: str):
+        """Start no further job; the one in progress runs to its end, and the round then ends incomplete."""
+        running = tasks.get(round_id)
+        if running is None or running[0].done():
+            raise HTTPException(409, "Calibration round is not running")
+        running[1].set()
+        return {"id": round_id, "cancel_requested": True}
 
     @router.get("")
     async def rounds():

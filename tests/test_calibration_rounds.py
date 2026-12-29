@@ -305,3 +305,60 @@ def test_a_live_round_whose_probe_breaks_ends_failed_instead_of_hanging_as_start
     after = client.get(f"/api/calibration-rounds/{created['id']}").json()
     assert after["status"] == "failed"
     assert after["error"] == "Calibration round stopped by an unexpected error; the local diagnostics log has where"
+
+
+def held_port(client):
+    """A port that answers the three probes at once, then holds the round's first step until the test lets it go."""
+    import asyncio
+    import threading
+    from fakes import FakePort, answer_with
+    gate, asked = threading.Event(), []
+    async def answer(profile, messages, schema):
+        asked.append(profile["id"])
+        if len(asked) > 3:
+            await asyncio.to_thread(gate.wait, 10)
+        return answer_with({"finding_ids": ["ast:eval:app.py:2"], "rationale": "Fake port answer, not a real model result"}, tokens=11)
+    client.app.state.engine.model_port = FakePort(answer=answer)
+    return gate, asked
+
+
+def running_round(client, models):
+    """A live round started and held on its first job's step."""
+    gate, asked = held_port(client)
+    created = client.post("/api/calibration-rounds", json=live_round(models)).json()
+    assert client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 1680000}).status_code == 202
+    deadline = time.monotonic() + 10
+    while len(asked) < 4 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return created["id"], gate
+
+
+def test_a_cancelled_round_finishes_the_job_it_is_in_and_starts_no_other(client):
+    round_id, gate = running_round(client, saved_models(client))
+    try:
+        response = client.post(f"/api/calibration-rounds/{round_id}/cancel")
+    finally:
+        gate.set()
+    assert response.status_code == 202, response.text
+    done = finished(client, round_id)
+    # The round was held on single_b's only step: that job completes, the other 13 never start.
+    assert done["status"] == "incomplete"
+    assert done["records"][0]["status"] == "completed"
+    assert [r["issues"] == ["Round cancelled"] for r in done["records"]] == [False] + [True] * 13
+    assert client.post(f"/api/calibration-rounds/{round_id}/cancel").status_code == 409
+
+
+def test_one_calibration_round_runs_at_a_time(client):
+    models = saved_models(client)
+    first, gate = running_round(client, models)
+    try:
+        second = client.post("/api/calibration-rounds", json=live_round(models)).json()
+        refused = client.post(f"/api/calibration-rounds/{second['id']}/start", json={"confirmed_max_round_tokens": 1680000})
+        assert refused.status_code == 409 and refused.json()["detail"] == "Another calibration round is running"
+        assert client.get(f"/api/calibration-rounds/{second['id']}").json()["status"] == "created"
+    finally:
+        gate.set()
+    assert finished(client, first)["status"] == "completed"
+    # Once the first has ended, the second may start.
+    assert client.post(f"/api/calibration-rounds/{second['id']}/start", json={"confirmed_max_round_tokens": 1680000}).status_code == 202
+    finished(client, second["id"])
