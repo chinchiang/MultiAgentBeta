@@ -362,3 +362,88 @@ def test_one_calibration_round_runs_at_a_time(client):
     # Once the first has ended, the second may start.
     assert client.post(f"/api/calibration-rounds/{second['id']}/start", json={"confirmed_max_round_tokens": 1680000}).status_code == 202
     finished(client, second["id"])
+
+
+def test_a_round_left_running_by_a_restart_ends_incomplete_and_lets_the_next_one_start(client, tmp_path):
+    round_id, gate = running_round(client, saved_models(client))
+    try:
+        # A second controller on the same data directory stands in for the one that restarts; the first one's run
+        # is still held on its first job's step, as a process that died mid-round would have left it.
+        restarted = create_app(tmp_path, testing=True)
+        with TestClient(restarted) as again:
+            again.headers["X-CSRF-Token"] = again.get(
+                "/api/session", headers={"X-VibeAudit-Token": restarted.state.session_token}).json()["csrf_token"]
+            after = again.get(f"/api/calibration-rounds/{round_id}").json()
+            assert after["status"] == "incomplete"
+            assert after["error"] == "Controller restarted during the calibration round; start a new round"
+            assert after["error_zh"] == "控制器在校準輪次進行中重新啟動；請開始新的一輪"
+            # The three probes answered 11 tokens each and no job ended, so 33 is what is known; the job held at the
+            # restart may have spent more that was never recorded.
+            assert after["usage"] == {"tokens": 33, "tokens_known": False}
+            # Nothing is running any more, so a new round may start.
+            created = again.post("/api/calibration-rounds", json=SYNTHETIC).json()
+            assert again.post(f"/api/calibration-rounds/{created['id']}/start",
+                              json={"confirmed_max_round_tokens": 168000}).status_code == 202
+            assert finished(again, created["id"])["status"] == "completed"
+    finally:
+        gate.set()
+
+
+def test_a_round_left_probing_by_a_restart_ends_incomplete_too(client, tmp_path):
+    import asyncio
+    import threading
+    from fakes import FakePort, answer_with
+    gate, asked = threading.Event(), []
+    async def answer(profile, messages, schema):
+        asked.append(profile["id"])
+        await asyncio.to_thread(gate.wait, 10)
+        return answer_with({"finding_ids": [], "rationale": "Fake port answer, not a real model result"}, tokens=11)
+    client.app.state.engine.model_port = FakePort(answer=answer)
+    created = client.post("/api/calibration-rounds", json=live_round(saved_models(client))).json()
+    # The start request waits on its probes, so it is sent from a thread of its own.
+    sending = threading.Thread(target=client.post, args=(f"/api/calibration-rounds/{created['id']}/start",),
+                               kwargs={"json": {"confirmed_max_round_tokens": 1680000}})
+    sending.start()
+    try:
+        deadline = time.monotonic() + 10
+        while not asked and time.monotonic() < deadline:
+            time.sleep(0.01)
+        restarted = create_app(tmp_path, testing=True)
+        with TestClient(restarted) as again:
+            again.headers["X-CSRF-Token"] = again.get(
+                "/api/session", headers={"X-VibeAudit-Token": restarted.state.session_token}).json()["csrf_token"]
+            after = again.get(f"/api/calibration-rounds/{created['id']}").json()
+            assert after["status"] == "incomplete"
+            # No probe had answered, so nothing is known to be charged, and the probe in flight may have spent some.
+            assert after["usage"] == {"tokens": 0, "tokens_known": False}
+    finally:
+        gate.set()
+        sending.join(20)
+
+
+def operator(app):
+    """A client of app with the operator's session and CSRF token; the caller enters and exits it."""
+    client = TestClient(app)
+    client.__enter__()
+    client.headers["X-CSRF-Token"] = client.get(
+        "/api/session", headers={"X-VibeAudit-Token": app.state.session_token}).json()["csrf_token"]
+    return client
+
+
+def test_a_console_shut_down_mid_round_stops_it_and_saves_it_before_closing(tmp_path):
+    import threading
+    first = operator(create_app(tmp_path, testing=True))
+    round_id, gate = running_round(first, saved_models(first))
+    # The held step is let go only after shutdown has begun, so the round is still in its first job when it is asked
+    # to stop; a shutdown that closed the store under it would crash the process instead.
+    threading.Timer(1.0, gate.set).start()
+    first.__exit__(None, None, None)
+    again = operator(create_app(tmp_path, testing=True))
+    try:
+        after = again.get(f"/api/calibration-rounds/{round_id}").json()
+        # Stopped as a cancel stops it: single_b's job completes, the other 13 never start, and all of it is known.
+        assert after["status"] == "incomplete" and "error" not in after
+        assert [r["issues"] == ["Round cancelled"] for r in after["records"]] == [False] + [True] * 13
+        assert after["usage"]["tokens"] > 33 and "tokens_known" not in after["usage"]
+    finally:
+        again.__exit__(None, None, None)

@@ -5,6 +5,7 @@ import asyncio
 import copy
 import threading
 import uuid
+from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -28,6 +29,7 @@ PROBE_FAILED = "A model did not answer the probe, so the round was not started"
 PROBE = ("Probe before a calibration round: audit the provided code for security issues. Use stable issue locators from the "
          "input's issue_id_convention. Never claim to execute tools or reproduce vulnerabilities.")
 FAILED = "Calibration round stopped by an unexpected error; the local diagnostics log has where"
+RESTARTED = "Controller restarted during the calibration round; start a new round"
 
 
 class RoundInput(BaseModel):
@@ -181,10 +183,33 @@ def _execute(store, calibration_round, cancel, port):
     store.save_calibration_round(calibration_round)
 
 
+def _restarted(store):
+    """Close the rounds a stopped controller left starting or running: their runs ended with it. What their records
+    hold is known; a probe or job in progress at the stop may have spent more, which was never recorded."""
+    for left in store.calibration_rounds():
+        if left["status"] in {"starting", "running"}:
+            left.update(status="incomplete", error=RESTARTED, error_zh=zh(RESTARTED),
+                        usage={**_charged(left), "tokens_known": False})
+            store.save_calibration_round(left)
+
+
 def calibration_router(store, engine, *, session):
     """session: the dependency that proves the local session and CSRF token. Every route here is the operator's;
     ADR 0001 gives a reviewer session no route it does not name."""
-    router = APIRouter(prefix="/api/calibration-rounds", dependencies=[Depends(session)])
+    tasks = {}
+
+    @asynccontextmanager
+    async def shutdown(app):
+        yield
+        # A round still running is stopped as a cancel stops it, and saved, before the app closes the store under it:
+        # FastAPI nests an included router's lifespan inside the app's, so this ends first.
+        for _task, cancel in tasks.values():
+            cancel.set()
+        await asyncio.gather(*(task for task, _cancel in tasks.values()), return_exceptions=True)
+
+    router = APIRouter(prefix="/api/calibration-rounds", dependencies=[Depends(session)], lifespan=shutdown)
+    # The engine has claimed this data's controller by now, so no other process is running these rounds.
+    _restarted(store)
 
     @router.get("/datasets")
     async def datasets():
@@ -198,7 +223,6 @@ def calibration_router(store, engine, *, session):
         await asyncio.to_thread(store.save_calibration_round, created)
         return created
 
-    tasks = {}
     # Checking that a round is still created and marking it as starting happen under one lock, so two starts sent at
     # once cannot both pass the check and probe, and pay for, the same round twice.
     starting = asyncio.Lock()
