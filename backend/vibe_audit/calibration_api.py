@@ -158,7 +158,7 @@ def _charged(calibration_round):
     return {"tokens": calibration_round.get("probe_tokens", 0) + sum(r["usage"]["tokens"] for r in calibration_round.get("records", []))}
 
 
-def _execute(save, calibration_round, cancel, port):
+def _run_round(save, calibration_round, cancel, port):
     """Run a started round to its end, saving each job's record as it finishes and the report once the round stops.
     A live round asks with the profiles it copied, under its own data policy, through the port it was probed with.
     save(round) stores the round and wakes its event streams."""
@@ -225,7 +225,7 @@ class _Wakes:
                 pass  # The loop has closed; its stream is gone.
 
 
-def _restarted(store):
+def _close_interrupted(store):
     """Close the rounds a stopped controller left starting or running: their runs ended with it. What their records
     hold is known; a probe or job in progress at the stop may have spent more, which was never recorded."""
     for left in store.calibration_rounds():
@@ -259,7 +259,7 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
 
     router = APIRouter(prefix="/api/calibration-rounds", dependencies=[Depends(session)], lifespan=shutdown)
     # The engine has claimed this data's controller by now, so no other process is running these rounds.
-    _restarted(store)
+    _close_interrupted(store)
 
     @router.get("/datasets")
     async def datasets():
@@ -315,7 +315,7 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
         # The background run changes found as it goes; the response is the round as it was when it started.
         started = copy.deepcopy(found)
         cancel = threading.Event()
-        tasks[round_id] = (asyncio.create_task(asyncio.to_thread(_execute, save, found, cancel, engine.model_port)), cancel)
+        tasks[round_id] = (asyncio.create_task(asyncio.to_thread(_run_round, save, found, cancel, engine.model_port)), cancel)
         return started
 
     @router.post("/{round_id}/cancel", status_code=202)
