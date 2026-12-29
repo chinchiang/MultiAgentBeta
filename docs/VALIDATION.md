@@ -18,7 +18,7 @@
   - 原本計畫的第二輪是 v7b（a = GLM，c = `muse`），但 run22 用掉 285,326 tokens 之後，剩下的預算不夠再跑一輪以 GLM 當 a 的設定，所以改跑 v7c。
   - temperature：GLM 沿用 v3，沒有寫，所以是預設值 0；其他模型都不送。
 - **用量**：兩輪共 157 次模型呼叫，引擎記帳 494,334 tokens。開跑前用正式的 schema 試探了四個模型，另外用了 10,656 tokens，不算在記帳內。
-  - a 負責 single_a、same_model_repeat 與 debate 的仲裁，共 42 步，所以 a 的每步用量決定了整輪用量。
+  - 每個樣本的每次重複中，a 負責 7 步：single_a 1 步、same_model_repeat 3 步、異質組 1 步，以及 debate 的初審與仲裁各 1 步。2 個樣本各重複 3 次，所以每輪 78 步中有 42 步是 a，a 的每步用量左右了整輪用量。
   - GLM 每步約 4,900 tokens，`muse` 約 3,500，所以 run22 比 run16、run17（11.5 萬～12.4 萬）多一倍以上。
 
 | 輪次 | 程式 | 設定 | 完成 | 呼叫 | tokens | 牆鐘 |
@@ -431,7 +431,7 @@ Two more runs (run22, run23) follow the previous section, 42 jobs each, with the
   - The planned second run was v7b (a = GLM, c = `muse`). After run22 used 285,326 tokens, the budget left could not hold another run with GLM as a, so v7c ran instead.
   - Temperature: GLM, as in v3, sets none and so runs at the default 0; no other model is sent one.
 - **Usage**: 157 model calls and 494,334 engine-charged tokens over the two runs. Probing the four models with the formal schema before the runs used another 10,656 tokens, not in the charged total.
-  - a answers single_a, same_model_repeat and debate's arbitration, 42 steps, so a's per-step usage sets the run's.
+  - In each repetition of each sample a answers 7 steps: 1 in single_a, 3 in same_model_repeat, 1 in the heterogeneous arm, and debate's initial review and arbitration, 1 each. With 2 samples repeated 3 times, a answers 42 of each run's 78 steps, so its per-step usage drives the run's.
   - GLM used about 4,900 tokens a step and `muse` about 3,500, so run22 used more than twice run16 and run17 (115,000–124,000).
 
 | Run | Code | Config | Completed | Calls | Tokens | Wall clock |
