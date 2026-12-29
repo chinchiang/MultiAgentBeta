@@ -10,9 +10,9 @@ python -m vibe_audit.benchmark --mode local_tools --output benchmarks/results-lo
 
 `synthetic` 排程中的每個輸出皆來自預先指定的 fixture。`local_tools` 真的對 fixture 的 Python 文字執行標準函式庫 AST 分析，不執行程式碼、HTTP、模型或 shell；它只偵測 eval／exec 呼叫，是狹窄的傳統靜態基線，不能冒稱 Semgrep 或完整 SAST。其他模型組均產生明確 blocked 紀錄。`live` 已有可執行 provider 與工具注入介面，缺少明確 profile／policy 時才 blocked；沒有使用真實金鑰驗證效果。
 
-## 比較組與預算
+## 組別與預算
 
-七組：傳統工具、單模型 A／B／C、同模型 A 三次、三模型獨立審查、三模型初審後一次 debate。A／B／C 是合成角色，沒有假稱 Claude、GPT 或 Nemotron。
+七個組別：傳統工具、單模型 A／B／C、同模型 A 三次、三模型獨立審查、三模型初審後一次 debate。A／B／C 是合成角色，沒有假稱 Claude、GPT 或 Nemotron。
 
 每個 project/sample/repetition 下七組使用相同 token、牆鐘時間、請求與模型呼叫上限，並以固定種子打散組別順序。三人組不能取得三倍總預算。單次步驟均分組別上限；debate 的額外一輪也占用同一總預算。這是相同預算上限，不保證實際花費相同。傳統工具合理地使用零模型 token。
 

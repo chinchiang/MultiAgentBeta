@@ -2,6 +2,13 @@
 
 這份用語表收錄本專案特有的概念，讓程式、文件與討論用同一套詞。一般的程式設計概念不收；用語碰到時再加。
 
+## 評估
+
+**評估（run）**：
+操作者對一個目標發起的一次資安評估：依序走過七個階段，每個階段結束時由程式閘門判定能否繼續，最後產出發現、證據與報告。live 評估會送出真模型呼叫與送往目標的請求；示範評估用合成審查與程序內的 fixture。
+程式裡：`workflow.py` 的 LangGraph 圖；store 裡的 run，API 是 `/api/runs`。
+_避免_：scan、job（job 是評估裡一個案例的一次執行）、校準輪次（那是 benchmark 的一次執行）
+
 ## 模型回答
 
 **模型回答（model answer）**：
@@ -75,6 +82,21 @@ benchmark 的一次執行：用固定的資料集、split、seed 與重複次數
 程式裡：`benchmark.py` 的 `run_live_benchmark()`（live）與 `run_benchmark()`（synthetic、local_tools）；已記錄的輪次在 real-model-acceptance-2026-10-11.json 的 `benchmark_calibration_runs`。
 _避免_：run（評估的 run）、benchmark run、校準 run
 
+**組別（arm）**：
+校準輪次裡回答樣本的一種方式，共七種：traditional（只用工具，預設是內建的 AST）、single_a／single_b／single_c（單一模型）、same_model_repeat（a 獨立回答三次）、heterogeneous_independent（a、b、c 各答一次，取聯集），以及 debate（a、b、c 初審後由 a 仲裁）。同一輪的每個組別，拿到相同的樣本、工具情境與每個工作的預算。
+程式裡：`benchmark.py` 的 `ARMS` 與 `arm_steps()`。
+_避免_：比較組、比較臂、strategy
+
+**gold**：
+資料集為每個樣本標註的答案：`positive_ids` 是真的漏洞，`negative_ids` 是誘餌。校準輪次以它計分：回報 positive 算命中，回報誘餌算誤報；gold 沒有標註的 ID 要等盲審裁定，裁定前那筆紀錄沒有 precision。
+程式裡：樣本的 `gold`；正式 gold 要符合的條件見 `benchmarks/README.md`。
+_避免_：ground truth、標準答案、answer key
+
+**誘餌（decoy）**：
+gold 標成 negative 的位置：看起來像漏洞、其實不是，用來量模型會不會誤報。
+程式裡：`gold.negative_ids`。
+_避免_：單獨寫 negative（只是欄位名）、陷阱、誤報（誤報是回報誘餌的結果，不是誘餌本身）
+
 ## 發行
 
 **建置來源證明（build provenance）**：
@@ -87,6 +109,13 @@ _避免_：單獨寫 provenance（另指觀測的 `provenance` 欄位，記錄�
 # Vibe Audit glossary — 0.2.3
 
 This glossary holds the concepts specific to this project, so the code, the documents and discussion use the same words. General programming concepts stay out; terms are added as they come up.
+
+## Assessments
+
+**Run**:
+One security assessment the operator starts against a target: it goes through the seven stages in order, a code gate deciding at the end of each whether it may continue, and ends with findings, evidence and a report. A live run sends real model calls and requests to the target; a demo run uses synthetic reviews and in-process fixtures.
+In the code: the LangGraph graph in `workflow.py`; a run in the store, with the API at `/api/runs`.
+_Avoid_: scan, job (one execution of one case within a run), calibration round (one execution of the benchmark)
 
 ## Model answers
 
@@ -160,6 +189,21 @@ _Avoid_: event polling, SSE loop
 One execution of the benchmark: every arm answers every sample of a fixed dataset, split, seed and repetition count, scored against the dataset's gold. It calibrates the budget, the dataset and the model combination rather than assessing a target, and belongs to no assessment run. The existing round names (run6 to run23) and the field name `benchmark_calibration_runs` are identifiers and stay as they are; only prose calls it a calibration round.
 In the code: `run_live_benchmark()` (live) and `run_benchmark()` (synthetic, local_tools) in `benchmark.py`; recorded rounds are in `benchmark_calibration_runs` of real-model-acceptance-2026-10-11.json.
 _Avoid_: run (an assessment's run), benchmark run, calibration run
+
+**Arm**:
+One way of answering a calibration round's samples, of seven: traditional (the tool only, by default the built-in AST), single_a/single_b/single_c (one model), same_model_repeat (a answers independently three times), heterogeneous_independent (a, b and c answer once each, taking the union), and debate (a, b and c review first, then a arbitrates). Every arm of one round gets the same samples, tool context and per-job budget.
+In the code: `ARMS` and `arm_steps()` in `benchmark.py`.
+_Avoid_: comparison group, strategy
+
+**Gold**:
+The answers a dataset labels for each sample: `positive_ids` are true issues and `negative_ids` are decoys. A calibration round scores against it: reporting a positive is a hit and reporting a decoy a false positive; an ID the gold does not label waits for blind review, and until then the record has no precision.
+In the code: a sample's `gold`; what formal gold must meet is in `benchmarks/README.md`.
+_Avoid_: ground truth, answer key
+
+**Decoy**:
+A location the gold labels negative: it looks like an issue but is not, and measures whether a model reports false positives.
+In the code: `gold.negative_ids`.
+_Avoid_: bare negative (only the field name), trap, false positive (that is the result of reporting a decoy, not the decoy itself)
 
 ## Releases
 
