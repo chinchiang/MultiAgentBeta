@@ -1,4 +1,8 @@
 import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -306,3 +310,37 @@ def test_one_reviewer_plus_an_idle_arbiter_is_not_two_reviews(tmp_path):
     updated, _, _ = apply_adjudications(dataset, records, [alice, _adjudication(tmp_path, "bob", worksheet, full)], [idle])
     # Everyone agreed, so the arbiter decided nothing and is not recorded as a reviewer.
     assert all("carol" not in s["gold"]["reviewers"] for p in updated["projects"] for s in p["samples"])
+
+
+def test_applying_decisions_to_a_live_round_keeps_why_the_jobs_it_never_started_did_not_run(tmp_path):
+    from fakes import FakePort, answer_with
+    def sample(sid):
+        return {"id": sid, "input": {"files": [{"path": "app.py", "content": "eval(user_input)\n"}]},
+                "gold": {"positive_ids": ["ast:eval:app.py:1"], "negative_ids": [f"{sid}:neg"], "human_reviewed": True,
+                         "reviewers": ["R1", "R2"], "oracle_verified": True, "oracle_evidence": [f"advisory:{sid}"], "synthetic": False},
+                "responses": {}}
+    dataset = {"id": "stopped-live", "version": "1", "synthetic": False, "description": "A live round stopped after its first job",
+               "projects": [{"id": "proj", "family": "fam", "split": "test", "samples": [sample("alpha"), sample("beta")]}]}
+    (tmp_path / "dataset.json").write_text(json.dumps(dataset), encoding="utf-8")
+    profiles = {alias: {"id": "reviewer-" + alias, "role": "reviewer", "provider": "openai_compatible", "model_id": "test-" + alias,
+                        "family": "family-" + alias, "endpoint": "http://127.0.0.1:9999/v1", "credential_env": "", "temperature": 0,
+                        "max_output_tokens": 1000} for alias in "abc"}
+    port = FakePort(answer=lambda profile, messages, schema: answer_with(
+        {"finding_ids": ["ast:eval:app.py:1"], "rationale": "Fake port answer, not a real model result"}, tokens=10))
+    # Each job is allocated 400000, so only the first job starts; the rest of alpha shares its tool context, beta's never ran.
+    run_benchmark(dataset_path=tmp_path / "dataset.json", output_dir=tmp_path / "round", mode="live", repetitions=1, profiles=profiles,
+                  model_policy={"data_policy": "local_only", "allowed_model_origins": []},
+                  budget={"max_tokens": 400000, "max_seconds": 60, "max_requests": 12, "max_model_calls": 8},
+                  model_port=port, max_round_tokens=400000)
+    records = [json.loads(line) for line in (tmp_path / "round" / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+    worksheet = build_worksheet(load_dataset(tmp_path / "dataset.json"), records)
+    reviewers = [_adjudication(tmp_path, name, worksheet, []) for name in ("R1", "R2")]
+    root = Path(__file__).resolve().parents[1]
+    subprocess.run([sys.executable, "-m", "vibe_audit.benchmark_matching", "apply", "--dataset", str(tmp_path / "dataset.json"),
+                    "--results", str(tmp_path / "round" / "results.jsonl"), "--reviewer", str(reviewers[0]), "--reviewer", str(reviewers[1]),
+                    "--output-dir", str(tmp_path / "applied")], cwd=root, env=os.environ | {"PYTHONPATH": str(root / "backend")},
+                   capture_output=True, text=True, check=True)
+    applied = [json.loads(line) for line in (tmp_path / "applied" / "results-adjudicated.jsonl").read_text(encoding="utf-8").splitlines()]
+    stopped = [row for row in applied if row["issues"] == ["Round token limit reached"]]
+    assert len(stopped) == 13
+    assert {row["limitation"] for row in stopped} == {"Not started: Round token limit reached"}

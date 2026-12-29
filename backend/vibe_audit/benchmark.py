@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import copy
 import ast
 import hashlib
 import json
@@ -157,6 +158,12 @@ def compute_metrics(final_ids, reproduced_ids, independent_reviews, gold, comple
             "completion": int(completed)}
 
 
+def _gold_eligible(gold):
+    """Whether a sample's gold can back efficacy metrics: real, reviewed by two people, and oracle verified with evidence."""
+    return (not gold["synthetic"] and gold["human_reviewed"] and len(set(gold["reviewers"])) >= 2 and gold["oracle_verified"]
+            and bool(gold["oracle_evidence"]))
+
+
 def run_job(job, sample, budget, mode):
     start = time.perf_counter()
     consumed = {"tokens": 0, "requests": 0, "model_calls": 0, "latency_seconds": 0.0}
@@ -200,7 +207,7 @@ def run_job(job, sample, budget, mode):
                              "simulated": mode == "synthetic"})
     completed = not issues and len(observations) == len(steps)
     gold = sample["gold"]
-    eligible = not gold["synthetic"] and gold["human_reviewed"] and len(set(gold["reviewers"])) >= 2 and gold["oracle_verified"] and bool(gold["oracle_evidence"])
+    eligible = _gold_eligible(gold)
     computed = compute_metrics(final, reproduced, reviews, gold, completed)
     real_model_arm = job["arm"] != "traditional" and mode != "synthetic"
     blocked = real_model_arm or all(o["response"]["status"] == "blocked" for o in observations)
@@ -269,21 +276,69 @@ def summarize(records):
             "inference": "No superiority or bias-reduction inference. Paired differences are descriptive; repeated samples are not independent projects."}
 
 
+def _check_round_limit(max_round_tokens):
+    """A round limit is None or a positive integer, like every budget limit."""
+    if max_round_tokens is not None and (type(max_round_tokens) is not int or max_round_tokens <= 0):
+        raise BenchmarkError("max_round_tokens must be a positive integer or None")
+
+
+def _stop_reason(cancel, records, budget, max_round_tokens):
+    """Why the round starts no more jobs, or None: it was cancelled, or one more job, charged its whole token
+    allocation, could take it past its limit."""
+    if cancel is not None and cancel.is_set():
+        return "Round cancelled"
+    if max_round_tokens is not None and sum(r["usage"]["tokens"] for r in records) + budget["max_tokens"] > max_round_tokens:
+        return "Round token limit reached"
+    return None
+
+
+def _unstarted(job, sample, budget, reason, *, simulated):
+    """A scheduled job the round stopped before it began: nothing asked, nothing charged, nothing scored."""
+    gold = sample["gold"]
+    eligible = _gold_eligible(gold)
+    return job | {"status": "blocked", "budget": budget.copy(),
+                  "usage": {"tokens": 0, "requests": 0, "model_calls": 0, "latency_seconds": 0.0}, "measured_wall_seconds": 0.0,
+                  "cost_usd": None, "observations": [], "finding_ids": [], "reproduced_ids": [], "metrics": None,
+                  "preview_metrics": None, "gold_eligible": eligible, "simulated": simulated, "issues": [reason],
+                  "limitation": "Not started: " + reason}
+
+
+def _report_record(on_record, record):
+    """Hand a finished job to the round's follower, if any. The follower gets its own copy, and one that fails or edits
+    what it is given must not change what the round scores."""
+    if on_record is None:
+        return
+    try:
+        on_record(copy.deepcopy(record))
+    except Exception:  # noqa: BLE001 (the follower only displays progress; the record is kept and scored regardless)
+        pass
+
+
 def run_benchmark(dataset_path=DEFAULT_DATASET, output_dir=None, *, mode="synthetic", repetitions=3, seed=731, split="test", budget=None,
-                  profiles=None, model_policy=None, tool_runner=None, model_runner=None, model_port=None):
+                  profiles=None, model_policy=None, tool_runner=None, model_runner=None, model_port=None, max_round_tokens=None, cancel=None, on_record=None):
     if mode not in {"synthetic", "local_tools", "live"}:
         raise BenchmarkError("Unknown benchmark mode")
+    _check_round_limit(max_round_tokens)
     if mode == "live":
         return asyncio.run(run_live_benchmark(dataset_path, output_dir, repetitions=repetitions, seed=seed, split=split,
                                              budget=budget, profiles=profiles, model_policy=model_policy,
-                                             tool_runner=tool_runner, model_runner=model_runner, model_port=model_port))
+                                             tool_runner=tool_runner, model_runner=model_runner, model_port=model_port,
+                                             max_round_tokens=max_round_tokens, cancel=cancel, on_record=on_record))
     budget = dict(DEFAULT_BUDGET if budget is None else budget)
     if set(budget) != set(DEFAULT_BUDGET) or any(not isinstance(v, int) or v <= 0 for v in budget.values()):
         raise BenchmarkError("All four positive integer budget limits are required")
     dataset = load_dataset(dataset_path)
     jobs = schedule(dataset, repetitions, seed, split)
     samples = {s["id"]: s for p in dataset["projects"] for s in p["samples"]}
-    records = [run_job(job, samples[job["sample_id"]], budget, mode) for job in jobs]
+    records = []
+    for job in jobs:
+        sample = samples[job["sample_id"]]
+        if stop := _stop_reason(cancel, records, budget, max_round_tokens):
+            record = _unstarted(job, sample, budget, stop, simulated=mode == "synthetic")
+        else:
+            record = run_job(job, sample, budget, mode)
+        records.append(record)
+        _report_record(on_record, record)
     report = {"schema_version": 1, "dataset_id": dataset["id"], "dataset_hash": _digest(dataset),
               "mode": mode, "seed": seed, "split": split, "repetitions": repetitions, "budget": budget,
               "protocol": "Identical per-arm caps; token/request/call/time budget divided evenly across steps, not multiplied by agent count. Actual spend may differ.",
@@ -516,7 +571,7 @@ async def _run_live_job(job, sample, context, budget, profiles, model_policy, mo
                              "response": response, "rationale": data.get("rationale") if data else None, "simulated": False})
     complete = not issues
     gold = sample["gold"]
-    eligible = not gold["synthetic"] and gold["human_reviewed"] and len(set(gold["reviewers"])) >= 2 and gold["oracle_verified"] and bool(gold["oracle_evidence"])
+    eligible = _gold_eligible(gold)
     reproduced = set(context["reproduced_ids"]) & final
     computed = compute_metrics(final, reproduced, reviews, gold, complete)
     # Static review itself cannot establish dynamic reproduction.
@@ -557,7 +612,8 @@ def _write_outputs(output_dir, report, records):
 
 
 async def run_live_benchmark(dataset_path=DEFAULT_DATASET, output_dir=None, *, repetitions=3, seed=731, split="test", budget=None,
-                             profiles=None, model_policy=None, tool_runner=None, model_runner=None, model_port=None):
+                             profiles=None, model_policy=None, tool_runner=None, model_runner=None, model_port=None,
+                             max_round_tokens=None, cancel=None, on_record=None):
     """Execute authorized real model strategies with injected, trusted async tool/model runners.
 
     tool_runner(input_data, budget) -> BENCHMARK_OBSERVATION_SCHEMA.
@@ -565,6 +621,7 @@ async def run_live_benchmark(dataset_path=DEFAULT_DATASET, output_dir=None, *, r
     through model_port (LiteLLMPort unless given).
     Callbacks are host configuration, never imported from data or model output.
     """
+    _check_round_limit(max_round_tokens)
     budget = _live_budget(budget)
     profiles = _live_profiles(profiles)
     model_policy = dict(model_policy or {})
@@ -580,9 +637,17 @@ async def run_live_benchmark(dataset_path=DEFAULT_DATASET, output_dir=None, *, r
     contexts, records = {}, []
     for job in jobs:
         sample = samples[job["sample_id"]]
-        if job["pair_id"] not in contexts:
-            contexts[job["pair_id"]] = await _tool_context(tool_runner, sample, budget)
-        records.append(await _run_live_job(job, sample, contexts[job["pair_id"]], budget, profiles, model_policy, model_runner))
+        # Checked before the shared tool context, so a sample the round never reaches runs no tool either.
+        if stop := _stop_reason(cancel, records, budget, max_round_tokens):
+            # A live record names the tool context its pair shares; one that never ran has none to name.
+            shared = contexts.get(job["pair_id"])
+            record = _unstarted(job, sample, budget, stop, simulated=False) | {"tool_context_hash": None if shared is None else _digest(shared)}
+        else:
+            if job["pair_id"] not in contexts:
+                contexts[job["pair_id"]] = await _tool_context(tool_runner, sample, budget)
+            record = await _run_live_job(job, sample, contexts[job["pair_id"]], budget, profiles, model_policy, model_runner)
+        records.append(record)
+        _report_record(on_record, record)
     report = _live_report(dataset, jobs, records, contexts, seed=seed, split=split, repetitions=repetitions, budget=budget, profiles=profiles, model_policy=model_policy)
     if output_dir is not None:
         _write_outputs(output_dir, report, records)
@@ -597,11 +662,13 @@ def main():
     parser.add_argument("--seed", type=int, default=731)
     parser.add_argument("--split", choices=["train", "validation", "test"], default="test")
     parser.add_argument("--config", type=Path, help="Live JSON with profiles {a,b,c} and model_policy; environment variable names only, never keys")
+    parser.add_argument("--max-round-tokens", type=int, help="Start no job that, charged its whole token allocation, could take the round past this total")
     args = parser.parse_args()
     config = json.loads(args.config.read_text(encoding="utf-8")) if args.config else {}
     if set(config) - {"profiles", "model_policy"}:
         raise BenchmarkError("Unknown live config fields")
-    result = run_benchmark(args.dataset, args.output, mode=args.mode, repetitions=args.repetitions, seed=args.seed, split=args.split, **config)
+    result = run_benchmark(args.dataset, args.output, mode=args.mode, repetitions=args.repetitions, seed=args.seed, split=args.split,
+                           max_round_tokens=args.max_round_tokens, **config)
     print(json.dumps({"status": result["status"], "efficacy_status": result["efficacy_status"], "jobs": len(result["records"]), "mode": args.mode}))
 
 

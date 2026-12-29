@@ -14,7 +14,7 @@ from pathlib import Path
 
 from jsonschema import validate
 
-from .benchmark import DEFAULT_DATASET, BenchmarkError, _digest, compute_metrics, summarize
+from .benchmark import DEFAULT_DATASET, BenchmarkError, _digest, _gold_eligible, compute_metrics, summarize
 from .schemas import BENCHMARK_DATASET_SCHEMA, MATCHING_ADJUDICATION_SCHEMA, MATCHING_WORKSHEET_SCHEMA
 
 VERDICTS = ("matches_positive", "matches_negative", "new_positive", "not_a_vulnerability")
@@ -210,18 +210,20 @@ def _recompute(record, gold, mode, aliases=None):
     completed = record["status"] == "completed"
     computed = compute_metrics(set(final), set(reproduced), reviews, gold, completed, aliases)
     # Live runs with no tool-side reproduction must keep "not attempted" (null), not 0.0.
-    if record.get("tool_context_hash") is not None and not reproduced:
+    if "tool_context_hash" in record and not reproduced:
         computed["reproduce_rate"] = None
-    eligible = (not gold["synthetic"] and gold["human_reviewed"] and len(set(gold["reviewers"])) >= 2
-                and gold["oracle_verified"] and bool(gold["oracle_evidence"]))
+    eligible = _gold_eligible(gold)
     updated = dict(record)
-    if record.get("tool_context_hash") is not None:
+    # A job the round never started keeps the reason it gives; "unfinished" would claim it ran.
+    unstarted = record["status"] == "blocked" and not record["observations"]
+    if "tool_context_hash" in record:
         blocked = record["status"] == "blocked"
         valid = eligible and completed
         updated["metrics"] = computed if valid else None
         updated["preview_metrics"] = computed if not blocked else None
         updated["gold_eligible"] = eligible
-        updated["limitation"] = None if valid else "Unfinished run; partial findings are not scored" if eligible else record["limitation"]
+        updated["limitation"] = (None if valid else record["limitation"] if unstarted
+                                 else "Unfinished run; partial findings are not scored" if eligible else record["limitation"])
     else:
         blocked = record["status"] == "blocked"
         valid = eligible and mode != "synthetic" and not blocked and completed
@@ -250,7 +252,8 @@ def build_report(report, dataset, updated_records, matching_record):
 
 
 def _infer_mode(records):
-    if any(record.get("tool_context_hash") is not None for record in records):
+    # Every live record carries the key; a job the round never started names no tool context (None).
+    if any("tool_context_hash" in record for record in records):
         return "live"
     return "local_tools" if any(not record["simulated"] for record in records) else "synthetic"
 

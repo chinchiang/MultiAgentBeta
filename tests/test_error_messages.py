@@ -157,6 +157,11 @@ def test_chinese_wording_is_chinese_and_every_entry_is_used():
     assert not any(c in chinese for chinese in ZH.values() for c in "们这个对说为时问进"), "use Traditional Chinese"
 
 
+def test_why_a_calibration_round_left_a_job_unstarted_reads_in_chinese():
+    assert zh("Not started: Round cancelled") == "尚未開始：這一輪已取消"
+    assert zh("Not started: Round token limit reached") == "尚未開始：已達這一輪的 token 上限"
+
+
 def test_dynamic_messages_keep_their_values():
     assert zh("Automated threats without cases: T-001, T-002") == "自動化威脅沒有對應的案例：T-001, T-002"
     assert zh("Scanner resources are not pinned and verified: Isolated runtime unavailable") == "掃描器資源未經釘選與驗證：隔離執行環境無法使用"
