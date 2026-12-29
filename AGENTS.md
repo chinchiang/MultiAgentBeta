@@ -41,7 +41,7 @@ python -m pip install --require-hashes -r requirements.mutation.lock.txt && pyth
 
 - README.md、docs/ARCHITECTURE.md、IMPLEMENTATION.md、docs/VALIDATION.md、CODING_STANDARDS.md 等說明文件為中英雙語：中文段、`---`、英文段，兩段一起改、標題數對齊，文件標題的版本號等於 pyproject.toml（`tests/test_bilingual_docs.py` 檢查）。本檔只有中文，`CLAUDE.md` 只有一行 `@AGENTS.md`，專案規則一律寫在本檔。中文使用正體中文與臺灣慣用語。
 - 權威驗證在 `domain.py`、`contracts.py`、`policy.py` 與 `docs/run-input.schema.json`；文件要與它們一致。
-- `reanchor-doc-refs.py` 改寫行號參照後，逐一確認新的範圍仍涵蓋同一段程式碼：它只會平移範圍，被參照的區塊變長時不會延長。
+- `reanchor-doc-refs.py` 改寫行號參照後，逐一確認新的範圍仍涵蓋同一段程式碼：它只會平移範圍，被參照的區塊變長時不會延長。它也只追蹤文件內容和 merge base 相同的參照：同一個分支裡已經改寫過的參照，之後程式再移動時，`--check` 照樣通過，要自己用 `grep` 列出這些參照逐一核對。
 - `docs/sample-report.md` 由 `python scripts/render-sample-report.py` 依 `docs/sample-report.json` 產生（中文報告、`---`、英文報告）；內容改在 `docs/sample-report.json` 或報告產生器，產生器改了就重產。
 - JUnit 收據放進 docs/ 前先跑 `python scripts/redact-receipts.py`，再跑 `python scripts/summarize-validation.py`。
 - `/improve-codebase-architecture` 產生的架構報告與 `/handoff` 產生的交接檔放在 repo 根目錄的 `scratch/`（已列入 `.gitignore`），因為暫存目錄（temp）關機就會清掉。
