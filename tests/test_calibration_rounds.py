@@ -137,3 +137,22 @@ def test_a_live_round_states_its_data_policy(client):
     response = client.post("/api/calibration-rounds", json=body)
     assert response.status_code == 422
     assert response.json()["detail"] == "A live round needs an explicit data policy"
+
+
+def test_a_live_round_whose_model_fails_its_probe_does_not_start(client):
+    from fakes import answer_with
+    from vibe_audit.providers import ProviderError
+    def answer(profile, messages, schema):
+        if profile["model_id"] == "test-c":
+            # Refused before anything left, so c is charged nothing.
+            raise ProviderError("refused", code="provider_http_400", sent=False)
+        return answer_with({"finding_ids": [], "rationale": "Fake port answer, not a real model result"}, tokens=11)
+    from fakes import FakePort
+    client.app.state.engine.model_port = FakePort(answer=answer)
+    created = client.post("/api/calibration-rounds", json=live_round(saved_models(client))).json()
+    response = client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 1680000})
+    assert response.status_code == 409
+    assert {key: response.json()[key] for key in ("alias", "code")} == {"alias": "c", "code": "provider_http_400"}
+    after = client.get(f"/api/calibration-rounds/{created['id']}").json()
+    # a and b answered once each at 11 tokens; the probe's cost is the round's even though it never started.
+    assert after["status"] == "created" and after["probe_tokens"] == 22

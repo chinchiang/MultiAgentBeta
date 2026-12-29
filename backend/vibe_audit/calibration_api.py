@@ -7,9 +7,11 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from .benchmark import DEFAULT_BUDGET, DEFAULT_DATASET, BenchmarkError, _live_budget, load_dataset, run_benchmark, schedule
+from .benchmark import (DEFAULT_BUDGET, DEFAULT_DATASET, LIVE_STEP_TOKENS, MODEL_FINDINGS_SCHEMA, BenchmarkError, _live_budget,
+                        answers_runner, load_dataset, run_benchmark, schedule, traditional_ast)
 from .diagnostics import note_failure
 from .domain import now
 from .messages import zh
@@ -17,6 +19,9 @@ from .messages import zh
 DATASETS = DEFAULT_DATASET.parent
 DATA_POLICY = "A live round needs an explicit data policy"
 THREE_FAMILIES = "a, b and c must be three saved models of three different families"
+PROBE_FAILED = "A model did not answer the probe, so the round was not started"
+PROBE = ("Probe before a calibration round: audit the provided code for security issues. Use stable issue locators from the "
+         "input's issue_id_convention. Never claim to execute tools or reproduce vulnerabilities.")
 FAILED = "Calibration round stopped by an unexpected error; the local diagnostics log has where"
 
 
@@ -81,6 +86,27 @@ def _new_round(data: RoundInput, saved_models):
     return created | {"budget": budget, "jobs": len(jobs), "worst_case_tokens": len(jobs) * budget["max_tokens"]}
 
 
+async def _probe(calibration_round, port):
+    """Ask each of a, b and c one question of the round's own kind, through the port the round will send with: the
+    formal findings schema on the first sample of its split. The alias and code of the first that fails, or None, and
+    the tokens the probes were charged."""
+    from .providers import ProviderError
+    settings = calibration_round["settings"]
+    dataset = load_dataset(DATASETS / settings["dataset"])
+    sample = next(s for p in dataset["projects"] if p["split"] == settings["split"] for s in p["samples"])
+    payload = {"input": sample["input"], "tool_context": traditional_ast(sample["input"]), "peer_reviews": []}
+    policy = {"data_policy": settings["data_policy"], "allowed_model_origins": settings["allowed_model_origins"],
+              "max_tokens": LIVE_STEP_TOKENS, "max_model_calls": 2, "timeout_seconds": 180, "response_schema": MODEL_FINDINGS_SCHEMA}
+    runner, spent = answers_runner(port), 0
+    for alias in "abc":
+        try:
+            answered = await runner(calibration_round["profiles"][alias], PROBE, payload, policy)
+        except ProviderError as exc:
+            return {"alias": alias, "code": exc.code}, spent + int(exc.usage.get("tokens") or 0)
+        spent += int(answered["usage"].get("tokens") or 0)
+    return None, spent
+
+
 def _execute(store, calibration_round, cancel):
     """Run a started round to its end, saving each job's record as it finishes and the report once the round stops."""
     settings = calibration_round["settings"]
@@ -108,7 +134,7 @@ def _execute(store, calibration_round, cancel):
     store.save_calibration_round(calibration_round)
 
 
-def calibration_router(store, *, session):
+def calibration_router(store, engine, *, session):
     """session: the dependency that proves the local session and CSRF token. Every route here is the operator's;
     ADR 0001 gives a reviewer session no route it does not name."""
     router = APIRouter(prefix="/api/calibration-rounds", dependencies=[Depends(session)])
@@ -133,6 +159,12 @@ def calibration_router(store, *, session):
             raise HTTPException(404, "Calibration round not found")
         if found["status"] != "created":
             raise HTTPException(409, "Calibration round already started")
+        if found["settings"]["mode"] == "live":
+            failed, spent = await _probe(found, engine.model_port)
+            found["probe_tokens"] = found.get("probe_tokens", 0) + spent
+            if failed is not None:
+                await asyncio.to_thread(store.save_calibration_round, found)
+                return JSONResponse({"detail": PROBE_FAILED, "detail_zh": zh(PROBE_FAILED), **failed}, status_code=409)
         found.update(status="running", max_round_tokens=data.confirmed_max_round_tokens, records=[])
         await asyncio.to_thread(store.save_calibration_round, found)
         cancel = threading.Event()

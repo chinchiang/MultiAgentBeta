@@ -139,6 +139,7 @@ ZH = {
     "Calibration round already started": "這個校準輪次已經開始過",
     "a, b and c must be three saved models of three different families": "a、b、c 必須是三個已儲存、屬於三個不同家族的模型",
     "A live round needs an explicit data policy": "live 校準輪次必須明確指定資料政策",
+    "A model did not answer the probe, so the round was not started": "有模型沒有回答試探，所以校準輪次沒有開跑",
     "Calibration round stopped by an unexpected error; the local diagnostics log has where": "校準輪次因未預期的錯誤而停止；發生的位置記在本機的診斷 log",
     # workspace_api.py
     "Project ID mismatch": "專案 ID 不符",
