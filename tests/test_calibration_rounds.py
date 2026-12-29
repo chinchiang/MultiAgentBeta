@@ -1,5 +1,11 @@
-"""Calibration rounds through the console API: the benchmark run from the workbench, behind the operator's session."""
+"""Calibration rounds through the console API: the benchmark run from the workbench, behind the operator's session.
+
+Every test runs on SQLite and, when VIBEAUDIT_TEST_DATABASE_URL names a PostgreSQL server, on a database of its own
+there, since a test reads every round the store holds; without it the PostgreSQL cases skip."""
+import os
 import time
+import uuid
+from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,9 +19,38 @@ def private_store(monkeypatch):
     monkeypatch.delenv("VIBEAUDIT_DATABASE_URL", raising=False)
 
 
+@pytest.fixture(params=["sqlite", "postgres"])
+def database_url(request):
+    """None for SQLite in the data directory; for PostgreSQL, the URL of a database created for this test alone."""
+    if request.param == "sqlite":
+        yield None
+        return
+    service = os.getenv("VIBEAUDIT_TEST_DATABASE_URL")
+    if not service:
+        pytest.skip("Provide dedicated PostgreSQL integration database")
+    import psycopg
+    name = "calibration_test_" + uuid.uuid4().hex
+    with psycopg.connect(service, autocommit=True) as conn:
+        conn.execute(f'CREATE DATABASE "{name}" TEMPLATE template0 ENCODING \'UTF8\'')
+    yield urlunsplit(urlsplit(service)._replace(path="/" + name))
+    with psycopg.connect(service, autocommit=True) as conn:
+        conn.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
+
+
 @pytest.fixture
-def client(tmp_path):
-    app = create_app(tmp_path, testing=True)
+def new_app(tmp_path, database_url):
+    """A console on this test's data directory and database; called again, the console that restarts on them."""
+    def console():
+        app = create_app(tmp_path, database_url, testing=True)
+        # The case runs on the backend it is named for, never on SQLite in its place.
+        assert app.state.store.postgres is (database_url is not None)
+        return app
+    return console
+
+
+@pytest.fixture
+def client(new_app):
+    app = new_app()
     with TestClient(app) as client:
         csrf = client.get("/api/session", headers={"X-VibeAudit-Token": app.state.session_token}).json()["csrf_token"]
         client.headers["X-CSRF-Token"] = csrf
@@ -364,12 +399,12 @@ def test_one_calibration_round_runs_at_a_time(client):
     finished(client, second["id"])
 
 
-def test_a_round_left_running_by_a_restart_ends_incomplete_and_lets_the_next_one_start(client, tmp_path):
+def test_a_round_left_running_by_a_restart_ends_incomplete_and_lets_the_next_one_start(client, new_app):
     round_id, gate = running_round(client, saved_models(client))
     try:
         # A second controller on the same data directory stands in for the one that restarts; the first one's run
         # is still held on its first job's step, as a process that died mid-round would have left it.
-        restarted = create_app(tmp_path, testing=True)
+        restarted = new_app()
         with TestClient(restarted) as again:
             again.headers["X-CSRF-Token"] = again.get(
                 "/api/session", headers={"X-VibeAudit-Token": restarted.state.session_token}).json()["csrf_token"]
@@ -411,10 +446,10 @@ def probing_round(client):
     return created, gate, sending
 
 
-def test_a_round_left_probing_by_a_restart_ends_incomplete_too(client, tmp_path):
+def test_a_round_left_probing_by_a_restart_ends_incomplete_too(client, new_app):
     created, gate, sending = probing_round(client)
     try:
-        restarted = create_app(tmp_path, testing=True)
+        restarted = new_app()
         with TestClient(restarted) as again:
             again.headers["X-CSRF-Token"] = again.get(
                 "/api/session", headers={"X-VibeAudit-Token": restarted.state.session_token}).json()["csrf_token"]
@@ -436,15 +471,15 @@ def operator(app):
     return client
 
 
-def test_a_console_shut_down_mid_round_stops_it_and_saves_it_before_closing(tmp_path):
+def test_a_console_shut_down_mid_round_stops_it_and_saves_it_before_closing(new_app):
     import threading
-    first = operator(create_app(tmp_path, testing=True))
+    first = operator(new_app())
     round_id, gate = running_round(first, saved_models(first))
     # The held step is let go only after shutdown has begun, so the round is still in its first job when it is asked
     # to stop; a shutdown that closed the store under it would crash the process instead.
     threading.Timer(1.0, gate.set).start()
     first.__exit__(None, None, None)
-    again = operator(create_app(tmp_path, testing=True))
+    again = operator(new_app())
     try:
         after = again.get(f"/api/calibration-rounds/{round_id}").json()
         # Stopped as a cancel stops it: single_b's job completes, the other 13 never start, and all of it is known.
