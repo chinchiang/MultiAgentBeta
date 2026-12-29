@@ -367,7 +367,7 @@ def test_sqlite_monitor_rejects_feed_loss_and_flags_new_or_changed_advisories():
     check = tracker["sqlite_status"]
     data = {"sqlite3": {i: {"description": "SQLite FTS5", "releases": {
         "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
-    assert len(check(data)) == 7 and not any(row["review"] for row in check(data))
+    assert len(check(data)) == 9 and not any(row["review"] for row in check(data))
     item = next(iter(data["sqlite3"].values()))
     data["sqlite3"]["CVE-NEW"] = item
     assert any(row["review"] for row in check(data))
@@ -379,6 +379,20 @@ def test_sqlite_monitor_rejects_feed_loss_and_flags_new_or_changed_advisories():
         check(data)
     with pytest.raises(ValueError, match="Incomplete"):
         check({"sqlite3": {}})
+
+
+def test_the_runtime_lock_lists_every_watched_sqlite_advisory_as_the_monitor_reports_it():
+    # CVE-2026-161338 and CVE-2026-161339 are FTS5 use-after-frees in SQLite through 3.55.0; the self-built 3.55.0 is
+    # compiled without SQLITE_ENABLE_FTS5, so they are watched as the earlier FTS5 advisories are.
+    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
+    assert {"CVE-2026-161338", "CVE-2026-161339"} <= tracker["FTS5"]
+    data = {"sqlite3": {i: {"description": "SQLite FTS5" if i in tracker["FTS5"] else "SQLite", "releases": {
+        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    rows = tracker["sqlite_status"](data)
+    locked = [row for row in json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["native_advisories"]
+              if row["source"] == "sqlite3"]
+    assert sorted(rows, key=lambda row: row["advisory"]) == sorted(locked, key=lambda row: row["advisory"])
+    assert not any(row["review"] for row in rows)
 
 
 def test_text_build_rejects_unreviewed_wheel_and_has_no_media_pins():

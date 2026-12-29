@@ -57,6 +57,22 @@
       "version": "3.55.0"
     },
     {
+      "advisory": "CVE-2026-161338",
+      "review": false,
+      "scope": "verify absence of FTS5",
+      "source": "sqlite3",
+      "status": "open",
+      "version": "3.55.0"
+    },
+    {
+      "advisory": "CVE-2026-161339",
+      "review": false,
+      "scope": "verify absence of FTS5",
+      "source": "sqlite3",
+      "status": "open",
+      "version": "3.55.0"
+    },
+    {
       "action": "monitor",
       "advisory": "CVE-2026-146838",
       "fixed_version": null,

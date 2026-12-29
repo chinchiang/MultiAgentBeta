@@ -44,7 +44,7 @@ def report(data, entries):
 # Compare the upstream source version, never infer that a Debian patch is
 # present in the separately compiled SQLite amalgamation.
 SQLITE_VERSION = "3.55.0"
-FTS5 = {f"CVE-2026-{number}" for number in (152923, 154739, 154740, 154741, 154742)}
+FTS5 = {f"CVE-2026-{number}" for number in (152923, 154739, 154740, 154741, 154742, 161338, 161339)}
 SQLITE_WATCH = FTS5 | {"CVE-2021-45346", "CVE-2025-70873"}
 
 
