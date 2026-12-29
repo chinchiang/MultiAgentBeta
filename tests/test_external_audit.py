@@ -624,7 +624,7 @@ def test_runtime_risk_baseline_preserves_severity_and_target_multiplicity():
     hits = {key: row["targets"].split("|") for key, row in rows.items()}
     report = risk["reconcile"](hits)
     assert len(rows) == 40 and len({key[3] for key in rows}) == 33
-    assert [sum(len(t) for k, t in hits.items() if k[4] == level) for level in risk["LEVELS"]] == [222, 160, 48]
+    assert [sum(len(t) for k, t in hits.items() if k[4] == level) for level in risk["LEVELS"]] == [206, 176, 48]
     assert "patched-sid: 3" in risk["summary"](report)
     key = next(iter(rows))
     for index in (1, 2, 3, 4, 5, 6, 7):

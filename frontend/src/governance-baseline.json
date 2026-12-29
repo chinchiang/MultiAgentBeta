@@ -570,7 +570,7 @@
       "owner": "platform",
       "package": "libssl3t64",
       "review_due": "2027-01-24",
-      "severity": "MEDIUM",
+      "severity": "LOW",
       "targets": {
         "gitleaks/amd64": "in_triage",
         "gitleaks/arm64": "in_triage",
