@@ -315,7 +315,7 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
                 note_failure(f"calibration round {round_id} probe", exc)
                 _end(found, "failed", FAILED)
                 await asyncio.to_thread(store.save_calibration_round, found)
-                return JSONResponse({"detail": FAILED, "detail_zh": zh(FAILED)}, status_code=409)
+                raise HTTPException(409, FAILED) from None
             found["probe_tokens"] = found.get("probe_tokens", 0) + spent
             found["usage"] = _charged(found)
             refusal = (dict(detail=PROBE_FAILED, detail_zh=zh(PROBE_FAILED), **failed) if failed is not None
