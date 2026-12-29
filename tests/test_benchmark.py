@@ -256,6 +256,39 @@ def test_the_command_line_takes_a_round_token_limit(tmp_path):
     assert len(records) == 14 and all(row["issues"] == ["Round token limit reached"] for row in records)
 
 
+@pytest.mark.parametrize("mode", ["synthetic", "live"])
+@pytest.mark.parametrize("limit", [0, -1, True, 1.5, "12000"])
+def test_a_round_limit_must_be_a_positive_integer(mode, limit):
+    async def forbidden(profile, system, payload, policy):
+        raise AssertionError("the limit is checked before any model is asked")
+    with pytest.raises(BenchmarkError, match="max_round_tokens"):
+        run_benchmark(mode=mode, repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY if mode == "live" else None,
+                      model_runner=forbidden, max_round_tokens=limit)
+
+
+def test_the_command_line_refuses_a_round_limit_that_is_not_positive(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    env = os.environ | {"PYTHONPATH": str(root / "backend")}
+    done = subprocess.run([sys.executable, "-m", "vibe_audit.benchmark", "--mode", "synthetic", "--repetitions", "1",
+                           "--max-round-tokens", "0", "--output", str(tmp_path)], cwd=root, env=env, capture_output=True, text=True)
+    assert done.returncode != 0 and "max_round_tokens must be a positive integer" in done.stderr
+    assert not (tmp_path / "results.jsonl").exists()
+
+
+def test_a_record_callback_that_edits_its_record_changes_nothing_the_round_keeps(tmp_path):
+    def meddle(record):
+        record["status"] = "tampered"
+        record["finding_ids"].append("callback:invented")
+        record["usage"]["tokens"] = 10**9
+    run_benchmark(output_dir=tmp_path / "plain", repetitions=1)
+    report = run_benchmark(output_dir=tmp_path / "followed", repetitions=1, on_record=meddle)
+    def kept(path):
+        return [(r["arm"], r["status"], r["finding_ids"], r["usage"]["tokens"])
+                for r in (json.loads(line) for line in (path / "results.jsonl").read_text(encoding="utf-8").splitlines())]
+    assert kept(tmp_path / "followed") == kept(tmp_path / "plain")
+    assert all(r["status"] != "tampered" and "callback:invented" not in r["finding_ids"] for r in report["records"])
+
+
 def test_local_tools_are_real_while_model_arms_remain_blocked():
     report = run_benchmark(mode="local_tools", repetitions=1)
     traditional = [row for row in report["records"] if row["arm"] == "traditional"]
@@ -368,6 +401,36 @@ def test_a_live_round_cancelled_mid_way_sends_nothing_more_and_keeps_the_jobs_al
     # single_b and single_a ask one step each; nothing is sent once the round is cancelled.
     assert len(port.calls) == 2
     assert report["status"] == "incomplete"
+
+
+def test_a_live_round_cancelled_while_a_job_runs_lets_that_job_finish_and_starts_no_other():
+    from fakes import FakePort
+    cancel = asyncio.Event()
+    def answer(profile, messages, schema):
+        cancel.set()
+        return findings("ast:eval:app.py:2")
+    port = FakePort(answer=answer)
+    report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY, model_port=port, cancel=cancel)
+    # The round opens with single_b, a one-step job: it is cancelled during that step's answer and still completes.
+    assert report["records"][0]["arm"] == "single_b" and report["records"][0]["status"] == "completed"
+    assert [row["issues"] == ["Round cancelled"] for row in report["records"]] == [False] + [True] * 13
+    assert len(port.calls) == 1
+
+
+def test_a_live_job_the_round_never_started_keeps_the_live_record_shape_and_names_the_tool_context_it_shares():
+    from fakes import FakePort
+    port = FakePort(answer=lambda profile, messages, schema: findings("ast:eval:app.py:2"))
+    # As in the round-limit test above, only the first job (single_b on test-cart) starts.
+    report = run_benchmark(mode="live", repetitions=1, profiles=_profiles(), model_policy=LOCAL, budget=ROOMY,
+                           model_port=port, max_round_tokens=400000)
+    started, *stopped = report["records"]
+    assert all(set(row) == set(started) for row in stopped)
+    cart = [row for row in stopped if row["sample_id"] == "test-cart-sample"]
+    notes = [row for row in stopped if row["sample_id"] == "test-notes-sample"]
+    assert len(cart) == 6 and len(notes) == 7
+    # test-cart's tool context ran for the first job; test-notes' never ran, so there is nothing to name.
+    assert all(row["tool_context_hash"] == started["tool_context_hash"] for row in cart)
+    assert all(row["tool_context_hash"] is None for row in notes)
 
 
 def test_the_default_live_runner_asks_through_the_model_port_and_charges_what_it_reports():

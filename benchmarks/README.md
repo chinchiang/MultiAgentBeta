@@ -66,10 +66,10 @@ python -m vibe_audit.benchmark_matching apply --results benchmarks/results-synth
 `run_benchmark()` 與 `run_live_benchmark()` 另外接受三個選用參數，讓一輪可以在中途停下（#283）：
 
 - `cancel`：任何有 `is_set()` 的物件，例如 `threading.Event` 或 `asyncio.Event`。每個工作開始前檢查；已設定時，這個工作和之後的工作都不開始，記為 blocked，`issues` 是 `["Round cancelled"]`。已經開始的工作照常跑完。
-- `max_round_tokens`：這一輪的 token 上限。每個工作開始前，如果「已記帳的 tokens＋這個工作的 `max_tokens`」超過上限，這個工作和之後的工作都不開始，`issues` 是 `["Round token limit reached"]`；剛好等於上限時照常開始。live 模式下，這個檢查在共享工具情境之前，所以一輪沒有走到的樣本也不會執行工具。CLI 用 `--max-round-tokens`。
-- `on_record`：每個工作結束時，以和 `results.jsonl` 那一筆相同的紀錄呼叫一次。它只用來顯示進度，丟出的例外會被忽略，不影響計分。
+- `max_round_tokens`：這一輪的 token 上限。每個工作開始前，如果「已記帳的 tokens＋這個工作的 `max_tokens`」超過上限，這個工作和之後的工作都不開始，`issues` 是 `["Round token limit reached"]`；剛好等於上限時照常開始。上限必須是正整數，其他值（包括 0、負數與 `True`）會丟出 `BenchmarkError`。比較的是已記帳的 tokens：live 模式下，每個組別的記帳都包含共享工具情境的用量，所以同一組樣本只跑一次的工具，在每個組別都會算進上限。live 模式下，這個檢查在共享工具情境之前，所以一輪沒有走到的樣本也不會執行工具。CLI 用 `--max-round-tokens`。
+- `on_record`：每個工作結束時，以和 `results.jsonl` 那一筆相同的紀錄呼叫一次。它拿到的是複本，只用來顯示進度；修改這份紀錄或丟出例外，都不影響計分與寫出的結果。
 
-沒有開始的工作仍然寫進 `results.jsonl`：沒有觀測、用量是 0、沒有指標；報告的 `status` 是 incomplete。不傳這三個參數時，行為和原本相同。
+沒有開始的工作仍然寫進 `results.jsonl`：沒有觀測、用量是 0、沒有指標，`limitation` 是「Not started: 原因」；報告的 `status` 是 incomplete。live 模式的這種紀錄也帶 `tool_context_hash`：那組樣本的工具情境跑過時是它的雜湊，沒跑過時是 `null`。盲審 matching 回填 gold 時，這些紀錄保留原本的 `limitation`。不傳這三個參數時，行為和原本相同。
 
 CLI 可用 `--mode live --config path/to/benchmark-config.json`，config 只接受 `profiles` 與 `model_policy`。profiles 的 a/b/c 各自符合既有 ModelProfile，金鑰只能用 `VIBEAUDIT_*` 環境變數參照。CLI 預設傳統工具仍是本地 AST；整合 sandbox 工具時使用 async API 注入。測試用注入 adapter 可驗證調度及預算，不代表真實模型品質。
 
@@ -142,9 +142,9 @@ All arms share the archived tool_context of the same paired sample; its usage is
 `run_benchmark()` and `run_live_benchmark()` also take three optional parameters that let a round stop part-way (#283):
 
 - `cancel`: any object with `is_set()`, such as a `threading.Event` or an `asyncio.Event`. It is checked before each job; once it is set, that job and every later one do not start and are recorded as blocked with `issues` `["Round cancelled"]`. A job already started runs to its end.
-- `max_round_tokens`: the round's token limit. Before each job, if the tokens charged so far plus that job's `max_tokens` exceed the limit, that job and every later one do not start, with `issues` `["Round token limit reached"]`; meeting the limit exactly still starts the job. In live mode the check comes before the shared tool context, so a sample the round never reaches runs no tool either. The CLI takes `--max-round-tokens`.
-- `on_record`: called once as each job ends, with the record `results.jsonl` keeps for it. It only shows progress: an exception it raises is ignored and changes nothing the round scores.
+- `max_round_tokens`: the round's token limit. Before each job, if the tokens charged so far plus that job's `max_tokens` exceed the limit, that job and every later one do not start, with `issues` `["Round token limit reached"]`; meeting the limit exactly still starts the job. The limit must be a positive integer; any other value, 0, a negative number and `True` included, raises `BenchmarkError`. It is compared with charged tokens: in live mode each arm's charge includes the shared tool context, so a tool that runs once for a sample pair counts against the limit in every arm. In live mode the check comes before the shared tool context, so a sample the round never reaches runs no tool either. The CLI takes `--max-round-tokens`.
+- `on_record`: called once as each job ends, with the record `results.jsonl` keeps for it. It gets a copy and only shows progress: editing that record or raising an exception changes nothing the round scores or writes.
 
-Jobs that did not start are still written to `results.jsonl`, with no observations, zero usage and no metrics, and the report's `status` is incomplete. Without these parameters nothing changes.
+Jobs that did not start are still written to `results.jsonl`, with no observations, zero usage, no metrics and the `limitation` "Not started: <reason>", and the report's `status` is incomplete. In live mode such a record also carries `tool_context_hash`: its sample pair's tool context hash when that context ran, `null` when it never did. When blind-review matching backfills the gold, these records keep their own `limitation`. Without these parameters nothing changes.
 
 The CLI accepts `--mode live --config path/to/benchmark-config.json`; the config accepts only `profiles` and `model_policy`. The a/b/c in profiles each conform to the existing ModelProfile, and keys may only be referenced via `VIBEAUDIT_*` environment variables. The CLI's default traditional tools remain the local AST; when integrating sandbox tools, inject them via the async API. Test-injected adapters can verify scheduling and budgets; they do not represent real model quality.
