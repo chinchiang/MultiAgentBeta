@@ -120,11 +120,11 @@ components:
   - { id: c-reporter,     name: reporter（只在同一嚴重程度內重排發現順序）,                            kind: agent,            zone: z-agent, maestro_layer: 3 }
   - { id: c-provisioning, name: provisioning 來源（PyPI、npm、OSV archive、映像 registry；只在管理者 provisioning 時）, kind: external_service, zone: z-vendor }
   - { id: c-ci,           name: GitHub Actions ci.yml（push／pull_request、contents read、無 secrets）, kind: ci,              zone: z-github }
-  - { id: c-benchmark,    name: benchmark CLI（python -m vibe_audit.benchmark；live 模式的每一步都是一次 ModelAnswers 模型回答，讓三個模型審查資料集並 debate，benchmark.py:317-326、366-661、662-682）, kind: tool, zone: z-control }
+  - { id: c-benchmark,    name: benchmark（從 CLI python -m vibe_audit.benchmark 執行，或在控制台程序內作為校準輪次執行：calibration_api.py 在背景執行緒呼叫 run_benchmark()，live 開跑前先試探 a、b、c；live 模式的每一步都是一次 ModelAnswers 模型回答，讓三個模型審查資料集並 debate，benchmark.py:317-326、366-661、662-682）, kind: tool, zone: z-control }
 
 flows:
-  - { from: c-operator,    to: c-console,     data: [startup_token, session_cookie, csrf_token, manifest, source_path, auth_profile_refs], protocol: http-loopback, authenticated: true,  crosses_boundary: true }
-  - { from: c-console,     to: c-operator,    data: [run_status, findings, evidence, exports],                        protocol: http-loopback, authenticated: true,  crosses_boundary: true }
+  - { from: c-operator,    to: c-console,     data: [startup_token, session_cookie, csrf_token, manifest, source_path, auth_profile_refs, calibration_round_settings], protocol: http-loopback, authenticated: true,  crosses_boundary: true }
+  - { from: c-console,     to: c-operator,    data: [run_status, findings, evidence, exports, calibration_round_records, calibration_round_exports], protocol: http-loopback, authenticated: true,  crosses_boundary: true }
   - { from: c-source,      to: c-console,     data: [repository_files],                                               protocol: file,          authenticated: null,  crosses_boundary: true }
   - { from: c-console,     to: c-wb-worker,   data: [raw_staging_readonly_mount],                                     protocol: bind-mount,    authenticated: null,  crosses_boundary: true }
   - { from: c-wb-worker,   to: c-console,     data: [scanner_rule_file_line_title],                                   protocol: file,          authenticated: null,  crosses_boundary: true }
@@ -133,7 +133,7 @@ flows:
   - { from: c-benchmark,   to: c-llm-local,   data: [benchmark_dataset_code, tool_context, peer_reviews],                                 protocol: http-loopback, authenticated: null,  crosses_boundary: true }
   - { from: c-benchmark,   to: c-llm-cloud,   data: [benchmark_dataset_code, tool_context, peer_reviews, model_api_key],                  protocol: https,         authenticated: true,  crosses_boundary: true }
   - { from: c-llm-cloud,   to: c-console,     data: [model_json_output],                                              protocol: https,         authenticated: true,  crosses_boundary: true }
-  - { from: c-console,     to: c-db,          data: [runs, jobs, leases, evidence],                                  protocol: postgresql,    authenticated: true,  crosses_boundary: false }
+  - { from: c-console,     to: c-db,          data: [runs, jobs, leases, evidence, calibration_rounds],              protocol: postgresql,    authenticated: true,  crosses_boundary: false }
   - { from: c-console,     to: c-supervisor,  data: [sealed_cases, manifest, database_url],                           protocol: stdin,         authenticated: null,  crosses_boundary: false }
   - { from: c-console,     to: c-docker,      data: [daemon_info_query, image_inspect],                               protocol: unix-socket,   authenticated: null,  crosses_boundary: true }
   - { from: c-supervisor,  to: c-db,          data: [lease_ledger, dispatch_reservations, worker_results_redacted_responses], protocol: postgresql, authenticated: true, crosses_boundary: false }
@@ -221,9 +221,9 @@ agents:
     mitigations: [tool_allowlist]
     trifecta_leg_cut: null
   - id: c-benchmark
-    accesses_private_data: true          # --dataset 可指向任何資料集；內建的是本 repo 的合成案例（benchmark.py:662-682）
+    accesses_private_data: true          # CLI 的 --dataset 可指向任何資料集；控制台的校準輪次只能選 benchmarks/ 下能載入的資料集，不接受上傳；內建的是本 repo 的合成案例（benchmark.py:662-682）
     exposed_to_untrusted_content: true   # 資料集程式碼與前幾個模型的 peer_reviews（debate，benchmark.py:507-508）
-    can_communicate_externally: false    # 同樣是 ModelAnswers 經 LiteLLMPort 送出（benchmark.py:412-430、635-636）：不帶 tools，沿用模型 origin 與金鑰綁定；輸出只寫入本機結果檔
+    can_communicate_externally: false    # 同樣是 ModelAnswers 經 LiteLLMPort 送出（benchmark.py:412-430、635-636）：不帶 tools，沿用模型 origin 與金鑰綁定；輸出只寫入本機結果檔（CLI），或存進 store 的 calibration_rounds 表，只有操作者 session 能經 /api/calibration-rounds 查看與匯出（控制台）
     tools: []
     mitigations: [tool_allowlist]
     trifecta_leg_cut: null

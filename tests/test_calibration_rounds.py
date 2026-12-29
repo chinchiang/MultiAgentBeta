@@ -713,3 +713,25 @@ def test_every_calibration_round_route_refuses_a_request_without_the_operators_s
             assert response.json()["detail"] == "Local session required"
     # Nothing was created, started or deleted.
     assert client.get("/api/calibration-rounds").json()["rounds"] == [created]
+
+
+@pytest.mark.parametrize("body", [{}, {"confirmed_max_round_tokens": 0}])
+def test_a_round_is_not_started_without_a_token_limit_the_operator_confirmed(client, body):
+    created = client.post("/api/calibration-rounds", json=SYNTHETIC).json()
+    response = client.post(f"/api/calibration-rounds/{created['id']}/start", json=body)
+    assert response.status_code == 422
+    assert client.get(f"/api/calibration-rounds/{created['id']}").json()["status"] == "created"
+
+
+def test_a_round_starts_while_a_run_is_running_and_leaves_the_run_alone(client, monkeypatch):
+    from vibe_audit.domain import RunInput
+    engine = client.app.state.engine
+    run = engine.create(RunInput(name="Running beside a calibration round"))
+    run["status"] = "running"
+    engine.store.save(run)
+    # The engine holds an attempt for this run, as it does for a run in progress.
+    monkeypatch.setattr(engine, "executing", lambda run_id: run_id == run["id"])
+    created = client.post("/api/calibration-rounds", json=SYNTHETIC).json()
+    assert client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 168000}).status_code == 202
+    assert finished(client, created["id"])["status"] == "completed"
+    assert client.get(f"/api/runs/{run['id']}").json()["status"] == "running"

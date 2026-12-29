@@ -68,7 +68,7 @@ SQL = {
     "create_relations": "CREATE TABLE IF NOT EXISTS relations (run_id TEXT NOT NULL, version TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(run_id,version))",
     "create_settings": "CREATE TABLE IF NOT EXISTS settings (kind TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(kind,id))",
     "create_events": "CREATE TABLE IF NOT EXISTS events (run_id TEXT NOT NULL, seq INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(run_id,seq))",
-    # A calibration round of the benchmark (#282): its settings, state and, once run, its records and report.
+    # A calibration round of the benchmark (#284): its settings, state and, once run, its records and report.
     "create_calibration_rounds": "CREATE TABLE IF NOT EXISTS calibration_rounds (id TEXT PRIMARY KEY, payload TEXT NOT NULL, created TEXT NOT NULL)",
     "upsert_calibration_round": "INSERT INTO calibration_rounds VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
     "calibration_round": "SELECT payload FROM calibration_rounds WHERE id=?",

@@ -133,7 +133,7 @@ ZH = {
     "The controller stopped after this request was sent; its outcome is unknown": "controller 在這個請求送出後停止；結果不明",
     "The attempt ended without saving its final state after this request was sent; its outcome is unknown": "這次嘗試在這個請求送出後結束，最終狀態沒有存下來；結果不明",
     "The workflow stopped before this request's result was recorded; its outcome is unknown": "流程在記錄這個請求的結果之前停止；結果不明",
-    # calibration_api.py: the console's calibration rounds (#282)
+    # calibration_api.py: the console's calibration rounds (#284)
     "Choose one of the datasets in benchmarks/": "請選擇 benchmarks/ 裡的資料集",
     "Calibration round not found": "找不到這個校準輪次",
     "Calibration round already started": "這個校準輪次已經開始過",
