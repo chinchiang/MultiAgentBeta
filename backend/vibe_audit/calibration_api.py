@@ -131,6 +131,11 @@ def _new_round(data: RoundInput, saved_models, earlier_rounds):
                       "estimated_tokens": estimated}
 
 
+def _model_policy(settings):
+    """Where a live round's code may be sent, as the operator stated it: the probes and the run ask under the same."""
+    return {"data_policy": settings["data_policy"], "allowed_model_origins": settings["allowed_model_origins"]}
+
+
 async def _probe(calibration_round, port):
     """Ask each of a, b and c one question of the round's own kind, through the port the round will send with: the
     formal findings schema on the first sample of its split. The alias and code of the first that fails, or None, and
@@ -141,8 +146,7 @@ async def _probe(calibration_round, port):
     dataset = await asyncio.to_thread(load_dataset, DATASETS / settings["dataset"])
     sample = next(s for p in dataset["projects"] if p["split"] == settings["split"] for s in p["samples"])
     payload = {"input": sample["input"], "tool_context": await asyncio.to_thread(traditional_ast, sample["input"]), "peer_reviews": []}
-    policy = {"data_policy": settings["data_policy"], "allowed_model_origins": settings["allowed_model_origins"],
-              "max_tokens": LIVE_STEP_TOKENS, "max_model_calls": 2, "timeout_seconds": 180, "response_schema": MODEL_FINDINGS_SCHEMA}
+    policy = {**_model_policy(settings), "max_tokens": LIVE_STEP_TOKENS, "max_model_calls": 2, "timeout_seconds": 180, "response_schema": MODEL_FINDINGS_SCHEMA}
     runner, spent = answers_runner(port), 0
     for alias in "abc":
         try:
@@ -168,7 +172,7 @@ def _run_round(save, calibration_round, cancel, port):
     live = {}
     if settings["mode"] == "live":
         live = {"profiles": calibration_round["profiles"], "model_port": port,
-                "model_policy": {"data_policy": settings["data_policy"], "allowed_model_origins": settings["allowed_model_origins"]}}
+                "model_policy": _model_policy(settings)}
     records = calibration_round["records"] = []
 
     def follow(record):
