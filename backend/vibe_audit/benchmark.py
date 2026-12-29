@@ -461,6 +461,24 @@ def heterogeneous_ready(profiles):
     return len(profiles) == 3 and len(unique_profiles) == 3 and len(unique_families) == 3
 
 
+def estimate_live_tokens(profiles, jobs, earlier_records):
+    """What live jobs could be expected to charge: for every model step they ask, what that step's model was charged on
+    average for each step it was sent in the earlier records, a model being told apart by model_key as
+    heterogeneous_ready tells it. None while any of the profiles has no such step to go by. The debate's arbitration
+    is a's step."""
+    charged = {}
+    for record in earlier_records:
+        for observation in record["observations"]:
+            if observation.get("profile") and observation["response"]["model_calls"] > 0:
+                charged.setdefault(model_key(observation["profile"]), []).append(observation["response"]["tokens"])
+    per_step = {alias: charged.get(model_key(profile)) for alias, profile in profiles.items()}
+    if any(not tokens for tokens in per_step.values()):
+        return None
+    mean = {alias: sum(tokens) / len(tokens) for alias, tokens in per_step.items()}
+    steps = [("a" if alias == "debate" else alias) for job in jobs for alias, _ in arm_steps(job["arm"]) if alias != "traditional"]
+    return round(sum(mean[alias] for alias in steps))
+
+
 def live_profiles(profiles):
     """The a/b/c model profiles, validated, real providers only."""
     from .domain import ModelProfile

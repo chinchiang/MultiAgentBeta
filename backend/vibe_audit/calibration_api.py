@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .benchmark import (ALIASES, DEFAULT_BUDGET, DEFAULT_DATASET, LIVE_STEP_TOKENS, MODEL_FINDINGS_SCHEMA, BenchmarkError, live_budget,
-                        live_profiles, answers_runner, arm_steps, heterogeneous_ready, load_dataset, model_key, run_benchmark, schedule,
+                        live_profiles, answers_runner, estimate_live_tokens, heterogeneous_ready, load_dataset, run_benchmark, schedule,
                         traditional_ast)
 from .diagnostics import note_failure
 from .domain import now
@@ -74,27 +74,6 @@ def _datasets():
     return found
 
 
-def _estimate(profiles, jobs, earlier_rounds):
-    """What a live round's jobs could be expected to charge: for every model step it asks, what that step's model was
-    charged on average for each step it was sent in earlier completed rounds, a model being told apart by model_key as
-    heterogeneous_ready tells it. None while any of a, b and c has no such step to go by. The debate's arbitration is
-    a's step; the probes are not counted."""
-    charged = {}
-    for earlier in earlier_rounds:
-        if earlier.get("status") != "completed":
-            continue
-        for record in earlier.get("records", []):
-            for observation in record["observations"]:
-                if observation.get("profile") and observation["response"]["model_calls"] > 0:
-                    charged.setdefault(model_key(observation["profile"]), []).append(observation["response"]["tokens"])
-    per_step = {alias: charged.get(model_key(profile)) for alias, profile in profiles.items()}
-    if any(not tokens for tokens in per_step.values()):
-        return None
-    mean = {alias: sum(tokens) / len(tokens) for alias, tokens in per_step.items()}
-    steps = [("a" if alias == "debate" else alias) for job in jobs for alias, _ in arm_steps(job["arm"]) if alias != "traditional"]
-    return round(sum(mean[alias] for alias in steps))
-
-
 def _new_round(data: RoundInput, saved_models, earlier_rounds):
     """A created round: its settings, the jobs it schedules and the most they could be charged (a live round's probes
     not included: they are charged before its jobs, out of the same confirmed limit). A live round keeps a
@@ -126,7 +105,9 @@ def _new_round(data: RoundInput, saved_models, earlier_rounds):
         budget = live_budget(None)
     else:
         budget = dict(DEFAULT_BUDGET)
-    estimated = _estimate(created["profiles"], jobs, earlier_rounds) if data.mode == "live" else None
+    # Only completed rounds say what their models were charged for a whole step; the probes are not counted.
+    completed = [record for earlier in earlier_rounds if earlier.get("status") == "completed" for record in earlier.get("records", [])]
+    estimated = estimate_live_tokens(created["profiles"], jobs, completed) if data.mode == "live" else None
     return created | {"budget": budget, "jobs": len(jobs), "worst_case_tokens": len(jobs) * budget["max_tokens"],
                       "estimated_tokens": estimated}
 
