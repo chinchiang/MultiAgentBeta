@@ -620,3 +620,49 @@ def test_a_round_stream_is_refused_for_an_unknown_round_and_past_the_stream_limi
     monkeypatch.setattr(api, "MAX_STREAMS_PER_SESSION", 0)
     refused = client.get(f"/api/calibration-rounds/{created['id']}/events")
     assert refused.status_code == 429 and refused.json()["detail"] == "Too many active event streams"
+
+
+def test_a_round_stream_ends_when_its_round_is_deleted(client):
+    import threading
+    created = client.post("/api/calibration-rounds", json=SYNTHETIC).json()
+    # A created round's stream stays open until the round starts; deleted instead, it has no more to send.
+    got = {}
+    reading = threading.Thread(target=lambda: got.update(response=client.get(f"/api/calibration-rounds/{created['id']}/events")))
+    reading.start()
+    time.sleep(0.5)
+    started = time.monotonic()
+    assert client.post(f"/api/calibration-rounds/{created['id']}/delete").status_code == 200
+    reading.join(20)
+    assert sent(got["response"])[0] == ["event: done"]
+    # Woken by the delete, not by a heartbeat, which comes every 15 seconds.
+    assert time.monotonic() - started < 5
+
+
+@pytest.mark.parametrize("credentials,status", [("none", 401), ("session_without_csrf", 403)])
+def test_every_calibration_round_route_refuses_a_request_without_the_operators_session_and_csrf_token(client, credentials, status):
+    created = client.post("/api/calibration-rounds", json=SYNTHETIC).json()
+    # Each route with a request that the operator's session would have had carried out, so a refusal is the session's.
+    requests = {
+        ("get", "/api/calibration-rounds/datasets"): {},
+        ("get", "/api/calibration-rounds"): {},
+        ("post", "/api/calibration-rounds"): {"json": SYNTHETIC},
+        ("get", "/api/calibration-rounds/{round_id}"): {},
+        ("post", "/api/calibration-rounds/{round_id}/start"): {"json": {"confirmed_max_round_tokens": 168000}},
+        ("post", "/api/calibration-rounds/{round_id}/cancel"): {},
+        ("get", "/api/calibration-rounds/{round_id}/export"): {"params": {"file": "report.json"}},
+        ("get", "/api/calibration-rounds/{round_id}/events"): {},
+        ("post", "/api/calibration-rounds/{round_id}/delete"): {},
+    }
+    # Every route the router serves is here, so one added later is checked too, or this fails until it is.
+    served = {(method, path) for path, operations in client.app.openapi()["paths"].items()
+              if path.startswith("/api/calibration-rounds") for method in operations}
+    assert served == set(requests)
+    stranger = TestClient(client.app)
+    if credentials == "session_without_csrf":
+        # A session of its own, as another page in the browser would hold, without the CSRF token from its storage.
+        stranger.get("/api/session", headers={"X-VibeAudit-Token": client.app.state.session_token})
+    for (method, path), options in requests.items():
+        response = getattr(stranger, method)(path.format(round_id=created["id"]), **options)
+        assert response.status_code == status, (method, path, response.text)
+    # Nothing was created, started or deleted.
+    assert client.get("/api/calibration-rounds").json()["rounds"] == [created]
