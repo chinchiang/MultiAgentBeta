@@ -331,7 +331,10 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
         # The background run changes found as it goes; the response is the round as it was when it started.
         started = copy.deepcopy(found)
         cancel = threading.Event()
-        tasks[round_id] = (asyncio.create_task(asyncio.to_thread(_run_round, save, found, cancel, engine.model_port)), cancel)
+        task = asyncio.create_task(asyncio.to_thread(_run_round, save, found, cancel, engine.model_port))
+        tasks[round_id] = (task, cancel)
+        # A round's run ends once, so its entry goes when it does: tasks holds only the rounds still running.
+        task.add_done_callback(lambda done: tasks.pop(round_id) if tasks.get(round_id, (None,))[0] is done else None)
         return started
 
     @router.post("/{round_id}/cancel", status_code=202)
@@ -368,7 +371,6 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
             if found["status"] in RUNNING:
                 raise HTTPException(409, "Stop the calibration round before deleting it")
             await asyncio.to_thread(store.delete_calibration_round, round_id)
-            tasks.pop(round_id, None)
         # A stream of the round ends once it reads that the round is gone.
         wakes.wake(round_id)
         return {"deleted": round_id}
