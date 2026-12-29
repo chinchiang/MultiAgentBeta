@@ -259,6 +259,13 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
         store.save_calibration_round(calibration_round)
         wakes.wake(calibration_round["id"])
 
+    async def _found(round_id):
+        """The stored round, or a 404 for a round this store does not hold."""
+        found = await asyncio.to_thread(store.calibration_round, round_id)
+        if found is None:
+            raise HTTPException(404, "Calibration round not found")
+        return found
+
     @asynccontextmanager
     async def shutdown(app):
         yield
@@ -291,9 +298,7 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
     @router.post("/{round_id}/start", status_code=202)
     async def start(round_id: str, data: StartInput):
         async with starting:
-            found = await asyncio.to_thread(store.calibration_round, round_id)
-            if found is None:
-                raise HTTPException(404, "Calibration round not found")
+            found = await _found(round_id)
             if found["status"] != "created":
                 raise HTTPException(409, "Calibration round already started")
             # One round at a time, so its token limit is the only thing spending against the confirmed budget.
@@ -341,9 +346,7 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
     @router.get("/{round_id}/export")
     async def export(round_id: str, file: Literal["report.json", "results.jsonl"] = Query()):
         """A finished round's report or records, written as the benchmark CLI writes them to --output."""
-        found = await asyncio.to_thread(store.calibration_round, round_id)
-        if found is None:
-            raise HTTPException(404, "Calibration round not found")
+        found = await _found(round_id)
         if "report" not in found:
             raise HTTPException(409, "Calibration round has no report to export")
         if file == "report.json":
@@ -359,9 +362,7 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
     async def delete(round_id: str):
         # Under the start lock, so a round cannot be started between this check and its removal.
         async with starting:
-            found = await asyncio.to_thread(store.calibration_round, round_id)
-            if found is None:
-                raise HTTPException(404, "Calibration round not found")
+            found = await _found(round_id)
             # A round's run saves it last of all, so until then it reads as starting or running: removed earlier, that
             # save would bring it back.
             if found["status"] in RUNNING:
@@ -376,8 +377,7 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
     async def events(round_id: str, request: Request):
         """Each job's record as the round saves it, numbered from 1, then done once the round will have no more.
         Last-Event-ID: n starts after the nth record."""
-        if await asyncio.to_thread(store.calibration_round, round_id) is None:
-            raise HTTPException(404, "Calibration round not found")
+        await _found(round_id)
         try:
             after = min(max(0, int(request.headers.get("last-event-id", "0"))), max_cursor)
         except ValueError:
@@ -428,9 +428,7 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
 
     @router.get("/{round_id}")
     async def calibration_round(round_id: str):
-        found = await asyncio.to_thread(store.calibration_round, round_id)
-        if found is None:
-            raise HTTPException(404, "Calibration round not found")
+        found = await _found(round_id)
         return found
 
     return router
