@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .benchmark import (DEFAULT_BUDGET, DEFAULT_DATASET, LIVE_STEP_TOKENS, MODEL_FINDINGS_SCHEMA, BenchmarkError, _live_budget,
-                        answers_runner, load_dataset, run_benchmark, schedule, traditional_ast)
+                        answers_runner, arm_steps, load_dataset, run_benchmark, schedule, traditional_ast)
 from .diagnostics import note_failure
 from .domain import now
 from .messages import zh
@@ -60,7 +60,27 @@ def _datasets():
     return found
 
 
-def _new_round(data: RoundInput, saved_models):
+def _estimate(profiles, jobs, earlier_rounds):
+    """What a live round's jobs could be expected to charge: for every model step it asks, what that step's model was
+    charged on average for each step it was sent in earlier completed rounds. None while any of a, b and c has no
+    such step to go by. The debate's arbitration is a's step; the probes are not counted."""
+    charged = {}
+    for earlier in earlier_rounds:
+        if earlier.get("status") != "completed":
+            continue
+        for record in earlier.get("records", []):
+            for observation in record["observations"]:
+                if observation.get("profile") and observation["response"]["model_calls"] > 0:
+                    charged.setdefault(observation["profile"]["model_id"], []).append(observation["response"]["tokens"])
+    per_step = {alias: charged.get(profile["model_id"]) for alias, profile in profiles.items()}
+    if any(not tokens for tokens in per_step.values()):
+        return None
+    mean = {alias: sum(tokens) / len(tokens) for alias, tokens in per_step.items()}
+    steps = [("a" if alias == "debate" else alias) for job in jobs for alias, _ in arm_steps(job["arm"]) if alias != "traditional"]
+    return round(sum(mean[alias] for alias in steps))
+
+
+def _new_round(data: RoundInput, saved_models, earlier_rounds):
     """A created round: its settings, the jobs it schedules and the most they could be charged. A live round keeps a
     copy of the three saved model settings it asks with, so a later edit to a setting changes nothing it sends."""
     if data.dataset not in {d["file"] for d in _datasets()}:
@@ -83,7 +103,9 @@ def _new_round(data: RoundInput, saved_models):
         budget = _live_budget(None)
     else:
         budget = dict(DEFAULT_BUDGET)
-    return created | {"budget": budget, "jobs": len(jobs), "worst_case_tokens": len(jobs) * budget["max_tokens"]}
+    estimated = _estimate(created["profiles"], jobs, earlier_rounds) if data.mode == "live" else None
+    return created | {"budget": budget, "jobs": len(jobs), "worst_case_tokens": len(jobs) * budget["max_tokens"],
+                      "estimated_tokens": estimated}
 
 
 async def _probe(calibration_round, port):
@@ -152,7 +174,8 @@ def calibration_router(store, engine, *, session):
     @router.post("", status_code=201)
     async def create(data: RoundInput):
         saved_models = await asyncio.to_thread(store.settings, "model")
-        created = await asyncio.to_thread(_new_round, data, saved_models)
+        earlier_rounds = await asyncio.to_thread(store.calibration_rounds)
+        created = await asyncio.to_thread(_new_round, data, saved_models, earlier_rounds)
         await asyncio.to_thread(store.save_calibration_round, created)
         return created
 

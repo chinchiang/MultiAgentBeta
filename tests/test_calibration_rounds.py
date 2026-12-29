@@ -171,3 +171,18 @@ def test_a_live_round_whose_probes_pass_runs_and_charges_its_probes_too(client):
     # 2 samples x 13 steps x 11 tokens = 286, and the three probes 3 x 11 = 33.
     assert done["probe_tokens"] == 33 and done["usage"]["tokens"] == 319
     assert len(port.calls) == 29
+
+
+def test_a_live_round_is_estimated_from_what_its_models_were_charged_before(client):
+    from fakes import FakePort, answer_with
+    client.app.state.engine.model_port = FakePort(answer=lambda profile, messages, schema: answer_with(
+        {"finding_ids": ["ast:eval:app.py:2"], "rationale": "Fake port answer, not a real model result"}, tokens=11))
+    models = saved_models(client)
+    first = client.post("/api/calibration-rounds", json=live_round(models)).json()
+    # No round has asked these models yet, so there is nothing to estimate from.
+    assert first["estimated_tokens"] is None
+    client.post(f"/api/calibration-rounds/{first['id']}/start", json={"confirmed_max_round_tokens": 1680000})
+    assert finished(client, first["id"])["status"] == "completed"
+    second = client.post("/api/calibration-rounds", json=live_round(models)).json()
+    # Every step the first round sent was charged 11, and the second asks the same 2 samples x 13 model steps.
+    assert second["estimated_tokens"] == 286
