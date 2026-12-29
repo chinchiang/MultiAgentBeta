@@ -113,7 +113,7 @@ def _new_round(data: RoundInput, saved_models, earlier_rounds):
             raise HTTPException(422, ORIGINS)
         by_id = {profile["id"]: profile for profile in saved_models}
         models = data.models or {}
-        if set(models) != {"a", "b", "c"} or any(model_id not in by_id for model_id in models.values()):
+        if set(models) != set(ALIASES) or any(model_id not in by_id for model_id in models.values()):
             raise HTTPException(422, THREE_FAMILIES)
         created["profiles"] = {alias: by_id[models[alias]] for alias in ALIASES}
         # The rules the live run itself applies, checked now so a round that could not answer every arm is never created.

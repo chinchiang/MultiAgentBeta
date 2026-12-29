@@ -465,7 +465,7 @@ def live_profiles(profiles):
     """The a/b/c model profiles, validated, real providers only."""
     from .domain import ModelProfile
     profiles = {alias: ModelProfile.model_validate(profile).model_dump() for alias, profile in (profiles or {}).items()}
-    if set(profiles) - {"a", "b", "c"} or any(p["provider"] == "demo" for p in profiles.values()):
+    if set(profiles) - set(ALIASES) or any(p["provider"] == "demo" for p in profiles.values()):
         raise BenchmarkError("Live profiles use a/b/c aliases and real providers only")
     return profiles
 
