@@ -174,7 +174,7 @@ MultiAgentBeta/
 │   └── scanners/                  #   Gitleaks、OSV 映像
 ├── benchmarks/                    # 比較評估設計、synthetic-v1、examples/、results-local/、results-synthetic/
 ├── docs/                          # ARCHITECTURE、LINUX_SETUP、DOCKER_INTEGRATION_TESTING、VALIDATION、DELIVERY、SOURCES、
-│                                  #   VIBESEC_ADVISORIES、threat-model.yaml、run-input.schema.json、驗證收據、截圖、history/
+│                                  #   VIBESEC_ADVISORIES、threat-model.yaml、run-input.schema.json、驗證收據、截圖、history/、adr/
 ├── scripts/                       # setup／start-local、dev-env、verify、contract-smoke、provision-runtime／offline-db、package-release、hash-lock、
 │                                  #   redact-receipts、summarize-validation、refresh-catalog、render-sample-report、mutation-test、dependency-drift、image-audit、reanchor-doc-refs、check-line-endings、retry-rate-limited、git-hooks/pre-commit（manifest、換行、文件測試與文件行號參照）
 ├── .github/workflows/ci.yml       # backend（Python 3.12／3.13／3.14：ruff、mypy、pytest ＋ PostgreSQL、契約 smoke）、frontend（typecheck、ESLint、vitest、check:i18n、check:messages、建置一致性、清單）、所有鎖定檔的 OSV 公告（每次 push 與 pull request）、文件行號參照（pull request）與 Windows 全套測試
@@ -408,7 +408,7 @@ MultiAgentBeta/
 │   └── scanners/                  #   Gitleaks and OSV images
 ├── benchmarks/                    # comparison design, synthetic-v1, examples/, results-local/, results-synthetic/
 ├── docs/                          # ARCHITECTURE, LINUX_SETUP, DOCKER_INTEGRATION_TESTING, VALIDATION, DELIVERY, SOURCES,
-│                                  #   VIBESEC_ADVISORIES, threat-model.yaml, run-input.schema.json, receipts, screenshots, history/
+│                                  #   VIBESEC_ADVISORIES, threat-model.yaml, run-input.schema.json, receipts, screenshots, history/, adr/
 ├── scripts/                       # setup/start-local, dev-env, verify, contract-smoke, provision-runtime/offline-db, package-release, hash-lock,
 │                                  #   redact-receipts, summarize-validation, refresh-catalog, render-sample-report, mutation-test, dependency-drift, image-audit, reanchor-doc-refs, check-line-endings, retry-rate-limited, git-hooks/pre-commit (the manifest and line-ending checks, the documentation tests and doc line references)
 ├── .github/workflows/ci.yml       # backend (Python 3.12/3.13/3.14: ruff, mypy, pytest + PostgreSQL, contract smoke), frontend (typecheck, ESLint, vitest, check:i18n, check:messages, build parity, manifest), OSV advisories for every lock file (every push and pull request), doc line references (pull requests) and the full test suite on Windows

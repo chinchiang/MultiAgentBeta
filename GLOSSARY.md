@@ -68,6 +68,13 @@ _避免_：cleanup（案例的清理欄位，只是生命週期的一部分）
 程式裡：`progress.py` 的 `ProgressFeed`。
 _避免_：事件輪詢、SSE 迴圈
 
+## 比較評估
+
+**校準輪次（calibration round）**：
+benchmark 的一次執行：用固定的資料集、split、seed 與重複次數，讓每個組別把每個樣本各答一遍，再以資料集的 gold 計分。用途是校準預算、資料集與模型組合，不是評估某個目標；它不屬於任何評估 run。
+程式裡：`benchmark.py` 的 `run_live_benchmark()`（live）與 `run_benchmark()`（synthetic、local_tools）；已記錄的輪次在 real-model-acceptance-2026-10-11.json 的 `benchmark_calibration_runs`。
+_避免_：run（評估的 run）、benchmark run、校準 run
+
 ## 發行
 
 **建置來源證明（build provenance）**：
@@ -146,6 +153,13 @@ _Avoid_: cleanup (the case's cleanup field, only one part of the lifecycle)
 A run's stored events handed to a follower in seq order, together with the moment the run will have no more: it settled, it was removed, or it is running or cancelling and no attempt holds it before or after the read. A created run stays subscribed. The feed reads on subscription, on commit or attempt-end notifications, and on heartbeat timeout; SSE (`GET /api/runs/{id}/events`) is only how it is delivered.
 In the code: `ProgressFeed` in `progress.py`.
 _Avoid_: event polling, SSE loop
+
+## Benchmark
+
+**Calibration round**:
+One execution of the benchmark: every arm answers every sample of a fixed dataset, split, seed and repetition count, scored against the dataset's gold. It calibrates the budget, the dataset and the model combination rather than assessing a target, and belongs to no assessment run.
+In the code: `run_live_benchmark()` (live) and `run_benchmark()` (synthetic, local_tools) in `benchmark.py`; recorded rounds are in `benchmark_calibration_runs` of real-model-acceptance-2026-10-11.json.
+_Avoid_: run (an assessment's run), benchmark run, calibration run
 
 ## Releases
 
