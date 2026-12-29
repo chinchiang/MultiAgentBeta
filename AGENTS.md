@@ -47,6 +47,7 @@ python -m pip install --require-hashes -r requirements.mutation.lock.txt && pyth
 
 ### 控制台與引擎訊息
 
+- 改控制台的 session、權杖或 API 路由的權限前，讀 `docs/adr/`。ADR 0001 規定審查者 session 預設不能用任何路由，新增的路由要明確決定它能不能用。
 - 控制台為中英雙語：每段可見文字都在使用處寫成 `t('中文','English')`，模組層級的對照表用 `frontend/src/i18n.ts` 的 `labels()`。
 - 引擎自己寫的英文訊息（錯誤、執行紀錄、缺口、判定說明、示範內容）要在 `backend/vibe_audit/messages.py` 加中文；`tests/test_error_messages.py` 會找出漏掉的，控制台以 `say()` 顯示。模型、掃描器、目標與操作者的文字維持原文。
 - 在 Windows 跑 `npm run check:messages` 前先設 `PYTHONUTF8=1`：它解析 Python 印出的 JSON，主控台預設的 cp950 編碼會讓解析失敗，看起來像比對不一致。
