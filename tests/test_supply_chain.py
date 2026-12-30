@@ -257,6 +257,20 @@ def test_the_advisory_report_names_only_the_fixed_versions_an_upgrade_reaches(mo
     assert "GHSA-behind: GHSA-behind summary — no fixed version" in row
 
 
+def test_the_json_report_names_the_same_fixed_versions_as_the_markdown_one(monkeypatch, capsys):
+    module = drift()
+    # Fixed for ruff on two branches and for another package; the pin's row keeps only what an upgrade of ruff reaches.
+    branches = ruff_advisory("GHSA-branches", {"fixed": "0.0.1"})
+    branches["affected"][0]["ranges"].append({"type": "ECOSYSTEM", "events": [{"introduced": "0.0.2"}, {"fixed": "999.0.0"}]})
+    branches["affected"].append({"package": {"name": "ruff", "ecosystem": "npm"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"fixed": "1000.0.0"}]}]})
+    monkeypatch.setattr(module.urllib.request, "urlopen", osv_for_ruff(branches))
+    assert module.main(["--advisories", "--json"]) == 1
+    [row] = [row for row in json.loads(capsys.readouterr().out) if (row["ecosystem"], row["name"]) == ("PyPI", "ruff")]
+    [advisory] = row["advisories"]
+    assert advisory["id"] == "GHSA-branches" and advisory["fixed"] == ["999.0.0"]
+    assert "fixes" not in advisory
+
+
 def accept(module, monkeypatch, identifier, **fields):
     record = dict(owner="maintainer", reason="review", expires=(datetime.now(UTC).date() + timedelta(days=1)).isoformat(), **fields)
     monkeypatch.setattr(module, "ACCEPTED", {(identifier, "PyPI", "ruff", metadata.version("ruff")): record})

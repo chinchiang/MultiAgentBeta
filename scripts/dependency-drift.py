@@ -91,6 +91,13 @@ def upgrade_fixes(row, advisory):
             if pinned is None or (fixed := parse(version)) is None or fixed > pinned]
 
 
+def pin_advisories(ecosystem, name, version, identifiers, details):
+    """A pin's advisories, each with the fixed versions an upgrade of this pin reaches in place of every package's."""
+    row = {"ecosystem": ecosystem, "name": name, "pinned": version}
+    return [{**{key: value for key, value in details[v].items() if key != "fixes"}, "fixed": upgrade_fixes(row, details[v])}
+            for v in identifiers]
+
+
 def validate_acceptances(rows):
     """An acceptance stands only while no upgrade is known to clear its advisory, unless it says what blocks one, and
     only while some pin still carries that advisory: rows must hold every pin and every advisory OSV lists."""
@@ -100,7 +107,7 @@ def validate_acceptances(rows):
     for row in rows:
         for advisory in row["advisories"]:
             record = exception(row, advisory)
-            if record and (fixes := upgrade_fixes(row, advisory)) and "fix_blocked_by" not in record:
+            if record and (fixes := advisory["fixed"]) and "fix_blocked_by" not in record:
                 raise ValueError(f"Advisory exception {advisory['id']} for {row['name']} {row['pinned']} has a fixed version "
                                  f"({', '.join(fixes)}); upgrade, or state fix_blocked_by")
 
@@ -281,7 +288,7 @@ def report():
         pinned, current = parse(version), parse(latest_version)
         behind = pinned is not None and current is not None and pinned < current
         rows.append({"ecosystem": ecosystem, "name": name, "pinned": version, "latest": latest_version, "latest_released": released,
-                     "behind": behind, "where": where, "advisories": [details[v] for v in vulnerable[(ecosystem, name, version)]]})
+                     "behind": behind, "where": where, "advisories": pin_advisories(ecosystem, name, version, vulnerable[(ecosystem, name, version)], details)})
     return rows
 
 
@@ -294,7 +301,7 @@ def markdown(rows, show_all):
     lines += ["", "| Ecosystem | Package | Pinned | Latest | Released | Advisories | Where |", "|---|---|---|---|---|---|---|"]
     for row in shown:
         advisories_text = "<br>".join(f"{a['id']}{' (' + a['severity'] + ')' if a['severity'] else ''}: {a['summary']}"
-                                      + (f" — fixed in {', '.join(fixed)}" if (fixed := upgrade_fixes(row, a)) else " — no fixed version")
+                                      + (f" — fixed in {', '.join(fixed)}" if (fixed := a["fixed"]) else " — no fixed version")
                                       + (" — accepted by {owner} until {expires}: {reason}".format(**record) if (record := exception(row, a)) else "")
                                       for a in row["advisories"]) or "-"
         lines.append(f"| {row['ecosystem']} | {row['name']} | {row['pinned']} | {'not queried' if 'latest' not in row else row['latest'] if row.get('behind') or row.get('latest') == 'unknown' else '='} | "
@@ -356,7 +363,7 @@ def advisory_report():
     with ThreadPoolExecutor(8) as pool:
         details = dict(zip(identifiers, pool.map(advisory_summary, identifiers)))
     return [{"ecosystem": ecosystem, "name": name, "pinned": version,
-             "where": where, "advisories": [details[v] for v in vulnerable[(ecosystem, name, version)]]}
+             "where": where, "advisories": pin_advisories(ecosystem, name, version, vulnerable[(ecosystem, name, version)], details)}
             for ecosystem, name, version, where in entries]
 
 
