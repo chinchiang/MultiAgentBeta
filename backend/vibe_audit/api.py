@@ -264,7 +264,9 @@ def _error_handlers(app,console):
     async def invalid_request(request,exc):
         # A rejected body keeps FastAPI's list of {loc, msg}, which the console turns into "field: reason"; the
         # Chinese wording reads the same way, each reason from the table, and is left out when none has an entry.
-        errors=exc.errors()
+        # A key the body should not have is sent text as well, so its place names it in fixed words.
+        errors=[{**error,"loc":(*error["loc"][:-1],"<extra field>")} if error.get("type")=="extra_forbidden" and error.get("loc") else error
+                for error in exc.errors()]
         reasons=[(".".join(str(part) for part in error.get("loc",()) if part!="body"),validation_reason(error)) for error in errors]
         # Only where and why: FastAPI's `input` is what was sent (the whole body when a model validator rejects it),
         # and `ctx` the validator's context, either of which can hand a credential straight back.
