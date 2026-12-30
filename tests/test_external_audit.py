@@ -365,9 +365,9 @@ def test_native_receipts_reject_wrong_role_architecture_or_subject():
 def test_sqlite_monitor_rejects_feed_loss_and_flags_new_or_changed_advisories():
     tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
     check = tracker["sqlite_status"]
-    data = {"sqlite3": {i: {"description": "SQLite FTS5", "releases": {
+    data = {"sqlite3": {i: {"description": "SQLite FTS3 FTS5", "releases": {
         "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
-    assert len(check(data)) == 9 and not any(row["review"] for row in check(data))
+    assert len(check(data)) == 13 and not any(row["review"] for row in check(data))
     item = next(iter(data["sqlite3"].values()))
     data["sqlite3"]["CVE-NEW"] = item
     assert any(row["review"] for row in check(data))
@@ -381,12 +381,45 @@ def test_sqlite_monitor_rejects_feed_loss_and_flags_new_or_changed_advisories():
         check({"sqlite3": {}})
 
 
+def test_an_fts3_advisory_is_watched_only_while_its_description_names_fts3_or_fts4():
+    # CVE-2026-162307 is a heap overflow in SQLite's FTS3/FTS4 extension through 3.55.0. The self-built 3.55.0 has
+    # neither SQLITE_ENABLE_FTS3 nor SQLITE_ENABLE_FTS4, and a build with the same flags answers "no such module: fts4".
+    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
+    data = {"sqlite3": {i: {"description": "SQLite FTS5", "releases": {
+        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    data["sqlite3"]["CVE-2026-162307"]["description"] = "SQLite through 3.55.0 built with FTS3 or FTS4 contains a heap overflow"
+    [row] = [r for r in tracker["sqlite_status"](data) if r["advisory"] == "CVE-2026-162307"]
+    assert (row["scope"], row["review"]) == ("verify absence of FTS3 and FTS4", False)
+    # Described as something else, the reason it was set aside no longer holds.
+    data["sqlite3"]["CVE-2026-162307"]["description"] = "SQLite through 3.55.0 contains a heap overflow"
+    [row] = [r for r in tracker["sqlite_status"](data) if r["advisory"] == "CVE-2026-162307"]
+    assert row["review"] is True
+
+
+def test_the_rtree_and_json_advisories_are_watched_as_reviewed_exposures():
+    # The self-built 3.55.0 has R-Tree (SQLITE_ENABLE_RTREE) and the built-in JSON table-valued functions, so
+    # CVE-2026-162305 and CVE-2026-162312 do reach it; both need SQL or a database file an attacker chose, and the
+    # tools image opens only databases its tools create, with SQL they write. CVE-2026-162306 is one more FTS5 flaw.
+    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
+    assert "CVE-2026-162306" in tracker["FTS5"]
+    data = {"sqlite3": {i: {"description": "SQLite FTS3 FTS5", "releases": {
+        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    rows = {row["advisory"]: row for row in tracker["sqlite_status"](data)}
+    assert (rows["CVE-2026-162305"]["scope"], rows["CVE-2026-162305"]["review"]) == (
+        "R-Tree is built in: trusted databases and tool-written SQL only", False)
+    assert (rows["CVE-2026-162312"]["scope"], rows["CVE-2026-162312"]["review"]) == (
+        "JSON table-valued functions are built in: trusted databases and tool-written SQL only", False)
+
+
 def test_the_runtime_lock_lists_every_watched_sqlite_advisory_as_the_monitor_reports_it():
     # CVE-2026-161338 and CVE-2026-161339 are FTS5 use-after-frees in SQLite through 3.55.0; the self-built 3.55.0 is
-    # compiled without SQLITE_ENABLE_FTS5, so they are watched as the earlier FTS5 advisories are.
+    # compiled without SQLITE_ENABLE_FTS5, so they are watched as the earlier FTS5 advisories are. CVE-2026-162306 is
+    # one more FTS5 flaw, CVE-2026-162307 is in FTS3/FTS4 (also not compiled in), and CVE-2026-162305 (R-Tree) and
+    # CVE-2026-162312 (JSON table-valued functions) reach the build and are watched as reviewed exposures.
     tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
     assert {"CVE-2026-161338", "CVE-2026-161339"} <= tracker["FTS5"]
-    data = {"sqlite3": {i: {"description": "SQLite FTS5" if i in tracker["FTS5"] else "SQLite", "releases": {
+    data = {"sqlite3": {i: {"description": "SQLite FTS5" if i in tracker["FTS5"] else "SQLite FTS3" if i in tracker["FTS3"]
+                            else "SQLite", "releases": {
         "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
     rows = tracker["sqlite_status"](data)
     locked = [row for row in json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["native_advisories"]
