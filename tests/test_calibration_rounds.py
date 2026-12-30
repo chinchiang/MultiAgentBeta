@@ -527,6 +527,41 @@ def probing_round(client):
     return created, gate, sending
 
 
+def test_a_round_cancelled_while_its_probes_run_stops_after_the_one_in_flight_and_can_start_again(client):
+    import asyncio
+    import threading
+    from fakes import FakePort, answer_with
+    gate = threading.Event()
+    async def answer(profile, messages, schema):
+        await asyncio.to_thread(gate.wait, 10)
+        return answer_with({"finding_ids": [], "rationale": "Fake port answer, not a real model result"}, tokens=11)
+    port = client.app.state.engine.model_port = FakePort(answer=answer)
+    created = client.post("/api/calibration-rounds", json=live_round(saved_models(client))).json()
+    start = f"/api/calibration-rounds/{created['id']}/start"
+    got = {}
+    sending = threading.Thread(target=lambda: got.update(response=client.post(start, json={"confirmed_max_round_tokens": 1680000})))
+    sending.start()
+    try:
+        deadline = time.monotonic() + 10
+        while not port.calls and time.monotonic() < deadline:
+            time.sleep(0.01)
+        cancelled = client.post(f"/api/calibration-rounds/{created['id']}/cancel")
+    finally:
+        gate.set()
+        sending.join(20)
+    assert cancelled.status_code == 202, cancelled.text
+    # a's probe was in flight and runs to its end; b and c are never asked, and no job starts.
+    assert got["response"].status_code == 409
+    assert got["response"].json()["detail"] == "Calibration round cancelled before it started"
+    assert got["response"].json()["detail_zh"] == "校準輪次在開跑之前就被取消了"
+    assert len(port.calls) == 1
+    after = client.get(f"/api/calibration-rounds/{created['id']}").json()
+    assert after["status"] == "created" and after["probe_tokens"] == 11
+    # Back to created, it can be started again.
+    assert client.post(start, json={"confirmed_max_round_tokens": 1680000}).status_code == 202
+    finished(client, created["id"])
+
+
 def test_a_round_left_probing_by_a_restart_ends_incomplete_too(client, new_app):
     created, gate, sending = probing_round(client)
     try:

@@ -26,6 +26,7 @@ REAL_PROVIDERS = "A live round asks real providers, not the demo"
 ORIGINS = "A live round lists the model origins it may reach"
 THREE_FAMILIES = "a, b and c must be three saved models of three different families"
 PROBES_USED_LIMIT = "The probes used the round's whole token limit, so it was not started"
+CANCELLED_BEFORE_START = "Calibration round cancelled before it started"
 LIMIT_TOO_LOW = "The confirmed token limit cannot pay for the probes and one job, so the round was not started"
 PROBE_FAILED = "A model did not answer the probe, so the round was not started"
 PROBE = ("Probe before a calibration round: audit the provided code for security issues. Use stable issue locators from the "
@@ -124,11 +125,12 @@ def _model_policy(settings):
     return {"data_policy": settings["data_policy"], "allowed_model_origins": settings["allowed_model_origins"]}
 
 
-async def _probe(calibration_round, port):
+async def _probe(calibration_round, port, cancelled):
     """Ask each of a, b and c one question of the round's own kind, through the port the round will send with: the
     formal findings schema on the first sample of its split. The alias and code of the first that fails, or None.
     Each probe's tokens are charged to the round's probe_tokens as it ends, so a probe that breaks later loses none
-    of what the earlier ones spent."""
+    of what the earlier ones spent. Once cancelled is set, no further model is asked and the result is
+    CANCELLED_BEFORE_START; the probe in flight runs to its end."""
     from .providers import ProviderError
     settings = calibration_round["settings"]
     # Reading and parsing a file run off the event loop, as every other blocking step of a request does.
@@ -138,13 +140,15 @@ async def _probe(calibration_round, port):
     policy = {**_model_policy(settings), "max_tokens": LIVE_STEP_TOKENS, "max_model_calls": 2, "timeout_seconds": 180, "response_schema": MODEL_FINDINGS_SCHEMA}
     runner = answers_runner(port)
     for alias in ALIASES:
+        if cancelled.is_set():
+            return CANCELLED_BEFORE_START
         try:
             answered = await runner(calibration_round["profiles"][alias], PROBE, payload, policy)
         except ProviderError as exc:
             calibration_round["probe_tokens"] = calibration_round.get("probe_tokens", 0) + int(exc.usage.get("tokens") or 0)
             return {"alias": alias, "code": exc.code}
         calibration_round["probe_tokens"] = calibration_round.get("probe_tokens", 0) + int(answered["usage"].get("tokens") or 0)
-    return None
+    return CANCELLED_BEFORE_START if cancelled.is_set() else None
 
 
 def _charged(calibration_round):
@@ -244,6 +248,8 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
     as a number, both as a run's streams have them. Every route here is the operator's; ADR 0001 gives a reviewer
     session no route it does not name."""
     tasks = {}
+    # The rounds whose start is probing, each with the event a cancel sets; all on the event loop.
+    probing = {}
     wakes = _Wakes()
 
     def save(calibration_round):
@@ -303,7 +309,8 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
             await asyncio.to_thread(store.save_calibration_round, found)
         if found["settings"]["mode"] == "live":
             try:
-                failed = await _probe(found, engine.model_port)
+                probing[round_id] = asyncio.Event()
+                failed = await _probe(found, engine.model_port, probing[round_id])
             except Exception as exc:
                 # Anything but a model's own error: the round ends failed, as a broken run does, rather than starting forever.
                 note_failure(f"calibration round {round_id} probe", exc)
@@ -311,8 +318,11 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
                 _end(found, "failed", FAILED, usage_known=False)
                 await asyncio.to_thread(store.save_calibration_round, found)
                 raise HTTPException(409, FAILED) from None
+            finally:
+                probing.pop(round_id, None)
             found["usage"] = _charged(found)
-            refusal = (dict(detail=PROBE_FAILED, detail_zh=zh(PROBE_FAILED), **failed) if failed is not None
+            refusal = (dict(detail=CANCELLED_BEFORE_START, detail_zh=zh(CANCELLED_BEFORE_START)) if failed == CANCELLED_BEFORE_START
+                       else dict(detail=PROBE_FAILED, detail_zh=zh(PROBE_FAILED), **failed) if failed is not None
                        else dict(detail=PROBES_USED_LIMIT, detail_zh=zh(PROBES_USED_LIMIT))
                        if found["probe_tokens"] >= data.confirmed_max_round_tokens else None)
             if refusal is not None:
@@ -333,7 +343,11 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
 
     @router.post("/{round_id}/cancel", status_code=202)
     async def cancel(round_id: str):
-        """Start no further job; the one in progress runs to its end, and the round then ends incomplete."""
+        """Start no further job; the one in progress runs to its end, and the round then ends incomplete. A round still
+        being probed asks no further model, starts no job and goes back to created."""
+        if round_id in probing:
+            probing[round_id].set()
+            return {"id": round_id, "cancel_requested": True}
         running = tasks.get(round_id)
         if running is None or running[0].done():
             raise HTTPException(409, "Calibration round is not running")
