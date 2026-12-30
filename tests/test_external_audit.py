@@ -668,13 +668,14 @@ def test_release_matrix_binds_architecture_commit_digest_and_unresolved_high():
 
 def test_the_openssl_advisories_of_2026_12_29_are_reviewed_as_trivy_reports_them():
     # OpenSSL's secadv 20261229 rates all four Low, fixed in 3.5.11; Debian has no fixed package yet and Trivy, with no
-    # rating from Debian or NVD, reports them as UNKNOWN on every image that ships libssl3t64 3.5.10-1~deb13u1.
+    # rating from Debian or NVD, reports them as UNKNOWN on every image that ships libssl3t64 3.5.10-1~deb13u1. Their
+    # status went from "affected" to "fix_deferred" once Debian postponed the fix, as for the other libssl3t64 rows.
     risk = runpy.run_path("scripts/runtime-risk.py")
     rows = risk["baseline"]()
     images = "|".join(f"{role}/{arch}" for role in ("gitleaks", "osv", "schemathesis", "semgrep", "tools-node", "tools",
                                                     "worker", "zap") for arch in ("amd64", "arm64"))
     for advisory in ("CVE-2026-107495", "CVE-2026-133887", "CVE-2026-136763", "CVE-2026-72896"):
-        row = rows[("debian", "libssl3t64", "3.5.10-1~deb13u1", advisory, "UNKNOWN", "affected", "", "")]
+        row = rows[("debian", "libssl3t64", "3.5.10-1~deb13u1", advisory, "UNKNOWN", "fix_deferred", "", "")]
         assert (row["disposition"], row["owner"], row["review_due"], row["targets"]) == (
             "conditional", "platform", "2027-01-24", images)
 
