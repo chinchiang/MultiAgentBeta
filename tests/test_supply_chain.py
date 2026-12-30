@@ -1080,6 +1080,30 @@ def test_added_advisories_compare_exact_versions_and_lock_locations(monkeypatch)
     assert module.main(["--added-against", "."]) == 0
 
 
+def test_added_advisories_skip_only_an_exact_accepted_exception_while_it_is_due(monkeypatch, capsys):
+    # An upgrade still carrying an advisory fails the check unless ACCEPTED lists that advisory for that very package
+    # version; another advisory on the same version, or the same advisory on another version, still fails it.
+    module = drift()
+    previous = [("npm", "sample", "1", "tools")]
+    current = previous + [("npm", "sample", "1", "runtime"), ("npm", "sample", "2", "tools")]
+    monkeypatch.setattr(module, "pins", lambda root=None: previous if root else current)
+    monkeypatch.setattr(module, "native_pins", lambda root=None: [])
+    monkeypatch.setattr(module, "advisories", lambda rows: {row[:3]: ["OSV-1"] for row in rows})
+    today = datetime.now(UTC).date()
+    record = dict(owner="maintainer", reason="review", expires=(today + timedelta(days=1)).isoformat())
+    monkeypatch.setattr(module, "ACCEPTED", {("OSV-1", "npm", "sample", "2"): record})
+    assert [(r["version"], r["lock"], r["ids"]) for r in module.added_advisories(ROOT)] == [("1", "runtime", ["OSV-1"])]
+    monkeypatch.setattr(module, "advisories", lambda rows: {row[:3]: ["OSV-1", "OSV-2"] for row in rows})
+    assert [(r["version"], r["ids"]) for r in module.added_advisories(ROOT)] == [("1", ["OSV-1", "OSV-2"]), ("2", ["OSV-2"])]
+    monkeypatch.setattr(module, "advisories", lambda rows: {row[:3]: ["OSV-1"] if row[2] == "2" else [] for row in rows})
+    assert module.main(["--added-against", "."]) == 0
+    capsys.readouterr()
+    # An expired exception is no exception: the check stops instead of passing.
+    record["expires"] = today.isoformat()
+    assert module.main(["--added-against", "."]) == 2
+    assert "Expired" in capsys.readouterr().err
+
+
 def test_image_checks_require_scanner_evidence_and_complete_comparison(tmp_path):
     spec = importlib.util.spec_from_file_location("audit", ROOT / "scripts/image-audit.py")
     audit = importlib.util.module_from_spec(spec)

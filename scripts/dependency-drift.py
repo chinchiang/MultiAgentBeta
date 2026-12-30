@@ -374,12 +374,18 @@ def semgrep_advisories(bill):
 
 
 def added_advisories(base):
-    """Compare both trees against one OSV response. Moving a pin into another lock counts as new."""
+    """Compare both trees against one OSV response. Moving a pin into another lock counts as new, and so does an upgrade
+    that still carries an advisory, unless ACCEPTED lists that advisory for that exact package version."""
+    validate_exceptions()
     previous = set(pins(base) + native_pins(base))
     current = set(pins() + native_pins())
     findings = advisories(sorted(current))
-    return [{"ecosystem": eco, "package": name, "version": version, "lock": lock, "ids": findings[eco, name, version]}
-            for eco, name, version, lock in sorted(current - previous) if findings[eco, name, version]]
+    rows = []
+    for eco, name, version, lock in sorted(current - previous):
+        ids = [i for i in findings[eco, name, version] if (i, eco, name, version) not in ACCEPTED]
+        if ids:
+            rows.append({"ecosystem": eco, "package": name, "version": version, "lock": lock, "ids": ids})
+    return rows
 
 
 def main(argv):

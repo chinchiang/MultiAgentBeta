@@ -59,7 +59,7 @@ python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills wo
 
 管理員可用 `python scripts/release-environment.py OWNER/REPO --create --reviewers ID1 ID2` 建立 release 環境，僅接受 v* 標籤。以兩個不同的 GitHub 使用者數字 ID 指定審查者。僅傳 OWNER/REPO 可唯讀檢查。發起者以外的一人須核准，管理員不得略過。main 的 PR 也需一人核准，新提交使過期核准失效。v* 標籤禁止修改與刪除。版本標籤觸發唯讀 CI、映像稽核及唯讀打包。發行工作不取出原始碼，核對清單摘要、檔名與所有檔案後才簽署並建立草稿。請先審查稽核產物及同一提交的整合測試，再人工發布。
 
-PR 的 `dependency-regressions` 用同一次 OSV 查詢檢查相對於基底新增的相依項目，版本、鎖定檔或直接相依身分改變也算新增。完整公告檢查仍涵蓋既有項目。映像稽核要求共用基底套件、各語言掃描結果、掃描器執行檔與 Go 模組證據。更新基底或掃描器時一併檢閱 `scripts/image-audit.py` 的必要套件。
+PR 的 `dependency-regressions` 用同一次 OSV 查詢檢查相對於基底新增的相依項目，版本、鎖定檔或直接相依身分改變也算新增；升級後仍有公告，同樣會失敗。只有 `scripts/dependency-drift.py` 的 `ACCEPTED` 對完全相同的公告、生態系、套件與版本登記、且尚未到期的例外會略過，同一版本的其他公告仍會失敗，過期的例外會讓檢查停止。完整公告檢查仍涵蓋既有項目。映像稽核要求共用基底套件、各語言掃描結果、掃描器執行檔與 Go 模組證據。更新基底或掃描器時一併檢閱 `scripts/image-audit.py` 的必要套件。
 
 發行的 `-tools-{arch}.cdx.json` 是相依總表。請以 `-tools-python-{arch}.cdx.json` 或 `-tools-node-{arch}.cdx.json` 對照實際映像，各有 amd64 和 arm64 版本。CI 分別核對兩份清單，並檢查工具隔離。
 
@@ -149,7 +149,7 @@ python scripts/image-audit.py --refresh --cache ../trivy-cache ../image-bills wo
 
 Administrators can create the release environment with `python scripts/release-environment.py OWNER/REPO --create --reviewers ID1 ID2`. Only v* tags are allowed. Supply two distinct numeric GitHub user IDs. Pass only OWNER/REPO for read-only checks. One reviewer other than the initiator must approve. Administrators cannot bypass protection. Pull requests to main also require one approval and dismiss stale approvals. Version tags matching v* cannot be updated or deleted. Version tags trigger read-only CI, image audits and read-only packaging. The release job skips checkout and verifies the checksum manifest digest, file names and contents before attesting and drafting. Review audit artifacts and integration results for the same commit before manual publication.
 
-The PR job `dependency-regressions` checks newly introduced pins against OSV in one pass, including changes of version, lock location or direct dependency status. The full audit still covers existing pins. Image checks require base packages, language results, scanner binaries and Go module evidence. Review required packages in `scripts/image-audit.py` on base and scanner updates.
+The PR job `dependency-regressions` checks newly introduced pins against OSV in one pass, including changes of version, lock location or direct dependency status; an upgrade that still carries an advisory fails too. Only an exception in `ACCEPTED` of `scripts/dependency-drift.py` for that exact advisory, ecosystem, package and version, and not yet due, is skipped: another advisory on the same version still fails, and an expired exception stops the check. The full audit still covers existing pins. Image checks require base packages, language results, scanner binaries and Go module evidence. Review required packages in `scripts/image-audit.py` on base and scanner updates.
 
 The `-tools-{arch}.cdx.json` file is the aggregate input list. Use `-tools-python-{arch}.cdx.json` and `-tools-node-{arch}.cdx.json` for individual images on amd64 and arm64. CI checks each inventory and runtime separation.
 
