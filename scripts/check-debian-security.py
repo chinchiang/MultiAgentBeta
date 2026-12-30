@@ -47,10 +47,13 @@ SQLITE_VERSION = "3.55.0"
 FTS5 = {f"CVE-2026-{number}" for number in (152923, 154739, 154740, 154741, 154742, 161338, 161339, 162306)}
 # Built without SQLITE_ENABLE_FTS3 or SQLITE_ENABLE_FTS4 either: no fts3 or fts4 module.
 FTS3 = {"CVE-2026-162307"}
-# R-Tree and the built-in JSON table-valued functions are compiled in, so these do reach the build; each needs SQL or a
-# database file an attacker chose, and the tools image opens only databases its tools create, with SQL they write.
+# R-Tree, the built-in JSON table-valued functions and generated columns are compiled in, so these do reach the build;
+# each needs SQL or a database file an attacker chose, and the tools image opens only databases its tools create, with
+# SQL they write.
 REVIEWED = {"CVE-2026-162305": "R-Tree is built in: trusted databases and tool-written SQL only",
-            "CVE-2026-162312": "JSON table-valued functions are built in: trusted databases and tool-written SQL only"}
+            "CVE-2026-162312": "JSON table-valued functions are built in: trusted databases and tool-written SQL only",
+            "CVE-2026-162442": "Generated columns are built in: trusted databases and tool-written SQL only",
+            "CVE-2026-162672": "R-Tree shadow tables are built in: trusted databases and tool-written SQL only"}
 SQLITE_WATCH = FTS5 | FTS3 | set(REVIEWED) | {"CVE-2021-45346", "CVE-2025-70873"}
 
 
