@@ -262,7 +262,7 @@ def test_an_acceptance_that_matches_no_current_advisory_fails_the_checks_that_se
     osv = osv_for_ruff(ruff_advisory("GHSA-current"))
 
     def answer(request, timeout):
-        # The weekly report also asks the registries; every package is at its pin there.
+        # The full report also asks the registries; every package is at its pin there.
         if request.full_url.startswith("https://pypi.org/pypi/"):
             return Reply(json.dumps({"info": {"version": "0"}, "releases": {}}).encode())
         if request.full_url.startswith("https://registry.npmjs.org/"):
