@@ -10,6 +10,8 @@ ZH = {
     "Local session required": "需要本機 session",
     "Invalid runtime profile ID": "執行環境設定檔 ID 無效",
     "Approve with the receipt of the cases you reviewed": "請以你核對過的案例收據核准",
+    "The request body nests JSON deeper than 32 levels": "請求本文的 JSON 巢狀超過 32 層",
+    "The workbench hit an unexpected error; its type and location are in this machine's log": "工作台發生未預期的錯誤；錯誤的類型與位置記在這台機器的 log",
     "Evidence not found in this run": "此執行中找不到該證據",
     "Choose lang en or zh-Hant": "lang 請選 en 或 zh-Hant",
     "Choose json, markdown or sarif": "請選 json、markdown 或 sarif",
