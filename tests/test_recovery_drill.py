@@ -87,11 +87,11 @@ def test_integration_shares_only_public_key_ciphertext_and_digest():
     assert gate["run"] == 'test "$RESULT" = success'
 
 
-def assert_asked_again_after_one_wait(steps, downloads, after, before):
-    """Two identical downloads between steps after and before: the first may fail, and only then one step sleeps and the
-    second asks again, which may not. Returns the sleeping steps."""
+def assert_asked_again_after_one_wait(steps, downloads, after_index, before_index):
+    """Two identical downloads between the steps at after_index and before_index: the first may fail, and only then one
+    step sleeps and the second asks again, which may not. Returns the sleeping steps."""
     first, second = downloads
-    assert after < first < second < before
+    assert after_index < first < second < before_index
     assert steps[first]["continue-on-error"] is True
     failed = f"steps.{steps[first]['id']}.outcome == 'failure'"
     waits = [s for s in steps[first + 1:second] if "sleep" in s.get("run", "")]
@@ -119,11 +119,14 @@ def test_the_cross_host_drill_waits_and_asks_again_when_the_other_hosts_upload_i
     # "Artifact not found". Each download of the other host's artifact may fail once, and only then waits and asks again.
     import yaml
 
-    steps = yaml.safe_load(Path(".github/workflows/integration.yml").read_text(encoding="utf-8"))["jobs"]["pitr"]["steps"]
+    job = yaml.safe_load(Path(".github/workflows/integration.yml").read_text(encoding="utf-8"))["jobs"]["pitr"]
+    steps = job["steps"]
+    # The source waits for the receiver's recipient key, and the receiver for the source's handoff.
+    assert job["env"]["PEER"] == "${{ matrix.role == 'source' && 'recipient' || 'handoff' }}"
     wait = next(i for i, s in enumerate(steps) if s.get("name") == "Wait for the other host's artifact in this attempt")
     restore = next(i for i, s in enumerate(steps) if s.get("name") == "Verify WAL recovery on a different host")
     # The source's recipient key and the receiver's handoff share one step; the receiver's snapshot has its own.
-    for name in ("${{ matrix.role == 'source' && 'recipient' || 'handoff' }}-${{ env.ATTEMPT }}", "snapshot-${{ env.ATTEMPT }}"):
+    for name in ("${{ env.PEER }}-${{ env.ATTEMPT }}", "snapshot-${{ env.ATTEMPT }}"):
         downloads = [i for i, s in enumerate(steps) if s.get("uses", "").startswith("actions/download-artifact@") and s["with"]["name"] == name]
         [pause] = assert_asked_again_after_one_wait(steps, downloads, wait, restore)
         assert pause["run"] == "sleep 30"
