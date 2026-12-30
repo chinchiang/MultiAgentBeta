@@ -184,7 +184,8 @@ def _run_round(save, calibration_round, cancel, port):
     except Exception as exc:
         # The record keeps fixed words; the exception's type and where it came from go to this machine's log only.
         note_failure(f"calibration round {calibration_round['id']}", exc)
-        _end(calibration_round, "failed", FAILED)
+        # A live run may have had a model call in flight, whose spending was never metered; the other modes ask none.
+        _end(calibration_round, "failed", FAILED, usage_known=settings["mode"] != "live")
         save(calibration_round)
         return
     calibration_round["records"] = report["records"]

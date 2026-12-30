@@ -400,6 +400,29 @@ def test_a_probe_that_breaks_mid_call_keeps_what_the_others_spent_and_marks_the_
     assert after["usage"] == {"tokens": 11, "tokens_known": False}
 
 
+def test_a_live_round_whose_run_breaks_ends_failed_with_its_probes_known_and_the_rest_unknown(client, tmp_path, monkeypatch):
+    import shutil
+    from fakes import FakePort, answer_with
+    from vibe_audit import calibration_api
+    datasets = tmp_path / "datasets"
+    datasets.mkdir()
+    shutil.copy(calibration_api.DATASETS / "synthetic-v1.json", datasets / "synthetic-v1.json")
+    monkeypatch.setattr(calibration_api, "DATASETS", datasets)
+    async def answer(profile, messages, schema):
+        if profile["id"] == "reviewer-c":
+            # The probes have read the dataset by now; the run reads it again, finds it broken, and raises.
+            (datasets / "synthetic-v1.json").write_text("{", encoding="utf-8")
+        return answer_with({"finding_ids": [], "rationale": "Fake port answer, not a real model result"}, tokens=11)
+    client.app.state.engine.model_port = FakePort(answer=answer)
+    created = client.post("/api/calibration-rounds", json=live_round(saved_models(client))).json()
+    assert client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 1680000}).status_code == 202
+    done = finished(client, created["id"])
+    assert done["status"] == "failed"
+    # The three probes were charged 3 x 11 = 33, and that is known; a live run that breaks may have had a model call
+    # in flight, so the rest is not.
+    assert done["usage"] == {"tokens": 33, "tokens_known": False}
+
+
 def held_port(client):
     """A port that answers the three probes at once, then holds the round's first step until the test lets it go."""
     import asyncio
