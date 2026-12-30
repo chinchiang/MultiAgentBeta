@@ -9,6 +9,7 @@
 - Commons Configuration 1.10 僅供隔離工具使用，啟動器只接受固定參數及工作台產生的計畫。保留容器記憶體、網路與時限控制。仍須遷移使用端至 2.x 並驗收外掛，CVE-2025-46392 保持待查。
 - Debian gcc-14 同時產生 libgcc 與 libstdc++。七項 C++ 公告只在匯出檔案中唯一的 libgcc_s.so.1 符合同架構 14.2.0-19 簽署套件摘要時，對 libgcc-s1 判為不受影響。libstdc++6 與其他內嵌副本獨立評估。保留 glibc、libstdc++、OpenSSL、XZ 暫編公告及 unixODBC 未排除的風險。每次核對 trixie 狀態，更新需重驗雙架構。未觀測到呼叫不構成排除證據。
 - `deploy/runtime-risks.csv` 的負責人及期限不展延。中風險及未知項目自 2027-01-24 UTC、低風險自 2027-03-25 UTC 起若仍待查即阻擋發布。保留 Semgrep 內嵌函式庫與 SQLite 的獨立追蹤。
+- SQLite 3.55.0 已是上游最新版，下列公告尚無修正版。`check-debian-security.py --sqlite` 監看 15 項公告：八項 FTS5、一項 FTS3／FTS4（CVE-2026-162307）、兩項舊公告，以及四項已審查的曝險。自建版本未啟用 FTS3、FTS4 與 FTS5，以相同編譯選項建置的探測程式回報 `no such module`，因此 CVE-2026-162306、162307 不受影響。R-Tree、內建的 JSON 表值函式與生成欄位都有編譯進去，CVE-2026-162305（R-Tree）、162312（JSON）、162442（生成欄位的無限遞迴）與 162672（經由 trigger 寫入 R-Tree 的 shadow table）會影響這個版本。四者都需要攻擊者選定的 SQL 或資料庫檔，工具映像只開啟工具自己建立的資料庫、只執行工具自己寫的 SQL，因此登記為受影響但已審查。上游發布修正版後升級，並另行評估拿掉 `SQLITE_ENABLE_RTREE` 重建。
 
 ## glibc 2.44-7 驗收條件
 
@@ -231,6 +232,7 @@ Stop dispatch and back up as described in SECURITY.md. Rebuild both architecture
 - Isolate Commons Configuration 1.10. The launcher accepts only fixed arguments and the workbench plan. Retain memory, network and timeout controls. Migrate callers to 2.x and retest plugins before closing CVE-2025-46392.
 - Debian gcc-14 builds both libgcc and libstdc++. Exclude seven C++ findings for libgcc-s1 only when the sole exported libgcc_s.so.1 matches the signed 14.2.0-19 binary for the same architecture. Assess libstdc++6 and other bundled copies separately. Keep unresolved glibc, libstdc++, OpenSSL, temporary XZ and unixODBC findings open. Check trixie status on each audit and retest updates on both architectures. Absence of observed calls cannot exclude impact.
 - Preserve owners and deadlines in `deploy/runtime-risks.csv`. Pending medium and unknown findings block release from 2027-01-24 UTC and low findings from 2027-03-25 UTC. Continue tracking embedded Semgrep libraries and SQLite separately.
+- SQLite 3.55.0 is the latest upstream release, and none of these advisories has a fix yet. `check-debian-security.py --sqlite` watches 15 advisories: eight in FTS5, one in FTS3/FTS4 (CVE-2026-162307), two older reports and four reviewed exposures. The local build enables none of FTS3, FTS4 and FTS5, and a probe built with the same options reports `no such module`, so CVE-2026-162306 and 162307 do not apply. R-Tree, the built-in JSON table-valued functions and generated columns are compiled in, so CVE-2026-162305 (R-Tree), 162312 (JSON), 162442 (unbounded recursion through generated columns) and 162672 (R-Tree shadow tables written through a trigger) do reach this build. All four need SQL or a database file an attacker chose. The tools image opens only databases its tools create, with SQL they write, so all four are recorded as affected but reviewed. Upgrade once upstream ships a fix, and assess rebuilding without `SQLITE_ENABLE_RTREE` separately.
 
 ## Acceptance criteria for glibc 2.44-7
 

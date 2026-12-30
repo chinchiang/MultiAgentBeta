@@ -73,6 +73,54 @@
       "version": "3.55.0"
     },
     {
+      "advisory": "CVE-2026-162305",
+      "review": false,
+      "scope": "R-Tree is built in: trusted databases and tool-written SQL only",
+      "source": "sqlite3",
+      "status": "open",
+      "version": "3.55.0"
+    },
+    {
+      "advisory": "CVE-2026-162306",
+      "review": false,
+      "scope": "verify absence of FTS5",
+      "source": "sqlite3",
+      "status": "open",
+      "version": "3.55.0"
+    },
+    {
+      "advisory": "CVE-2026-162307",
+      "review": false,
+      "scope": "verify absence of FTS3 and FTS4",
+      "source": "sqlite3",
+      "status": "open",
+      "version": "3.55.0"
+    },
+    {
+      "advisory": "CVE-2026-162312",
+      "review": false,
+      "scope": "JSON table-valued functions are built in: trusted databases and tool-written SQL only",
+      "source": "sqlite3",
+      "status": "open",
+      "version": "3.55.0"
+    },
+    {
+      "advisory": "CVE-2026-162442",
+      "review": false,
+      "scope": "Generated columns are built in: trusted databases and tool-written SQL only",
+      "source": "sqlite3",
+      "status": "open",
+      "version": "3.55.0"
+    },
+    {
+      "advisory": "CVE-2026-162672",
+      "review": false,
+      "scope": "R-Tree shadow tables are built in: trusted databases and tool-written SQL only",
+      "source": "sqlite3",
+      "status": "open",
+      "version": "3.55.0"
+    },
+    {
       "action": "monitor",
       "advisory": "CVE-2026-146838",
       "fixed_version": null,

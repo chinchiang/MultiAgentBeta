@@ -160,6 +160,19 @@ def test_the_advisory_check_asks_osv_only_and_fails_on_an_advisory_not_accepted(
     assert "Expired" in capsys.readouterr().err
 
 
+def test_the_accepted_advisory_is_the_reviewed_glob_one_and_it_is_still_pinned():
+    # GHSA-ph72-6qx5-m2gq is fixed only in glob 15.0.5, outside the ^14 promptfoo 0.126.0 asks for, and it needs
+    # includeChildMatches: false, which promptfoo never passes. Upgrading glob drops the pin, and this then fails until
+    # the exception goes too; the deadline makes validate_exceptions() fail once the review is due.
+    module = drift()
+    assert set(module.ACCEPTED) == {("GHSA-ph72-6qx5-m2gq", "npm", "glob", "14.0.9")}
+    pinned = {(ecosystem, name, version) for ecosystem, name, version, _ in module.pins()}
+    assert all(key[1:] in pinned for key in module.ACCEPTED)
+    assert all(record["owner"] == "platform" and record["expires"] == "2027-01-30" for record in module.ACCEPTED.values())
+    assert all("includeChildMatches" in record["reason"] for record in module.ACCEPTED.values())
+    module.validate_exceptions()
+
+
 def test_a_transient_registry_failure_is_asked_again_and_a_lasting_one_is_raised(monkeypatch):
     module = drift()
     monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
@@ -1065,6 +1078,30 @@ def test_added_advisories_compare_exact_versions_and_lock_locations(monkeypatch)
     assert module.main(["--added-against", "."]) == 1
     monkeypatch.setattr(module, "advisories", lambda rows: {row[:3]: [] for row in rows})
     assert module.main(["--added-against", "."]) == 0
+
+
+def test_added_advisories_skip_only_an_exact_accepted_exception_while_it_is_due(monkeypatch, capsys):
+    # An upgrade still carrying an advisory fails the check unless ACCEPTED lists that advisory for that very package
+    # version; another advisory on the same version, or the same advisory on another version, still fails it.
+    module = drift()
+    previous = [("npm", "sample", "1", "tools")]
+    current = previous + [("npm", "sample", "1", "runtime"), ("npm", "sample", "2", "tools")]
+    monkeypatch.setattr(module, "pins", lambda root=None: previous if root else current)
+    monkeypatch.setattr(module, "native_pins", lambda root=None: [])
+    monkeypatch.setattr(module, "advisories", lambda rows: {row[:3]: ["OSV-1"] for row in rows})
+    today = datetime.now(UTC).date()
+    record = dict(owner="maintainer", reason="review", expires=(today + timedelta(days=1)).isoformat())
+    monkeypatch.setattr(module, "ACCEPTED", {("OSV-1", "npm", "sample", "2"): record})
+    assert [(r["version"], r["lock"], r["ids"]) for r in module.added_advisories(ROOT)] == [("1", "runtime", ["OSV-1"])]
+    monkeypatch.setattr(module, "advisories", lambda rows: {row[:3]: ["OSV-1", "OSV-2"] for row in rows})
+    assert [(r["version"], r["ids"]) for r in module.added_advisories(ROOT)] == [("1", ["OSV-1", "OSV-2"]), ("2", ["OSV-2"])]
+    monkeypatch.setattr(module, "advisories", lambda rows: {row[:3]: ["OSV-1"] if row[2] == "2" else [] for row in rows})
+    assert module.main(["--added-against", "."]) == 0
+    capsys.readouterr()
+    # An expired exception is no exception: the check stops instead of passing.
+    record["expires"] = today.isoformat()
+    assert module.main(["--added-against", "."]) == 2
+    assert "Expired" in capsys.readouterr().err
 
 
 def test_image_checks_require_scanner_evidence_and_complete_comparison(tmp_path):

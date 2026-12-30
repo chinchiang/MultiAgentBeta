@@ -365,9 +365,9 @@ def test_native_receipts_reject_wrong_role_architecture_or_subject():
 def test_sqlite_monitor_rejects_feed_loss_and_flags_new_or_changed_advisories():
     tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
     check = tracker["sqlite_status"]
-    data = {"sqlite3": {i: {"description": "SQLite FTS5", "releases": {
+    data = {"sqlite3": {i: {"description": "SQLite FTS3 FTS5", "releases": {
         "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
-    assert len(check(data)) == 9 and not any(row["review"] for row in check(data))
+    assert len(check(data)) == 15 and not any(row["review"] for row in check(data))
     item = next(iter(data["sqlite3"].values()))
     data["sqlite3"]["CVE-NEW"] = item
     assert any(row["review"] for row in check(data))
@@ -381,12 +381,60 @@ def test_sqlite_monitor_rejects_feed_loss_and_flags_new_or_changed_advisories():
         check({"sqlite3": {}})
 
 
+def test_an_fts3_advisory_is_watched_only_while_its_description_names_fts3_or_fts4():
+    # CVE-2026-162307 is a heap overflow in SQLite's FTS3/FTS4 extension through 3.55.0. The self-built 3.55.0 has
+    # neither SQLITE_ENABLE_FTS3 nor SQLITE_ENABLE_FTS4, and a build with the same flags answers "no such module: fts4".
+    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
+    data = {"sqlite3": {i: {"description": "SQLite FTS5", "releases": {
+        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    data["sqlite3"]["CVE-2026-162307"]["description"] = "SQLite through 3.55.0 built with FTS3 or FTS4 contains a heap overflow"
+    [row] = [r for r in tracker["sqlite_status"](data) if r["advisory"] == "CVE-2026-162307"]
+    assert (row["scope"], row["review"]) == ("verify absence of FTS3 and FTS4", False)
+    # Described as something else, the reason it was set aside no longer holds.
+    data["sqlite3"]["CVE-2026-162307"]["description"] = "SQLite through 3.55.0 contains a heap overflow"
+    [row] = [r for r in tracker["sqlite_status"](data) if r["advisory"] == "CVE-2026-162307"]
+    assert row["review"] is True
+
+
+def test_the_rtree_and_json_advisories_are_watched_as_reviewed_exposures():
+    # The self-built 3.55.0 has R-Tree (SQLITE_ENABLE_RTREE) and the built-in JSON table-valued functions, so
+    # CVE-2026-162305 and CVE-2026-162312 do reach it; both need SQL or a database file an attacker chose, and the
+    # tools image opens only databases its tools create, with SQL they write. CVE-2026-162306 is one more FTS5 flaw.
+    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
+    assert "CVE-2026-162306" in tracker["FTS5"]
+    data = {"sqlite3": {i: {"description": "SQLite FTS3 FTS5", "releases": {
+        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    rows = {row["advisory"]: row for row in tracker["sqlite_status"](data)}
+    assert (rows["CVE-2026-162305"]["scope"], rows["CVE-2026-162305"]["review"]) == (
+        "R-Tree is built in: trusted databases and tool-written SQL only", False)
+    assert (rows["CVE-2026-162312"]["scope"], rows["CVE-2026-162312"]["review"]) == (
+        "JSON table-valued functions are built in: trusted databases and tool-written SQL only", False)
+
+
+def test_the_generated_column_and_shadow_table_advisories_are_watched_as_reviewed_exposures():
+    # CVE-2026-162442 recurses without bound through chained VIRTUAL generated columns, a core feature the self-built
+    # 3.55.0 keeps; CVE-2026-162672 writes R-Tree shadow tables through a trigger despite SQLITE_DBCONFIG_DEFENSIVE.
+    # Both need a database file or SQL an attacker chose, as CVE-2026-162305 and CVE-2026-162312 do.
+    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
+    data = {"sqlite3": {i: {"description": "SQLite FTS3 FTS5", "releases": {
+        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    rows = {row["advisory"]: row for row in tracker["sqlite_status"](data)}
+    assert (rows["CVE-2026-162442"]["scope"], rows["CVE-2026-162442"]["review"]) == (
+        "Generated columns are built in: trusted databases and tool-written SQL only", False)
+    assert (rows["CVE-2026-162672"]["scope"], rows["CVE-2026-162672"]["review"]) == (
+        "R-Tree shadow tables are built in: trusted databases and tool-written SQL only", False)
+
+
 def test_the_runtime_lock_lists_every_watched_sqlite_advisory_as_the_monitor_reports_it():
     # CVE-2026-161338 and CVE-2026-161339 are FTS5 use-after-frees in SQLite through 3.55.0; the self-built 3.55.0 is
-    # compiled without SQLITE_ENABLE_FTS5, so they are watched as the earlier FTS5 advisories are.
+    # compiled without SQLITE_ENABLE_FTS5, so they are watched as the earlier FTS5 advisories are. CVE-2026-162306 is
+    # one more FTS5 flaw, CVE-2026-162307 is in FTS3/FTS4 (also not compiled in), and CVE-2026-162305 (R-Tree) and
+    # CVE-2026-162312 (JSON table-valued functions) reach the build and are watched as reviewed exposures, as are
+    # CVE-2026-162442 (generated columns) and CVE-2026-162672 (R-Tree shadow tables), which the tracker added later.
     tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
     assert {"CVE-2026-161338", "CVE-2026-161339"} <= tracker["FTS5"]
-    data = {"sqlite3": {i: {"description": "SQLite FTS5" if i in tracker["FTS5"] else "SQLite", "releases": {
+    data = {"sqlite3": {i: {"description": "SQLite FTS5" if i in tracker["FTS5"] else "SQLite FTS3" if i in tracker["FTS3"]
+                            else "SQLite", "releases": {
         "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
     rows = tracker["sqlite_status"](data)
     locked = [row for row in json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["native_advisories"]
@@ -618,13 +666,27 @@ def test_release_matrix_binds_architecture_commit_digest_and_unresolved_high():
             verify(dict(data, runtimes=[dict(rows[0], **change), *rows[1:]]), revision, digest)
 
 
+def test_the_openssl_advisories_of_2026_12_29_are_reviewed_as_trivy_reports_them():
+    # OpenSSL's secadv 20261229 rates all four Low, fixed in 3.5.11; Debian has no fixed package yet and Trivy, with no
+    # rating from Debian or NVD, reports them as UNKNOWN on every image that ships libssl3t64 3.5.10-1~deb13u1. Their
+    # status went from "affected" to "fix_deferred" once Debian postponed the fix, as for the other libssl3t64 rows.
+    risk = runpy.run_path("scripts/runtime-risk.py")
+    rows = risk["baseline"]()
+    images = "|".join(f"{role}/{arch}" for role in ("gitleaks", "osv", "schemathesis", "semgrep", "tools-node", "tools",
+                                                    "worker", "zap") for arch in ("amd64", "arm64"))
+    for advisory in ("CVE-2026-107495", "CVE-2026-133887", "CVE-2026-136763", "CVE-2026-72896"):
+        row = rows[("debian", "libssl3t64", "3.5.10-1~deb13u1", advisory, "UNKNOWN", "fix_deferred", "", "")]
+        assert (row["disposition"], row["owner"], row["review_due"], row["targets"]) == (
+            "conditional", "platform", "2027-01-24", images)
+
+
 def test_runtime_risk_baseline_preserves_severity_and_target_multiplicity():
     risk = runpy.run_path("scripts/runtime-risk.py")
     rows = risk["baseline"]()
     hits = {key: row["targets"].split("|") for key, row in rows.items()}
     report = risk["reconcile"](hits)
-    assert len(rows) == 40 and len({key[3] for key in rows}) == 33
-    assert [sum(len(t) for k, t in hits.items() if k[4] == level) for level in risk["LEVELS"]] == [206, 176, 48]
+    assert len(rows) == 44 and len({key[3] for key in rows}) == 37
+    assert [sum(len(t) for k, t in hits.items() if k[4] == level) for level in risk["LEVELS"]] == [206, 176, 112]
     assert "patched-sid: 3" in risk["summary"](report)
     key = next(iter(rows))
     for index in (1, 2, 3, 4, 5, 6, 7):
@@ -839,7 +901,7 @@ def test_native_and_java_presence_only_never_close_the_remaining_paths():
     vex = runpy.run_path("scripts/runtime-vex.py")
     runtime = dict(glibc=dict(paths=dict(mapped=["/lib/libssl.so.3"], executable_paths=["/bin/sort"])), classes={})
     rows = [r for r in risk["baseline"]().values() if r["disposition"] not in {"patched-sid", "debian-backport", "parser-backport"}]
-    assert len(rows) == 34
+    assert len(rows) == 38
     assert all(vex["analysis"](r, runtime)["state"] == "in_triage" for r in rows)
 
 
