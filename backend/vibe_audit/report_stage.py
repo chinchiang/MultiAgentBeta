@@ -64,10 +64,11 @@ async def execute(run, *, note, stage_answers, store):
             ids = order["finding_ids"]
             if len(ids) != len(run["findings"]) or set(ids) != {f["id"] for f in run["findings"]}:
                 raise PolicyError("Reporter must preserve every existing finding exactly once")
-            run["report_order"] = order
             # The reporter orders findings within a severity only: source text it reads could ask it to bury a severe one.
             run["findings"].sort(key=lambda f: (-SEVERITY_RANK[f["severity"]], ids.index(f["id"])))
             crossed = [f["id"] for f in run["findings"]] != ids
+            # Recorded once applied: a resumed stage takes a recorded order without asking again.
+            run["report_order"] = order
         if crossed:
             await note(run, "The reporter's order moved findings across severities; it was applied within each severity only", "warning")
     run["report_note"] = (

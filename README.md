@@ -63,7 +63,7 @@ flowchart TB
     S4["⑤ case_design<br/>contracts・fixture_protocol<br/>policy.case_gate"]
     Q{"live 且有<br/>模型設計案例？"}
     S6["⑥ blackbox<br/>policy.authorize・worker_runtime"]
-    S7["⑦ report<br/>驗證證據雜湊・選用 reporter 只能排序"]
+    S7["⑦ report<br/>驗證證據雜湊・選用 reporter 只能在同一嚴重程度內排序"]
     S0 --> S1 --> S2 --> S3 --> S4 --> Q
     Q -->|"否"| S6
     S6 --> S7
@@ -297,7 +297,7 @@ flowchart TB
     S4["⑤ case_design<br/>contracts · fixture_protocol<br/>policy.case_gate"]
     Q{"Live run with<br/>model-designed cases?"}
     S6["⑥ blackbox<br/>policy.authorize · worker_runtime"]
-    S7["⑦ report<br/>verify evidence hashes · optional reporter only reorders"]
+    S7["⑦ report<br/>verify evidence hashes · optional reporter only reorders within a severity"]
     S0 --> S1 --> S2 --> S3 --> S4 --> Q
     Q -->|"No"| S6
     S6 --> S7

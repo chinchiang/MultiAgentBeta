@@ -117,7 +117,7 @@ components:
   - { id: c-arch-mapper,  name: architecture_mapper（資產、資料流、信任邊界）,                         kind: agent,            zone: z-agent, maestro_layer: 3 }
   - { id: c-threat-modeler, name: threat_modeler（威脅與安全需求）,                                    kind: agent,            zone: z-agent, maestro_layer: 3 }
   - { id: c-test-designer, name: test_designer（設計送往目標的黑箱案例）,                              kind: agent,            zone: z-agent, maestro_layer: 3 }
-  - { id: c-reporter,     name: reporter（只在同一嚴重程度內重排發現順序）,                                           kind: agent,            zone: z-agent, maestro_layer: 3 }
+  - { id: c-reporter,     name: reporter（只在同一嚴重程度內重排發現順序）,                            kind: agent,            zone: z-agent, maestro_layer: 3 }
   - { id: c-provisioning, name: provisioning 來源（PyPI、npm、OSV archive、映像 registry；只在管理者 provisioning 時）, kind: external_service, zone: z-vendor }
   - { id: c-ci,           name: GitHub Actions ci.yml（push／pull_request、contents read、無 secrets）, kind: ci,              zone: z-github }
   - { id: c-benchmark,    name: benchmark CLI（python -m vibe_audit.benchmark；live 模式的每一步都是一次 ModelAnswers 模型回答，讓三個模型審查資料集並 debate，benchmark.py:317-326、366-655、656-676）, kind: tool, zone: z-control }
@@ -472,7 +472,7 @@ threats:
       工具，輸出不觸發動作，所以影響限於審查完整性，不開啟對外通訊（見 t-indirect-injection）。retest 複製的模型案例保留 designed_by，
       照樣受 case_gate 的詞彙與身分限制，也要操作者重新核准才送出。threat_modeler 的 provided_cases 只帶追溯所需的欄位
       （id、標題、威脅與需求 ID、adapter、method、path、身分），不帶 header 值與本文，操作者寫進案例的測試帳密不會送到模型
-      （threat_model.py:107-125）。challenger 的質疑只是 threat_modeler 的輸入：指示寫明質疑是單一模型的反證、不是判定，不得因此刪除或降級發現，質疑留下疑問時應把威脅寫成案例能實測的形式（threat_model.py:126-133）；質疑本身不改變發現狀態、不影響任何閘門，被質疑的發現由黑箱案例的執行結果或操作者決策定案。受操控的 challenger 至多讓威脅模型偏斜，與 reviewer 的發現影響 threat_modeler 相同，仍受 threat_gate 檢查。reporter 的輸出只能是發現 ID 的排列（report_stage.py:64-66），影響限於報告順序；benchmark 的模型沒有
+      （threat_model.py:107-125）。challenger 的質疑只是 threat_modeler 的輸入：指示寫明質疑是單一模型的反證、不是判定，不得因此刪除或降級發現，質疑留下疑問時應把威脅寫成案例能實測的形式（threat_model.py:126-133）；質疑本身不改變發現狀態、不影響任何閘門，被質疑的發現由黑箱案例的執行結果或操作者決策定案。受操控的 challenger 至多讓威脅模型偏斜，與 reviewer 的發現影響 threat_modeler 相同，仍受 threat_gate 檢查。reporter 的輸出只能是發現 ID 的排列（report_stage.py:64-66），影響限於同一個嚴重程度內的報告順序：嚴重程度之間固定由高到低，跨組的調整會被忽略，並記一筆 warning 事件；benchmark 的模型沒有
       對外動作，輸出只寫入本機結果檔。殘留：標記是提示層級，不是硬邊界；
       收到 focus 的兩位 reviewer 仍可能因 common-mode 影響同時漏報；不收 focus 的那位仍讀受測 repo 本身，repo 內的文字照樣能影響它，靠 challenger、靜態掃描器與人工審查補足。
     status: mitigated

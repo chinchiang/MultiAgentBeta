@@ -3511,11 +3511,29 @@ def reporter_port(*orders):
 async def test_the_reporter_orders_findings_only_within_a_severity(engine):
     # Source text the reporter reads could ask it to bury a severe finding: the order between severities is fixed.
     run=await live_report(engine)
-    low,first_high,second_high=run["findings"]
+    low,first_critical,second_critical=run["findings"]
     low["severity"]="low"
-    engine.model_port=reporter_port([low["id"],second_high["id"],first_high["id"]])
+    first_critical["severity"]=second_critical["severity"]="critical"
+    engine.model_port=reporter_port([low["id"],second_critical["id"],first_critical["id"]])
     await engine._report(run)
-    assert [f["id"] for f in run["findings"]]==[second_high["id"],first_high["id"],low["id"]]
+    assert [f["id"] for f in run["findings"]]==[second_critical["id"],first_critical["id"],low["id"]]
+
+
+async def test_an_order_that_could_not_be_applied_is_not_resumed_unasked(engine):
+    # No source gives a finding a severity outside the five today; if one did, the failed sort must not leave the
+    # reporter's order on the run, where a resumed stage would take it, ungrouped, without asking again.
+    run=await live_report(engine)
+    low,first,second=run["findings"]
+    low["severity"]="low"
+    first["severity"]="synthetic-unknown"
+    engine.model_port=reporter_port([low["id"],second["id"],first["id"]],[low["id"],second["id"],first["id"]])
+    with pytest.raises(KeyError):
+        await engine._report(run)
+    assert "report_order" not in run
+    first["severity"]="critical"
+    await engine._report(run)
+    assert len(engine.model_port.calls)==2
+    assert [f["id"] for f in run["findings"]]==[first["id"],second["id"],low["id"]]
 
 
 CROSSED_SEVERITIES="The reporter's order moved findings across severities; it was applied within each severity only"
