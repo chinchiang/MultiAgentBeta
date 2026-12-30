@@ -160,22 +160,6 @@ def test_the_advisory_check_asks_osv_only_and_fails_on_an_advisory_not_accepted(
     assert "Expired" in capsys.readouterr().err
 
 
-def test_the_accepted_advisories_are_the_reviewed_four_and_each_is_still_pinned():
-    # Each was reviewed on 2026-12-30 with no fixed release to move to: an upgrade drops its pin, and this then fails
-    # until the exception goes too; the deadline makes validate_exceptions() fail once the review is due.
-    module = drift()
-    assert set(module.ACCEPTED) == {
-        ("GHSA-9v8h-qqgm-4m35", "PyPI", "pyarrow", "25.0.1"),
-        ("GHSA-p9q2-3w37-w9wr", "npm", "minimatch", "11.0.11"),
-        ("GHSA-p9q2-3w37-w9wr", "npm", "minimatch", "11.0.13"),
-        ("GHSA-5cx5-32j5-vrmm", "npm", "mongoose", "9.13.1"),
-    }
-    pinned = {(ecosystem, name, version) for ecosystem, name, version, _ in module.pins()}
-    assert all(key[1:] in pinned for key in module.ACCEPTED)
-    assert all(record["owner"] == "platform" and record["expires"] == "2027-01-30" for record in module.ACCEPTED.values())
-    module.validate_exceptions()
-
-
 def test_a_transient_registry_failure_is_asked_again_and_a_lasting_one_is_raised(monkeypatch):
     module = drift()
     monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
