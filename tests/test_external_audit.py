@@ -618,13 +618,26 @@ def test_release_matrix_binds_architecture_commit_digest_and_unresolved_high():
             verify(dict(data, runtimes=[dict(rows[0], **change), *rows[1:]]), revision, digest)
 
 
+def test_the_openssl_advisories_of_2026_12_29_are_reviewed_as_trivy_reports_them():
+    # OpenSSL's secadv 20261229 rates all four Low, fixed in 3.5.11; Debian has no fixed package yet and Trivy, with no
+    # rating from Debian or NVD, reports them as UNKNOWN on every image that ships libssl3t64 3.5.10-1~deb13u1.
+    risk = runpy.run_path("scripts/runtime-risk.py")
+    rows = risk["baseline"]()
+    images = "|".join(f"{role}/{arch}" for role in ("gitleaks", "osv", "schemathesis", "semgrep", "tools-node", "tools",
+                                                    "worker", "zap") for arch in ("amd64", "arm64"))
+    for advisory in ("CVE-2026-107495", "CVE-2026-133887", "CVE-2026-136763", "CVE-2026-72896"):
+        row = rows[("debian", "libssl3t64", "3.5.10-1~deb13u1", advisory, "UNKNOWN", "affected", "", "")]
+        assert (row["disposition"], row["owner"], row["review_due"], row["targets"]) == (
+            "conditional", "platform", "2027-01-24", images)
+
+
 def test_runtime_risk_baseline_preserves_severity_and_target_multiplicity():
     risk = runpy.run_path("scripts/runtime-risk.py")
     rows = risk["baseline"]()
     hits = {key: row["targets"].split("|") for key, row in rows.items()}
     report = risk["reconcile"](hits)
-    assert len(rows) == 40 and len({key[3] for key in rows}) == 33
-    assert [sum(len(t) for k, t in hits.items() if k[4] == level) for level in risk["LEVELS"]] == [206, 176, 48]
+    assert len(rows) == 44 and len({key[3] for key in rows}) == 37
+    assert [sum(len(t) for k, t in hits.items() if k[4] == level) for level in risk["LEVELS"]] == [206, 176, 112]
     assert "patched-sid: 3" in risk["summary"](report)
     key = next(iter(rows))
     for index in (1, 2, 3, 4, 5, 6, 7):
@@ -839,7 +852,7 @@ def test_native_and_java_presence_only_never_close_the_remaining_paths():
     vex = runpy.run_path("scripts/runtime-vex.py")
     runtime = dict(glibc=dict(paths=dict(mapped=["/lib/libssl.so.3"], executable_paths=["/bin/sort"])), classes={})
     rows = [r for r in risk["baseline"]().values() if r["disposition"] not in {"patched-sid", "debian-backport", "parser-backport"}]
-    assert len(rows) == 34
+    assert len(rows) == 38
     assert all(vex["analysis"](r, runtime)["state"] == "in_triage" for r in rows)
 
 
