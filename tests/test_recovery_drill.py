@@ -107,6 +107,27 @@ def test_the_recovery_drill_waits_and_asks_again_when_its_own_upload_is_not_list
     assert steps[first]["uses"] == steps[second]["uses"] and steps[first]["with"] == steps[second]["with"]
 
 
+def test_the_cross_host_drill_waits_and_asks_again_when_the_other_hosts_upload_is_listed_but_not_found():
+    # Run 52686901662: the artifact list showed recipient-52686901662-1, and a download the same second still answered
+    # "Artifact not found". Each download of the other host's artifact may fail once, and only then waits and asks again.
+    import yaml
+
+    steps = yaml.safe_load(Path(".github/workflows/integration.yml").read_text(encoding="utf-8"))["jobs"]["pitr"]["steps"]
+    wait = next(i for i, s in enumerate(steps) if s.get("name") == "Wait for the other host's artifact in this attempt")
+    restore = next(i for i, s in enumerate(steps) if s.get("name") == "Verify WAL recovery on a different host")
+    # The source's recipient key and the receiver's handoff share one step; the receiver's snapshot has its own.
+    for name in ("${{ matrix.role == 'source' && 'recipient' || 'handoff' }}-${{ env.ATTEMPT }}", "snapshot-${{ env.ATTEMPT }}"):
+        downloads = [i for i, s in enumerate(steps) if s.get("uses", "").startswith("actions/download-artifact@") and s["with"]["name"] == name]
+        first, second = downloads
+        assert wait < first < second < restore
+        assert steps[first]["continue-on-error"] is True
+        failed = f"steps.{steps[first]['id']}.outcome == 'failure'"
+        waits = [s for s in steps[first + 1:second] if "sleep" in s.get("run", "")]
+        assert len(waits) == 1 and waits[0]["if"] == failed and waits[0]["run"] == "sleep 30"
+        assert steps[second]["if"] == failed and "continue-on-error" not in steps[second]
+        assert steps[first]["uses"] == steps[second]["uses"] and steps[first]["with"] == steps[second]["with"]
+
+
 def test_isolated_recovery_receipt_requires_independent_handoff_and_fencing():
     import runpy
 
