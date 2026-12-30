@@ -42,7 +42,13 @@ TIMEOUT = 30
 # A pull request's check should not fail on one dropped connection or a registry's passing 5xx.
 ATTEMPTS = 3
 # (OSV id, ecosystem, package, exact version) -> owner, reason, expires (exclusive UTC date).
-ACCEPTED = {}
+# Reviewed 2026-12-31: glob fixes this only in 15.0.5, a major version past the ^14 that promptfoo 0.126.0 asks for.
+ACCEPTED = {
+    ("GHSA-ph72-6qx5-m2gq", "npm", "glob", "14.0.9"): dict(
+        owner="platform", expires="2027-01-30",
+        reason="Only promptfoo 0.126.0 depends on glob in the worker, and none of its 806 packaged files passes "
+               "includeChildMatches, so the default true never builds the unescaped ignore pattern"),
+}
 
 
 def validate_exceptions():

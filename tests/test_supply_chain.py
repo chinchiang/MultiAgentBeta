@@ -160,6 +160,19 @@ def test_the_advisory_check_asks_osv_only_and_fails_on_an_advisory_not_accepted(
     assert "Expired" in capsys.readouterr().err
 
 
+def test_the_accepted_advisory_is_the_reviewed_glob_one_and_it_is_still_pinned():
+    # GHSA-ph72-6qx5-m2gq is fixed only in glob 15.0.5, outside the ^14 promptfoo 0.126.0 asks for, and it needs
+    # includeChildMatches: false, which promptfoo never passes. Upgrading glob drops the pin, and this then fails until
+    # the exception goes too; the deadline makes validate_exceptions() fail once the review is due.
+    module = drift()
+    assert set(module.ACCEPTED) == {("GHSA-ph72-6qx5-m2gq", "npm", "glob", "14.0.9")}
+    pinned = {(ecosystem, name, version) for ecosystem, name, version, _ in module.pins()}
+    assert all(key[1:] in pinned for key in module.ACCEPTED)
+    assert all(record["owner"] == "platform" and record["expires"] == "2027-01-30" for record in module.ACCEPTED.values())
+    assert all("includeChildMatches" in record["reason"] for record in module.ACCEPTED.values())
+    module.validate_exceptions()
+
+
 def test_a_transient_registry_failure_is_asked_again_and_a_lasting_one_is_raised(monkeypatch):
     module = drift()
     monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
