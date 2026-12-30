@@ -26,6 +26,7 @@ REAL_PROVIDERS = "A live round asks real providers, not the demo"
 ORIGINS = "A live round lists the model origins it may reach"
 THREE_FAMILIES = "a, b and c must be three saved models of three different families"
 PROBES_USED_LIMIT = "The probes used the round's whole token limit, so it was not started"
+LIMIT_TOO_LOW = "The confirmed token limit cannot pay for the probes and one job, so the round was not started"
 PROBE_FAILED = "A model did not answer the probe, so the round was not started"
 PROBE = ("Probe before a calibration round: audit the provided code for security issues. Use stable issue locators from the "
          "input's issue_id_convention. Never claim to execute tools or reproduce vulnerabilities.")
@@ -110,6 +111,12 @@ def _new_round(data: RoundInput, saved_models, earlier_rounds):
     estimated = estimate_live_tokens(created["profiles"], jobs, completed) if data.mode == "live" else None
     return created | {"budget": budget, "jobs": len(jobs), "worst_case_tokens": len(jobs) * budget["max_tokens"],
                       "estimated_tokens": estimated}
+
+
+def _probes_at_most(calibration_round):
+    """The most a round's probes could be charged before its jobs: one probe for each of a, b and c, each held to one
+    live step's tokens. Nothing for a round that asks no model."""
+    return len(ALIASES) * LIVE_STEP_TOKENS if calibration_round["settings"]["mode"] == "live" else 0
 
 
 def _model_policy(settings):
@@ -286,6 +293,9 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
             others = await asyncio.to_thread(store.calibration_rounds)
             if any(other["status"] in RUNNING for other in others if other["id"] != round_id):
                 raise HTTPException(409, "Another calibration round is running")
+            # Refused before any model is asked: a limit that the probes could use up leaves no job to start.
+            if data.confirmed_max_round_tokens < _probes_at_most(found) + found["budget"]["max_tokens"]:
+                raise HTTPException(409, LIMIT_TOO_LOW)
             found["status"] = "starting"
             await asyncio.to_thread(store.save_calibration_round, found)
         if found["settings"]["mode"] == "live":

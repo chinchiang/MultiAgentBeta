@@ -148,6 +148,7 @@ ZH = {
     "Calibration round stopped by an unexpected error; the local diagnostics log has where": "校準輪次因未預期的錯誤而停止；發生的位置記在本機的診斷 log",
     "Controller restarted during the calibration round; start a new round": "控制器在校準輪次進行中重新啟動；請開始新的一輪",
     "Calibration round has no report to export": "校準輪次還沒有可以匯出的報告",
+    "The confirmed token limit cannot pay for the probes and one job, so the round was not started": "確認的 token 上限不夠支付試探與一個工作，所以沒有開跑",
     "Stop the calibration round before deleting it": "請先停止校準輪次再刪除",
     # workspace_api.py
     "Project ID mismatch": "專案 ID 不符",

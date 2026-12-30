@@ -288,26 +288,41 @@ def answering_port(client, tokens=11):
 
 
 def test_the_probes_come_out_of_the_limit_the_operator_confirmed(client):
-    answering_port(client)
+    answering_port(client, tokens=30000)
     created = client.post("/api/calibration-rounds", json=live_round(saved_models(client))).json()
-    # The probes charge 3 x 11 = 33, leaving the jobs 120000 of the 120033 confirmed: the first job (single_b, one step
-    # of 11) meets that exactly and runs; the second would need 11 + 120000 and does not. Without the probes taken
-    # out, 120033 would have let it start.
-    client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 120033})
+    # The least the start accepts: three probes at 30000 each and one job's 120000. The probes charge 3 x 30000 = 90000,
+    # leaving the jobs 120000: the first job (single_b, one step of 30000) meets that exactly and runs; the second
+    # would need 30000 + 120000 and does not. Without the probes taken out, 210000 would have let it start.
+    client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 210000})
     done = finished(client, created["id"])
     assert [r["issues"] == ["Round token limit reached"] for r in done["records"]] == [False] + [True] * 13
-    assert done["usage"]["tokens"] == 44
+    assert done["usage"]["tokens"] == 120000
 
 
-def test_a_round_whose_probes_use_its_whole_limit_does_not_start(client):
-    answering_port(client)
+def test_a_round_whose_limit_the_probes_could_use_up_is_refused_before_any_probe(client):
+    port = answering_port(client)
     created = client.post("/api/calibration-rounds", json=live_round(saved_models(client))).json()
-    # The three probes charge 33, all of the limit, and leave the jobs nothing.
+    # A limit the probes alone could spend is refused before they run, so it costs nothing.
     response = client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 33})
     assert response.status_code == 409
-    assert response.json()["detail"] == "The probes used the round's whole token limit, so it was not started"
+    assert response.json()["detail"] == "The confirmed token limit cannot pay for the probes and one job, so the round was not started"
+    assert port.calls == []
     after = client.get(f"/api/calibration-rounds/{created['id']}").json()
-    assert after["status"] == "created" and after["usage"]["tokens"] == 33
+    assert after["status"] == "created" and after.get("probe_tokens", 0) == 0
+
+
+def test_a_live_round_is_not_started_when_its_limit_cannot_pay_for_the_probes_and_one_job(client):
+    port = answering_port(client)
+    created = client.post("/api/calibration-rounds", json=live_round(saved_models(client))).json()
+    # Each of the three probes may spend 30000, and one live job holds 120000: 3 x 30000 + 120000 = 210000 at the least.
+    response = client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 209999})
+    assert response.status_code == 409
+    assert response.json()["detail"] == "The confirmed token limit cannot pay for the probes and one job, so the round was not started"
+    assert response.json()["detail_zh"] == "確認的 token 上限不夠支付試探與一個工作，所以沒有開跑"
+    # Refused before any model is asked, so nothing was spent.
+    assert port.calls == []
+    after = client.get(f"/api/calibration-rounds/{created['id']}").json()
+    assert after["status"] == "created" and after.get("probe_tokens", 0) == 0
 
 
 def test_a_round_started_twice_at_once_starts_and_is_probed_once(client):
