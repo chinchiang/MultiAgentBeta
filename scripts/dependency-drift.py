@@ -30,6 +30,7 @@ from urllib.parse import quote
 from pathlib import Path
 
 from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,16 +42,20 @@ PACKAGE_LOCKS = [ROOT / "frontend" / "package-lock.json", ROOT / "deploy" / "wor
 TIMEOUT = 30
 # A pull request's check should not fail on one dropped connection or a registry's passing 5xx.
 ATTEMPTS = 3
-# (OSV id, ecosystem, package, exact version) -> owner, reason, expires (exclusive UTC date).
+# (OSV id, ecosystem, package, exact version) -> owner, reason, expires (exclusive UTC date), and fix_blocked_by when OSV
+# lists a fixed version newer than the pin: what keeps the upgrade from being made. A record no current advisory matches
+# fails the check, so none outlives what it accepted.
 # Reviewed 2026-12-31: glob fixes these only in 15.0.5 and 15.0.14, a major version past the ^14 that promptfoo 0.126.0
 # asks for.
 ACCEPTED = {
     ("GHSA-ph72-6qx5-m2gq", "npm", "glob", "14.0.9"): dict(
         owner="platform", expires="2027-01-30",
+        fix_blocked_by="promptfoo 0.126.0, glob's only dependent in the worker, asks for glob ^14, and the fix is only in glob 15",
         reason="Only promptfoo 0.126.0 depends on glob in the worker, and none of its 806 packaged files passes "
                "includeChildMatches, so the default true never builds the unescaped ignore pattern"),
     ("GHSA-w4g8-mp59-hhc3", "npm", "glob", "14.0.9"): dict(
         owner="platform", expires="2027-01-30",
+        fix_blocked_by="promptfoo 0.126.0, glob's only dependent in the worker, asks for glob ^14, and the fix is only in glob 15",
         reason="The bypass needs a glob call with an ignore option, and none of the 64 globSync, hasMagic and escape calls "
                "into glob in promptfoo 0.126.0, glob's only dependent in the worker, passes ignore"),
 }
@@ -65,6 +70,38 @@ def validate_exceptions():
             raise ValueError(f"Invalid advisory exception: {key}")
         if date.fromisoformat(record["expires"]) <= today:
             raise ValueError(f"Expired advisory exception: {key}")
+
+
+def package_key(ecosystem, name):
+    # PyPI compares names the way pip does; the pins are read lowercased, OSV keeps the project's own spelling.
+    return ecosystem, canonicalize_name(name) if ecosystem == "PyPI" else name
+
+
+def fixed_versions(row, advisory):
+    """The versions OSV says fix the advisory for this row's package, not for another package it also covers."""
+    return [version for fix in advisory.get("fixes", []) if package_key(fix["ecosystem"], fix["package"]) == package_key(row["ecosystem"], row["name"])
+            for version in fix["fixed"]]
+
+
+def upgrade_fixes(row, advisory):
+    """The fixed versions newer than the pin. One that cannot be compared counts, so an acceptance must say why."""
+    pinned = parse(row["pinned"])
+    return [version for version in fixed_versions(row, advisory)
+            if pinned is None or (fixed := parse(version)) is None or fixed > pinned]
+
+
+def validate_acceptances(rows):
+    """An acceptance stands only while no upgrade is known to clear its advisory, unless it says what blocks one, and
+    only while some pin still carries that advisory: rows must hold every pin and every advisory OSV lists."""
+    current = {(advisory["id"], row["ecosystem"], row["name"], row["pinned"]) for row in rows for advisory in row["advisories"]}
+    if stale := sorted(set(ACCEPTED) - current):
+        raise ValueError(f"Advisory exception matches no current advisory: {', '.join(map(str, stale))}")
+    for row in rows:
+        for advisory in row["advisories"]:
+            record = exception(row, advisory)
+            if record and (fixes := upgrade_fixes(row, advisory)) and not str(record.get("fix_blocked_by", "")).strip():
+                raise ValueError(f"Advisory exception {advisory['id']} for {row['name']} {row['pinned']} has a fixed version "
+                                 f"({', '.join(fixes)}); upgrade, or state fix_blocked_by")
 
 
 def exception(row, advisory):
@@ -218,7 +255,13 @@ def advisory_summary(identifier):
     if not isinstance(data, dict) or data.get("id") != identifier:
         raise ValueError("OSV advisory detail mismatch")
     severity = ", ".join(f"{item.get('type')} {item.get('score')}" for item in data.get("severity", []))
-    return {"id": identifier, "summary": data.get("summary", ""), "severity": severity, "aliases": data.get("aliases", [])}
+    # One advisory can cover several packages, each fixed in its own version. A GIT range's events are commits.
+    fixes = [{"ecosystem": affected["package"]["ecosystem"], "package": affected["package"]["name"],
+              "fixed": [event["fixed"] for span in affected.get("ranges", []) if span.get("type") in {"ECOSYSTEM", "SEMVER"}
+                        for event in span.get("events", []) if "fixed" in event]}
+             for affected in data.get("affected", [])]
+    return {"id": identifier, "summary": data.get("summary", ""), "severity": severity, "aliases": data.get("aliases", []),
+            "fixes": fixes}
 
 
 def report():
@@ -249,9 +292,10 @@ def markdown(rows, show_all):
     lines += ["", "| Ecosystem | Package | Pinned | Latest | Released | Advisories | Where |", "|---|---|---|---|---|---|---|"]
     for row in shown:
         advisories_text = "<br>".join(f"{a['id']}{' (' + a['severity'] + ')' if a['severity'] else ''}: {a['summary']}"
+                                      + (f" — fixed in {', '.join(fixed)}" if (fixed := fixed_versions(row, a)) else " — no fixed version")
                                       + (" — accepted by {owner} until {expires}: {reason}".format(**record) if (record := exception(row, a)) else "")
                                       for a in row["advisories"]) or "-"
-        lines.append(f"| {row['ecosystem']} | {row['name']} | {row['pinned']} | {row['latest'] if row.get('behind') or row.get('latest') == 'unknown' else '='} | "
+        lines.append(f"| {row['ecosystem']} | {row['name']} | {row['pinned']} | {'not queried' if 'latest' not in row else row['latest'] if row.get('behind') or row.get('latest') == 'unknown' else '='} | "
                      f"{row['latest_released'] if row.get('behind') else ''} | {advisories_text} | {row['where']} |")
     return "\n".join(lines) + "\n"
 
@@ -418,6 +462,7 @@ def main(argv):
         rows = advisory_report() if "--advisories" in argv else report()
         if not rows:
             raise ValueError("No pins found")
+        validate_acceptances(rows)
     except (ValueError, KeyError, TypeError, OSError) as error:
         print(f"Dependency check incomplete: {error}", file=sys.stderr)
         return 2

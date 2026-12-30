@@ -175,6 +175,109 @@ def test_the_accepted_advisories_are_the_reviewed_glob_ones_and_they_are_still_p
     module.validate_exceptions()
 
 
+# GHSA-9v8h-qqgm-4m35 as OSV served it on 2026-12-30, trimmed to what the check reads: one advisory for four packages,
+# each fixed in its own version. The GIT range is added here; OSV gives such ranges commits, not versions.
+BROTLI = {
+    "id": "GHSA-9v8h-qqgm-4m35",
+    "summary": "Brotli: Out-of-bounds write in the Brotli decoder (\"Node2Shell\") also affects the PyPI Brotli package",
+    "severity": [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}],
+    "aliases": ["CVE-2026-111497"],
+    "affected": [
+        {"package": {"name": "brotli", "ecosystem": "PyPI"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0.3"}, {"fixed": "1.2.1"}]}]},
+        {"package": {"name": "brotlicffi", "ecosystem": "PyPI"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0.3"}, {"fixed": "1.2.1.0"}]}]},
+        {"package": {"name": "pyarrow", "ecosystem": "PyPI"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0.14.0"}, {"fixed": "26.0.1"}]},
+                                                                          {"type": "GIT", "repo": "https://github.com/apache/arrow", "events": [{"introduced": "0"}, {"fixed": "0123456789abcdef0123456789abcdef01234567"}]}]},
+        {"package": {"name": "brotli", "ecosystem": "RubyGems"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0.2.1"}, {"fixed": "0.9.1"}]}]},
+    ],
+}
+
+
+def test_an_advisory_summary_keeps_each_packages_fixed_versions_but_not_commits(monkeypatch):
+    module = drift()
+    monkeypatch.setattr(module.urllib.request, "urlopen", lambda request, timeout: Reply(json.dumps(BROTLI).encode()))
+    summary = module.advisory_summary("GHSA-9v8h-qqgm-4m35")
+    assert summary["fixes"] == [{"ecosystem": "PyPI", "package": "brotli", "fixed": ["1.2.1"]},
+                                {"ecosystem": "PyPI", "package": "brotlicffi", "fixed": ["1.2.1.0"]},
+                                {"ecosystem": "PyPI", "package": "pyarrow", "fixed": ["26.0.1"]},
+                                {"ecosystem": "RubyGems", "package": "brotli", "fixed": ["0.9.1"]}]
+
+
+def osv_for_ruff(*vulns):
+    """A fake OSV that lists the given advisories against ruff, the pin every test environment has, and nothing else."""
+    def answer(request, timeout):
+        if request.full_url.endswith("/querybatch"):
+            queries = json.loads(request.data)["queries"]
+            return Reply(json.dumps({"results": [{"vulns": [{"id": v["id"]} for v in vulns]} if q["package"]["name"] == "ruff" else {}
+                                                 for q in queries]}).encode())
+        [found] = [v for v in vulns if request.full_url.endswith("/" + v["id"])]
+        return Reply(json.dumps(found).encode())
+    return answer
+
+
+def ruff_advisory(identifier, *events, package="ruff", ecosystem="PyPI"):
+    return {"id": identifier, "summary": f"{identifier} summary", "severity": [],
+            "affected": [{"package": {"name": package, "ecosystem": ecosystem}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, *events]}]}]}
+
+
+def test_the_advisory_report_names_the_fixed_version_of_each_advisory_and_does_not_claim_a_latest_release(monkeypatch, capsys):
+    module = drift()
+    # The same advisory id fixed for another package must not read as a fix for ruff.
+    fixed = ruff_advisory("GHSA-fixed", {"fixed": "999.0.0"})
+    fixed["affected"].append({"package": {"name": "ruff", "ecosystem": "npm"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"fixed": "1000.0.0"}]}]})
+    monkeypatch.setattr(module.urllib.request, "urlopen", osv_for_ruff(fixed, ruff_advisory("GHSA-unfixed")))
+    assert module.main(["--advisories"]) == 1
+    [row] = [line for line in capsys.readouterr().out.splitlines() if line.startswith("| PyPI | ruff | ")]
+    cells = [cell.strip() for cell in row.split("|")]
+    # --advisories asks no registry, so the Latest column says so instead of "=".
+    assert cells[4] == "not queried"
+    assert "GHSA-fixed: GHSA-fixed summary — fixed in 999.0.0" in cells[6]
+    assert "1000.0.0" not in cells[6]
+    assert "GHSA-unfixed: GHSA-unfixed summary — no fixed version" in cells[6]
+
+
+def accept(module, monkeypatch, identifier, **fields):
+    record = dict(owner="maintainer", reason="review", expires=(datetime.now(UTC).date() + timedelta(days=1)).isoformat(), **fields)
+    monkeypatch.setattr(module, "ACCEPTED", {(identifier, "PyPI", "ruff", metadata.version("ruff")): record})
+
+
+def test_an_advisory_with_a_newer_fixed_version_is_not_accepted_unless_the_record_says_what_blocks_the_upgrade(monkeypatch, capsys):
+    module = drift()
+    monkeypatch.setattr(module.urllib.request, "urlopen", osv_for_ruff(ruff_advisory("GHSA-fixed", {"fixed": "999.0.0"})))
+    accept(module, monkeypatch, "GHSA-fixed")
+    assert module.main(["--advisories"]) == 2
+    error = capsys.readouterr().err
+    assert "GHSA-fixed" in error and "999.0.0" in error and "fix_blocked_by" in error
+    # Saying what blocks the upgrade makes it an acceptance again.
+    accept(module, monkeypatch, "GHSA-fixed", fix_blocked_by="pyrit pins ruff below 999")
+    assert module.main(["--advisories"]) == 0
+    assert "accepted by maintainer" in capsys.readouterr().out
+    # So does a fixed version no newer than the pin: upgrading cannot clear an advisory the pin is past.
+    monkeypatch.setattr(module.urllib.request, "urlopen", osv_for_ruff(ruff_advisory("GHSA-fixed", {"fixed": "0.0.1"})))
+    accept(module, monkeypatch, "GHSA-fixed")
+    assert module.main(["--advisories"]) == 0
+
+
+def test_an_acceptance_that_matches_no_current_advisory_fails_the_checks_that_see_every_advisory(monkeypatch, capsys):
+    module = drift()
+    osv = osv_for_ruff(ruff_advisory("GHSA-current"))
+
+    def answer(request, timeout):
+        # The weekly report also asks the registries; every package is at its pin there.
+        if request.full_url.startswith("https://pypi.org/pypi/"):
+            return Reply(json.dumps({"info": {"version": "0"}, "releases": {}}).encode())
+        if request.full_url.startswith("https://registry.npmjs.org/"):
+            return Reply(json.dumps({"dist-tags": {"latest": "0.0.0"}}).encode())
+        return osv(request, timeout)
+
+    monkeypatch.setattr(module.urllib.request, "urlopen", answer)
+    accept(module, monkeypatch, "GHSA-gone")
+    for argv in (["--advisories"], []):
+        assert module.main(argv) == 2
+        assert "GHSA-gone" in capsys.readouterr().err
+    accept(module, monkeypatch, "GHSA-current")
+    assert module.main(["--advisories"]) == 0
+
+
 def test_a_transient_registry_failure_is_asked_again_and_a_lasting_one_is_raised(monkeypatch):
     module = drift()
     monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
