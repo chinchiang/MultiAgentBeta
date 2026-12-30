@@ -101,7 +101,7 @@ def pin_advisories(ecosystem, name, version, identifiers, details):
 def validate_acceptances(rows):
     """An acceptance stands only while no upgrade is known to clear its advisory, unless it says what blocks one, and
     only while some pin still carries that advisory: rows must hold every pin and every advisory OSV lists."""
-    current = {(advisory["id"], row["ecosystem"], row["name"], row["pinned"]) for row in rows for advisory in row["advisories"]}
+    current = {acceptance_key(row, advisory) for row in rows for advisory in row["advisories"]}
     if stale := sorted(set(ACCEPTED) - current):
         raise ValueError(f"Advisory exception matches no current advisory: {', '.join(map(str, stale))}")
     for row in rows:
@@ -112,8 +112,13 @@ def validate_acceptances(rows):
                                  f"({', '.join(fixes)}); upgrade, or state fix_blocked_by")
 
 
+def acceptance_key(row, advisory):
+    """What ACCEPTED is keyed by: the advisory on this exact pin."""
+    return advisory["id"], row["ecosystem"], row["name"], row["pinned"]
+
+
 def exception(row, advisory):
-    return ACCEPTED.get((advisory["id"], row["ecosystem"], row["name"], row["pinned"]))
+    return ACCEPTED.get(acceptance_key(row, advisory))
 
 
 def fetch(url, data=None):
@@ -292,6 +297,14 @@ def report():
     return rows
 
 
+def latest_cell(row):
+    """The report's Latest column: nothing claimed when the registry was not asked, the release when the pin lags or
+    the registry lists none, and "=" when the pin is the latest."""
+    if "latest" not in row:
+        return "not queried"
+    return row["latest"] if row.get("behind") or row["latest"] == "unknown" else "="
+
+
 def markdown(rows, show_all):
     today = datetime.now(UTC).date().isoformat()
     lines = [f"# Dependency drift ({today})", ""]
@@ -304,7 +317,7 @@ def markdown(rows, show_all):
                                       + (f" — fixed in {', '.join(fixed)}" if (fixed := a["fixed"]) else " — no fixed version")
                                       + (" — accepted by {owner} until {expires}: {reason}".format(**record) if (record := exception(row, a)) else "")
                                       for a in row["advisories"]) or "-"
-        lines.append(f"| {row['ecosystem']} | {row['name']} | {row['pinned']} | {'not queried' if 'latest' not in row else row['latest'] if row.get('behind') or row.get('latest') == 'unknown' else '='} | "
+        lines.append(f"| {row['ecosystem']} | {row['name']} | {row['pinned']} | {latest_cell(row)} | "
                      f"{row['latest_released'] if row.get('behind') else ''} | {advisories_text} | {row['where']} |")
     return "\n".join(lines) + "\n"
 
