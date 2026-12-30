@@ -325,6 +325,18 @@ def test_a_live_round_is_not_started_when_its_limit_cannot_pay_for_the_probes_an
     assert after["status"] == "created" and after.get("probe_tokens", 0) == 0
 
 
+def test_a_round_that_asks_no_model_needs_one_jobs_allocation_to_start(client):
+    created = client.post("/api/calibration-rounds", json=SYNTHETIC).json()
+    # No probes: a synthetic job holds the default budget's 12000, so 11999 starts no job and is refused.
+    refused = client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 11999})
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "The confirmed token limit cannot pay for the probes and one job, so the round was not started"
+    assert client.get(f"/api/calibration-rounds/{created['id']}").json()["status"] == "created"
+    # 12000 is one job's whole allocation, so the round starts.
+    assert client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 12000}).status_code == 202
+    finished(client, created["id"])
+
+
 def test_a_round_started_twice_at_once_starts_and_is_probed_once(client):
     import asyncio
     import threading
