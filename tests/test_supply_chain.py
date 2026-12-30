@@ -212,6 +212,16 @@ def test_an_advisory_summary_passes_over_an_affected_entry_that_names_no_package
     assert [(fix["ecosystem"], fix["package"]) for fix in fixes] == [("PyPI", "brotli"), ("PyPI", "brotlicffi"), ("PyPI", "pyarrow"), ("RubyGems", "brotli")]
 
 
+def test_an_advisory_summary_passes_over_an_affected_entry_that_is_not_an_object(monkeypatch):
+    module = drift()
+    # Not something OSV should serve, but one malformed entry must not crash the check into exit 1, which reads as an
+    # advisory nobody accepted.
+    record = {**BROTLI, "affected": ["pyarrow", None, *BROTLI["affected"]]}
+    monkeypatch.setattr(module.urllib.request, "urlopen", lambda request, timeout: Reply(json.dumps(record).encode()))
+    fixes = module.advisory_summary("GHSA-9v8h-qqgm-4m35")["fixes"]
+    assert [(fix["ecosystem"], fix["package"]) for fix in fixes] == [("PyPI", "brotli"), ("PyPI", "brotlicffi"), ("PyPI", "pyarrow"), ("RubyGems", "brotli")]
+
+
 def osv_for_ruff(*vulns):
     """A fake OSV that lists the given advisories against ruff, the pin every test environment has, and nothing else."""
     def answer(request, timeout):

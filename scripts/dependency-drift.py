@@ -268,7 +268,7 @@ def advisory_summary(identifier):
               "fixed": [event["fixed"] for span in affected.get("ranges", []) if span.get("type") in {"ECOSYSTEM", "SEMVER"}
                         for event in span.get("events", []) if "fixed" in event]}
              # An entry that tracks a repository's commits names no package, so it fixes no pin.
-             for affected in data.get("affected", []) if isinstance(affected.get("package"), dict)]
+             for affected in data.get("affected", []) if isinstance(affected, dict) and isinstance(affected.get("package"), dict)]
     return {"id": identifier, "summary": data.get("summary", ""), "severity": severity, "aliases": data.get("aliases", []),
             "fixes": fixes}
 
