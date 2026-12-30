@@ -87,6 +87,20 @@ def test_integration_shares_only_public_key_ciphertext_and_digest():
     assert gate["run"] == 'test "$RESULT" = success'
 
 
+def assert_asked_again_after_one_wait(steps, downloads, after, before):
+    """Two identical downloads between steps after and before: the first may fail, and only then one step sleeps and the
+    second asks again, which may not. Returns the sleeping steps."""
+    first, second = downloads
+    assert after < first < second < before
+    assert steps[first]["continue-on-error"] is True
+    failed = f"steps.{steps[first]['id']}.outcome == 'failure'"
+    waits = [s for s in steps[first + 1:second] if "sleep" in s.get("run", "")]
+    assert len(waits) == 1 and waits[0]["if"] == failed
+    assert steps[second]["if"] == failed and "continue-on-error" not in steps[second]
+    assert steps[first]["uses"] == steps[second]["uses"] and steps[first]["with"] == steps[second]["with"]
+    return waits
+
+
 def test_the_recovery_drill_waits_and_asks_again_when_its_own_upload_is_not_listed_yet():
     # The artifact service can answer "Artifact not found" for an upload that finished the same second (PR #241, run
     # 51963639396): the first download may fail, and only then the job waits and downloads once more.
@@ -97,14 +111,7 @@ def test_the_recovery_drill_waits_and_asks_again_when_its_own_upload_is_not_list
     upload = next(i for i, s in enumerate(steps) if s.get("uses", "").startswith("actions/upload-artifact@") and s["with"]["name"] == name)
     downloads = [i for i, s in enumerate(steps) if s.get("uses", "").startswith("actions/download-artifact@") and s["with"]["name"] == name]
     restore = next(i for i, s in enumerate(steps) if "recovery-drill.sh restore" in s.get("run", ""))
-    first, second = downloads
-    assert upload < first < second < restore
-    assert steps[first]["continue-on-error"] is True
-    failed = f"steps.{steps[first]['id']}.outcome == 'failure'"
-    waits = [s for s in steps[first + 1:second] if "sleep" in s.get("run", "")]
-    assert len(waits) == 1 and waits[0]["if"] == failed
-    assert steps[second]["if"] == failed and "continue-on-error" not in steps[second]
-    assert steps[first]["uses"] == steps[second]["uses"] and steps[first]["with"] == steps[second]["with"]
+    assert_asked_again_after_one_wait(steps, downloads, upload, restore)
 
 
 def test_the_cross_host_drill_waits_and_asks_again_when_the_other_hosts_upload_is_listed_but_not_found():
@@ -118,14 +125,8 @@ def test_the_cross_host_drill_waits_and_asks_again_when_the_other_hosts_upload_i
     # The source's recipient key and the receiver's handoff share one step; the receiver's snapshot has its own.
     for name in ("${{ matrix.role == 'source' && 'recipient' || 'handoff' }}-${{ env.ATTEMPT }}", "snapshot-${{ env.ATTEMPT }}"):
         downloads = [i for i, s in enumerate(steps) if s.get("uses", "").startswith("actions/download-artifact@") and s["with"]["name"] == name]
-        first, second = downloads
-        assert wait < first < second < restore
-        assert steps[first]["continue-on-error"] is True
-        failed = f"steps.{steps[first]['id']}.outcome == 'failure'"
-        waits = [s for s in steps[first + 1:second] if "sleep" in s.get("run", "")]
-        assert len(waits) == 1 and waits[0]["if"] == failed and waits[0]["run"] == "sleep 30"
-        assert steps[second]["if"] == failed and "continue-on-error" not in steps[second]
-        assert steps[first]["uses"] == steps[second]["uses"] and steps[first]["with"] == steps[second]["with"]
+        [pause] = assert_asked_again_after_one_wait(steps, downloads, wait, restore)
+        assert pause["run"] == "sleep 30"
 
 
 def test_isolated_recovery_receipt_requires_independent_handoff_and_fencing():
