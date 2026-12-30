@@ -262,9 +262,9 @@ def _error_handlers(app,console):
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request,exc):
-        # A rejected body keeps FastAPI's list of {loc, msg}, which the console turns into "field: reason"; the
-        # Chinese wording reads the same way, each reason from the table, and is left out when none has an entry.
-        # A key the body should not have is sent text as well, so its place names it in fixed words.
+        # A rejected body keeps FastAPI's errors as {type, loc, msg}, which the console turns into "field: reason";
+        # the Chinese wording reads the same way, each reason from the table, and is left out when none has an entry. A
+        # key the body should not have is sent text as well, so the last part of its loc reads <extra field> instead.
         errors=[{**error,"loc":(*error["loc"][:-1],"<extra field>")} if error.get("type")=="extra_forbidden" and error.get("loc") else error
                 for error in exc.errors()]
         reasons=[(".".join(str(part) for part in error.get("loc",()) if part!="body"),validation_reason(error)) for error in errors]
