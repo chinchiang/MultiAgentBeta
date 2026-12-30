@@ -25,7 +25,7 @@ DATA_POLICY = "A live round needs an explicit data policy"
 REAL_PROVIDERS = "A live round asks real providers, not the demo"
 ORIGINS = "A live round lists the model origins it may reach"
 THREE_FAMILIES = "a, b and c must be three saved models of three different families"
-PROBES_USED_LIMIT = "The probes used the round's whole token limit, so it was not started"
+PROBES_USED_LIMIT = "The probes left less than one job's allocation of the round's token limit, so it was not started"
 CANCELLED_BEFORE_START = "Calibration round cancelled before it started"
 LIMIT_TOO_LOW = "The confirmed token limit cannot pay for the probes and one job, so the round was not started"
 PROBE_FAILED = "A model did not answer the probe, so the round was not started"
@@ -323,8 +323,10 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
             found["usage"] = _charged(found)
             refusal = (dict(detail=CANCELLED_BEFORE_START, detail_zh=zh(CANCELLED_BEFORE_START)) if failed == CANCELLED_BEFORE_START
                        else dict(detail=PROBE_FAILED, detail_zh=zh(PROBE_FAILED), **failed) if failed is not None
+                       # The start was refused unless the limit covered the probes at their most; this holds only if
+                       # they were charged more than that, and keeps a round that could start no job from starting.
                        else dict(detail=PROBES_USED_LIMIT, detail_zh=zh(PROBES_USED_LIMIT))
-                       if found["probe_tokens"] >= data.confirmed_max_round_tokens else None)
+                       if data.confirmed_max_round_tokens - found["probe_tokens"] < found["budget"]["max_tokens"] else None)
             if refusal is not None:
                 # Not started: the round can be started again once the operator has looked at why.
                 found["status"] = "created"
