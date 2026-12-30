@@ -57,32 +57,34 @@ TOKEN_FAILURE_WINDOW,TOKEN_FAILURE_DELAY,TOKEN_FAILURE_DELAY_MAX=60,0.25,5.0
 SECURITY_HEADERS={"X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}
 
 
+# The refusal names it in words; a test checks the two agree.
 MAX_JSON_DEPTH=32
-TOO_DEEP="The request body nests JSON deeper than 32 levels"
-UNEXPECTED="The workbench hit an unexpected error; its type and location are in this machine's log"
 
 
 def json_body(raw:bytes):
     """A route's own request body as JSON, refused with a 400 when it nests past MAX_JSON_DEPTH: deep enough, json.loads
-    raises RecursionError instead of a ValueError the route answers. Malformed JSON still raises ValueError."""
+    raises RecursionError instead of a ValueError the route answers. Malformed JSON still raises ValueError, and so
+    does a body that is not UTF-8 (an optional BOM aside, as json.loads allowed): given bytes, json.loads would also
+    read UTF-16 and UTF-32, whose bytes do not count the way the text does."""
+    text=raw.decode("utf-8-sig")
     depth,in_string,escaped=0,False,False
-    for byte in raw:
+    for char in text:
         if in_string:
             if escaped:
                 escaped=False
-            elif byte==0x5C:  # backslash
+            elif char=="\\":
                 escaped=True
-            elif byte==0x22:  # quote
+            elif char=='"':
                 in_string=False
-        elif byte==0x22:
+        elif char=='"':
             in_string=True
-        elif byte in (0x5B,0x7B):  # [ {
+        elif char in "[{":
             depth+=1
             if depth>MAX_JSON_DEPTH:
-                raise HTTPException(400,TOO_DEEP)
-        elif byte in (0x5D,0x7D):  # ] }
+                raise HTTPException(400,"The request body nests JSON deeper than 32 levels")
+        elif char in "]}":
             depth-=1
-    return json.loads(raw)
+    return json.loads(text)
 
 
 def problem(detail,status_code,headers=None,detail_zh=None):
@@ -223,7 +225,7 @@ def _error_handlers(app,console):
             # note_failure keeps only the exception's type and code locations; the response says nothing of either.
             route=request.scope.get("route")
             note_failure(f"{request.method} {getattr(route,'path','unmatched route')}",exc)
-            response=problem(UNEXPECTED,500)
+            response=problem("The workbench hit an unexpected error; its type and location are in this machine's log",500)
         # Rejections carry the same headers as the responses they replace.
         response.headers.update(SECURITY_HEADERS)
         return response
