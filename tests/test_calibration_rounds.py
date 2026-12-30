@@ -384,6 +384,22 @@ def test_a_live_round_whose_probe_breaks_ends_failed_instead_of_hanging_as_start
     assert after["error"] == "Calibration round stopped by an unexpected error; the local diagnostics log has where"
 
 
+def test_a_probe_that_breaks_mid_call_keeps_what_the_others_spent_and_marks_the_rest_unknown(client):
+    from fakes import FakePort, answer_with
+    async def answer(profile, messages, schema):
+        if profile["id"] == "reviewer-b":
+            raise RuntimeError("port bug, not a model's answer")
+        return answer_with({"finding_ids": [], "rationale": "Fake port answer, not a real model result"}, tokens=11)
+    client.app.state.engine.model_port = FakePort(answer=answer)
+    created = client.post("/api/calibration-rounds", json=live_round(saved_models(client))).json()
+    response = client.post(f"/api/calibration-rounds/{created['id']}/start", json={"confirmed_max_round_tokens": 1680000})
+    assert response.status_code == 409
+    after = client.get(f"/api/calibration-rounds/{created['id']}").json()
+    assert after["status"] == "failed"
+    # a's probe was charged 11 and that is known; what b's call in flight spent was never metered.
+    assert after["usage"] == {"tokens": 11, "tokens_known": False}
+
+
 def held_port(client):
     """A port that answers the three probes at once, then holds the round's first step until the test lets it go."""
     import asyncio

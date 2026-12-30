@@ -126,8 +126,9 @@ def _model_policy(settings):
 
 async def _probe(calibration_round, port):
     """Ask each of a, b and c one question of the round's own kind, through the port the round will send with: the
-    formal findings schema on the first sample of its split. The alias and code of the first that fails, or None, and
-    the tokens the probes were charged."""
+    formal findings schema on the first sample of its split. The alias and code of the first that fails, or None.
+    Each probe's tokens are charged to the round's probe_tokens as it ends, so a probe that breaks later loses none
+    of what the earlier ones spent."""
     from .providers import ProviderError
     settings = calibration_round["settings"]
     # Reading and parsing a file run off the event loop, as every other blocking step of a request does.
@@ -135,14 +136,15 @@ async def _probe(calibration_round, port):
     sample = next(s for p in dataset["projects"] if p["split"] == settings["split"] for s in p["samples"])
     payload = {"input": sample["input"], "tool_context": await asyncio.to_thread(traditional_ast, sample["input"]), "peer_reviews": []}
     policy = {**_model_policy(settings), "max_tokens": LIVE_STEP_TOKENS, "max_model_calls": 2, "timeout_seconds": 180, "response_schema": MODEL_FINDINGS_SCHEMA}
-    runner, spent = answers_runner(port), 0
+    runner = answers_runner(port)
     for alias in ALIASES:
         try:
             answered = await runner(calibration_round["profiles"][alias], PROBE, payload, policy)
         except ProviderError as exc:
-            return {"alias": alias, "code": exc.code}, spent + int(exc.usage.get("tokens") or 0)
-        spent += int(answered["usage"].get("tokens") or 0)
-    return None, spent
+            calibration_round["probe_tokens"] = calibration_round.get("probe_tokens", 0) + int(exc.usage.get("tokens") or 0)
+            return {"alias": alias, "code": exc.code}
+        calibration_round["probe_tokens"] = calibration_round.get("probe_tokens", 0) + int(answered["usage"].get("tokens") or 0)
+    return None
 
 
 def _charged(calibration_round):
@@ -300,14 +302,14 @@ def calibration_router(store, engine, *, session, streams, heartbeat, max_cursor
             await asyncio.to_thread(store.save_calibration_round, found)
         if found["settings"]["mode"] == "live":
             try:
-                failed, spent = await _probe(found, engine.model_port)
+                failed = await _probe(found, engine.model_port)
             except Exception as exc:
                 # Anything but a model's own error: the round ends failed, as a broken run does, rather than starting forever.
                 note_failure(f"calibration round {round_id} probe", exc)
-                _end(found, "failed", FAILED)
+                # What the probes before it spent is known; what the call that broke spent was never metered.
+                _end(found, "failed", FAILED, usage_known=False)
                 await asyncio.to_thread(store.save_calibration_round, found)
                 raise HTTPException(409, FAILED) from None
-            found["probe_tokens"] = found.get("probe_tokens", 0) + spent
             found["usage"] = _charged(found)
             refusal = (dict(detail=PROBE_FAILED, detail_zh=zh(PROBE_FAILED), **failed) if failed is not None
                        else dict(detail=PROBES_USED_LIMIT, detail_zh=zh(PROBES_USED_LIMIT))
