@@ -9,18 +9,18 @@ afterEach(() => setLang('zh-Hant'));
 it('shows a bilingual, filterable baseline and keeps it on a malformed file', async () => {
   setLang('en');
   render(<Governance />);
-  expect(screen.getByText('40 / 40')).toBeTruthy();
+  expect(screen.getByText('44 / 44')).toBeTruthy();
   expect(document.body.textContent).not.toContain('38 → 37');
   fireEvent.change(screen.getByRole('combobox', {name: 'Disposition'}), {target:{value:'in_triage'}});
-  expect(screen.getByRole('status').textContent).toBe('37 / 40');
+  expect(screen.getByRole('status').textContent).toBe('41 / 44');
   fireEvent.change(screen.getByRole('searchbox'), {target:{value:'xz'}});
-  expect(screen.getByRole('status').textContent).toBe('0 / 40');
+  expect(screen.getByRole('status').textContent).toBe('0 / 44');
   const input=screen.getByLabelText(/Load governance/);
   fireEvent.change(input, {target:{files:[new File(['{}'], 'invalid.json')]}});
   expect(await screen.findByRole('alert')).toBeTruthy();
   fireEvent.change(input, {target:{files:[new File([JSON.stringify(baseline)], 'governance.json')]}});
   fireEvent.click(await screen.findByText('Restore baseline'));
-  expect(screen.getByText('40 / 40')).toBeTruthy();
+  expect(screen.getByText('44 / 44')).toBeTruthy();
 });
 
 it('accepts CRITICAL and HIGH severities in imported governance reports', async () => {
