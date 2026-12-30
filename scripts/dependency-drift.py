@@ -66,7 +66,8 @@ def validate_exceptions():
     for key, record in ACCEPTED.items():
         if (not isinstance(key, tuple) or len(key) != 4 or not all(isinstance(part, str) and part.strip() for part in key)
                 or not isinstance(record, dict) or not all(isinstance(record.get(field), str) and record[field].strip()
-                                                           for field in ("owner", "reason", "expires"))):
+                                                           for field in ("owner", "reason", "expires"))
+                or ("fix_blocked_by" in record and not (isinstance(record["fix_blocked_by"], str) and record["fix_blocked_by"].strip()))):
             raise ValueError(f"Invalid advisory exception: {key}")
         if date.fromisoformat(record["expires"]) <= today:
             raise ValueError(f"Expired advisory exception: {key}")
@@ -99,7 +100,7 @@ def validate_acceptances(rows):
     for row in rows:
         for advisory in row["advisories"]:
             record = exception(row, advisory)
-            if record and (fixes := upgrade_fixes(row, advisory)) and not str(record.get("fix_blocked_by", "")).strip():
+            if record and (fixes := upgrade_fixes(row, advisory)) and "fix_blocked_by" not in record:
                 raise ValueError(f"Advisory exception {advisory['id']} for {row['name']} {row['pinned']} has a fixed version "
                                  f"({', '.join(fixes)}); upgrade, or state fix_blocked_by")
 
@@ -259,7 +260,8 @@ def advisory_summary(identifier):
     fixes = [{"ecosystem": affected["package"]["ecosystem"], "package": affected["package"]["name"],
               "fixed": [event["fixed"] for span in affected.get("ranges", []) if span.get("type") in {"ECOSYSTEM", "SEMVER"}
                         for event in span.get("events", []) if "fixed" in event]}
-             for affected in data.get("affected", [])]
+             # An entry that tracks a repository's commits names no package, so it fixes no pin.
+             for affected in data.get("affected", []) if isinstance(affected.get("package"), dict)]
     return {"id": identifier, "summary": data.get("summary", ""), "severity": severity, "aliases": data.get("aliases", []),
             "fixes": fixes}
 
@@ -292,7 +294,7 @@ def markdown(rows, show_all):
     lines += ["", "| Ecosystem | Package | Pinned | Latest | Released | Advisories | Where |", "|---|---|---|---|---|---|---|"]
     for row in shown:
         advisories_text = "<br>".join(f"{a['id']}{' (' + a['severity'] + ')' if a['severity'] else ''}: {a['summary']}"
-                                      + (f" — fixed in {', '.join(fixed)}" if (fixed := fixed_versions(row, a)) else " — no fixed version")
+                                      + (f" — fixed in {', '.join(fixed)}" if (fixed := upgrade_fixes(row, a)) else " — no fixed version")
                                       + (" — accepted by {owner} until {expires}: {reason}".format(**record) if (record := exception(row, a)) else "")
                                       for a in row["advisories"]) or "-"
         lines.append(f"| {row['ecosystem']} | {row['name']} | {row['pinned']} | {'not queried' if 'latest' not in row else row['latest'] if row.get('behind') or row.get('latest') == 'unknown' else '='} | "

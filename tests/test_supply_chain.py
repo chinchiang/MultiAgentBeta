@@ -202,6 +202,16 @@ def test_an_advisory_summary_keeps_each_packages_fixed_versions_but_not_commits(
                                 {"ecosystem": "RubyGems", "package": "brotli", "fixed": ["0.9.1"]}]
 
 
+def test_an_advisory_summary_passes_over_an_affected_entry_that_names_no_package(monkeypatch):
+    module = drift()
+    # The OSV schema requires no field of an affected entry: one that tracks a repository's commits names no package.
+    record = {**BROTLI, "affected": [*BROTLI["affected"], {"ranges": [{"type": "GIT", "repo": "https://github.com/google/brotli",
+                                                                        "events": [{"introduced": "0"}, {"fixed": "0123456789abcdef0123456789abcdef01234567"}]}]}]}
+    monkeypatch.setattr(module.urllib.request, "urlopen", lambda request, timeout: Reply(json.dumps(record).encode()))
+    fixes = module.advisory_summary("GHSA-9v8h-qqgm-4m35")["fixes"]
+    assert [(fix["ecosystem"], fix["package"]) for fix in fixes] == [("PyPI", "brotli"), ("PyPI", "brotlicffi"), ("PyPI", "pyarrow"), ("RubyGems", "brotli")]
+
+
 def osv_for_ruff(*vulns):
     """A fake OSV that lists the given advisories against ruff, the pin every test environment has, and nothing else."""
     def answer(request, timeout):
@@ -235,6 +245,18 @@ def test_the_advisory_report_names_the_fixed_version_of_each_advisory_and_does_n
     assert "GHSA-unfixed: GHSA-unfixed summary — no fixed version" in cells[6]
 
 
+def test_the_advisory_report_names_only_the_fixed_versions_an_upgrade_reaches(monkeypatch, capsys):
+    module = drift()
+    # Two branches fixed: 0.0.1 on one the pin is past, 999.0.0 on the pin's own. Only an upgrade can clear the advisory.
+    branches = ruff_advisory("GHSA-branches", {"fixed": "0.0.1"})
+    branches["affected"][0]["ranges"].append({"type": "ECOSYSTEM", "events": [{"introduced": "0.0.2"}, {"fixed": "999.0.0"}]})
+    monkeypatch.setattr(module.urllib.request, "urlopen", osv_for_ruff(branches, ruff_advisory("GHSA-behind", {"fixed": "0.0.1"})))
+    assert module.main(["--advisories"]) == 1
+    [row] = [line for line in capsys.readouterr().out.splitlines() if line.startswith("| PyPI | ruff | ")]
+    assert "GHSA-branches: GHSA-branches summary — fixed in 999.0.0" in row and "0.0.1" not in row
+    assert "GHSA-behind: GHSA-behind summary — no fixed version" in row
+
+
 def accept(module, monkeypatch, identifier, **fields):
     record = dict(owner="maintainer", reason="review", expires=(datetime.now(UTC).date() + timedelta(days=1)).isoformat(), **fields)
     monkeypatch.setattr(module, "ACCEPTED", {(identifier, "PyPI", "ruff", metadata.version("ruff")): record})
@@ -255,6 +277,15 @@ def test_an_advisory_with_a_newer_fixed_version_is_not_accepted_unless_the_recor
     monkeypatch.setattr(module.urllib.request, "urlopen", osv_for_ruff(ruff_advisory("GHSA-fixed", {"fixed": "0.0.1"})))
     accept(module, monkeypatch, "GHSA-fixed")
     assert module.main(["--advisories"]) == 0
+
+
+def test_an_acceptance_states_what_blocks_the_upgrade_in_words_as_it_states_its_owner_and_reason(monkeypatch, capsys):
+    module = drift()
+    monkeypatch.setattr(module.urllib.request, "urlopen", osv_for_ruff(ruff_advisory("GHSA-fixed", {"fixed": "999.0.0"})))
+    for blocked in (True, "  "):
+        accept(module, monkeypatch, "GHSA-fixed", fix_blocked_by=blocked)
+        assert module.main(["--advisories"]) == 2
+        assert "Invalid advisory exception" in capsys.readouterr().err
 
 
 def test_an_acceptance_that_matches_no_current_advisory_fails_the_checks_that_see_every_advisory(monkeypatch, capsys):
