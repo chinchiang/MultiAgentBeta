@@ -3508,6 +3508,36 @@ def reporter_port(*orders):
     return FakePort([answer_with({"finding_ids":order}) for order in orders])
 
 
+async def test_the_reporter_orders_findings_only_within_a_severity(engine):
+    # Source text the reporter reads could ask it to bury a severe finding: the order between severities is fixed.
+    run=await live_report(engine)
+    low,first_high,second_high=run["findings"]
+    low["severity"]="low"
+    engine.model_port=reporter_port([low["id"],second_high["id"],first_high["id"]])
+    await engine._report(run)
+    assert [f["id"] for f in run["findings"]]==[second_high["id"],first_high["id"],low["id"]]
+
+
+CROSSED_SEVERITIES="The reporter's order moved findings across severities; it was applied within each severity only"
+
+
+async def test_an_order_that_crosses_severities_is_noted_and_one_that_does_not_is_not(engine):
+    run=await live_report(engine)
+    low,first_high,second_high=run["findings"]
+    low["severity"]="low"
+    engine.model_port=reporter_port([low["id"],second_high["id"],first_high["id"]])
+    await engine._report(run)
+    assert [(e["level"],e["message"]) for e in run["events"] if e["message"]==CROSSED_SEVERITIES]==[("warning",CROSSED_SEVERITIES)]
+    # Reordering within the high findings only is the reporter's to do, and nothing is noted.
+    run=await live_report(engine)
+    low,first_high,second_high=run["findings"]
+    low["severity"]="low"
+    engine.model_port=reporter_port([second_high["id"],first_high["id"],low["id"]])
+    await engine._report(run)
+    assert [f["id"] for f in run["findings"]]==[second_high["id"],first_high["id"],low["id"]]
+    assert not any(e["message"]==CROSSED_SEVERITIES for e in run["events"])
+
+
 async def test_a_report_order_that_passed_its_checks_is_reused_unsent_when_the_stage_resumes(engine):
     run=await live_report(engine)
     order=[f["id"] for f in reversed(run["findings"])]

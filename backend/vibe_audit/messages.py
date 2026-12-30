@@ -107,6 +107,7 @@ ZH = {
     "Source changed after the run was frozen; create a new run": "原始碼在執行凍結後被變更；請建立新的執行",
     "Reviewer returned an invalid review contract": "reviewer 回傳的審查契約無效",
     "Reporter must preserve every existing finding exactly once": "reporter 必須把每個既有發現恰好保留一次",
+    "The reporter's order moved findings across severities; it was applied within each severity only": "reporter 的順序把發現移到了其他嚴重程度；只在同一個嚴重程度內套用",
     "Provider usage is unknown; further model calls stopped": "模型用量不明；已停止後續的模型呼叫",
     "Model call budget exhausted": "模型呼叫預算已用完",
     "Insufficient token budget for bounded model request": "token 預算不足以發出有上限的模型請求",

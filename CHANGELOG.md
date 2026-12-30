@@ -5,6 +5,7 @@
 ## [未發佈]
 
 ### 變更
+- 報告階段的 reporter 只能在同一個嚴重程度內排序發現（#311）。原本它可以任意排序全部的發現，被注入提示的原始碼可以藉此把嚴重的發現排到報告後面。現在嚴重程度之間固定由高到低（critical、high、medium、low、info），reporter 的順序只在組內套用；它的順序跨了組時，不拒絕整份回答，只忽略跨組的部分，並記一筆 warning 事件。
 - `benchmarks/synthetic-v1.json` 的兩個 test 樣本各加一個檔案，含三個 AST 基線找不到的隱晦漏洞與四個誘餌，同一類弱點在一個樣本成立、在另一個是誘餌；每個樣本的弱點類別詞彙改為剛好是它已標註的類別（新增 `function-authorization`），模型用詞彙內的名稱回報時 precision 不會變成 null。真模型在舊樣本上全部拿滿分，各組分不出差異。`results-synthetic`、`results-local` 已重產：gold 正確答案增多，recall 下降，precision 與 minority retention 不變。
 - 更新 v0.2.2 公開下載驗收與回復演練紀錄。
 - integration CI 的復原演練在 docker job 上傳加密備份後立刻下載；artifact 服務偶爾在同一秒查不到剛完成的上傳（PR #241 的 run 51963639396 因此失敗）。現在第一次下載失敗時等 30 秒再下載一次，第二次也失敗才讓 job 失敗；等待計入 RTO（上限 180 秒，平常約 6 秒）。`tests/test_recovery_drill.py` 檢查這個結構。
@@ -132,6 +133,7 @@ This file follows Keep a Changelog, and version numbers follow Semantic Versioni
 ## [Unreleased]
 
 ### Changed
+- The report stage's reporter orders findings within a severity only (#311). It could order all findings at will, so source text injected into what it read could push a severe finding down the report. Severities now stay fixed from high to low (critical, high, medium, low, info) and the reporter's order applies within each; an order that crosses them is not refused, only its moves across severities are ignored, and a warning event is noted.
 - Each test sample of `benchmarks/synthetic-v1.json` gains a file with three subtle issues the AST baseline misses and four decoys, with a class real in one sample a decoy in the other; each sample's weakness vocabulary is now exactly its labeled classes (adding `function-authorization`), so an answer naming only listed classes never leaves precision null. Real models scored full marks on the old samples, so the arms could not be told apart. `results-synthetic` and `results-local` are regenerated: with more gold positives recall falls, while precision and minority retention are unchanged.
 - Document public download verification and the v0.2.2 recovery rehearsal.
 - Integration CI's recovery drill downloads its encrypted backup right after the docker job uploads it, and the artifact service occasionally cannot list an upload in the same second it finished (PR #241's run 51963639396 failed so). A failed first download now waits 30 seconds and downloads once more, and only a second failure fails the job; the wait counts toward the RTO (180-second limit, usually about 6 seconds). `tests/test_recovery_drill.py` checks the structure.
