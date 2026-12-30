@@ -42,25 +42,7 @@ TIMEOUT = 30
 # A pull request's check should not fail on one dropped connection or a registry's passing 5xx.
 ATTEMPTS = 3
 # (OSV id, ecosystem, package, exact version) -> owner, reason, expires (exclusive UTC date).
-# Reviewed 2026-12-30: each pin is the package's latest release, so there is no fixed version to move to yet.
-ACCEPTED = {
-    ("GHSA-9v8h-qqgm-4m35", "PyPI", "pyarrow", "25.0.1"): dict(
-        owner="platform", expires="2027-01-30",
-        reason="Only the PyRIT tool image has it, through datasets; the tool runner hands PyRIT the target's response as "
-               "UTF-8 text, never Brotli-compressed Parquet or Arrow data for the decoder to read"),
-    ("GHSA-p9q2-3w37-w9wr", "npm", "minimatch", "11.0.11"): dict(
-        owner="platform", expires="2027-01-30",
-        reason="A dev dependency of ESLint and typescript-eslint in the console's lock; frontend/dist does not ship it, "
-               "and lint compiles only the repository's own patterns"),
-    ("GHSA-p9q2-3w37-w9wr", "npm", "minimatch", "11.0.13"): dict(
-        owner="platform", expires="2027-01-30",
-        reason="promptfoo's glob patterns in the worker come from the fixed config compile_tool writes; a target's "
-               "response is only provider output text, never a pattern"),
-    ("GHSA-5cx5-32j5-vrmm", "npm", "mongoose", "9.13.1"): dict(
-        owner="platform", expires="2027-01-30",
-        reason="An optional dependency of natural, itself optional for promptfoo; the worker has no MongoDB to query "
-               "and the fixed promptfoo config uses only an is-json assertion"),
-}
+ACCEPTED = {}
 
 
 def validate_exceptions():
