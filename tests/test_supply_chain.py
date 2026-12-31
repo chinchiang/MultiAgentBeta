@@ -131,6 +131,8 @@ class Reply(io.BytesIO):
 
 def test_the_advisory_check_asks_osv_only_and_fails_on_an_advisory_not_accepted(monkeypatch, capsys):
     module = drift()
+    # The fake OSV lists ruff only, so the repository's own exceptions would match nothing and stop the check.
+    monkeypatch.setattr(module, "ACCEPTED", {})
     asked = []
 
     def answer(request, timeout):
@@ -241,6 +243,8 @@ def ruff_advisory(identifier, *events, package="ruff", ecosystem="PyPI"):
 
 def test_the_advisory_report_names_the_fixed_version_of_each_advisory_and_does_not_claim_a_latest_release(monkeypatch, capsys):
     module = drift()
+    # The fake OSV lists ruff only, so the repository's own exceptions would match nothing and stop the check.
+    monkeypatch.setattr(module, "ACCEPTED", {})
     # The same advisory id fixed for another package must not read as a fix for ruff.
     fixed = ruff_advisory("GHSA-fixed", {"fixed": "999.0.0"})
     fixed["affected"].append({"package": {"name": "ruff", "ecosystem": "npm"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"fixed": "1000.0.0"}]}]})
@@ -257,6 +261,8 @@ def test_the_advisory_report_names_the_fixed_version_of_each_advisory_and_does_n
 
 def test_the_advisory_report_names_only_the_fixed_versions_an_upgrade_reaches(monkeypatch, capsys):
     module = drift()
+    # The fake OSV lists ruff only, so the repository's own exceptions would match nothing and stop the check.
+    monkeypatch.setattr(module, "ACCEPTED", {})
     # Two branches fixed: 0.0.1 on one the pin is past, 999.0.0 on the pin's own. Only an upgrade can clear the advisory.
     branches = ruff_advisory("GHSA-branches", {"fixed": "0.0.1"})
     branches["affected"][0]["ranges"].append({"type": "ECOSYSTEM", "events": [{"introduced": "0.0.2"}, {"fixed": "999.0.0"}]})
@@ -269,6 +275,8 @@ def test_the_advisory_report_names_only_the_fixed_versions_an_upgrade_reaches(mo
 
 def test_the_json_report_names_the_same_fixed_versions_as_the_markdown_one(monkeypatch, capsys):
     module = drift()
+    # The fake OSV lists ruff only, so the repository's own exceptions would match nothing and stop the check.
+    monkeypatch.setattr(module, "ACCEPTED", {})
     # Fixed for ruff on two branches and for another package; the pin's row keeps only what an upgrade of ruff reaches.
     branches = ruff_advisory("GHSA-branches", {"fixed": "0.0.1"})
     branches["affected"][0]["ranges"].append({"type": "ECOSYSTEM", "events": [{"introduced": "0.0.2"}, {"fixed": "999.0.0"}]})
