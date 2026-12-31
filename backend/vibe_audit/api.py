@@ -262,11 +262,15 @@ def _error_handlers(app,console):
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request,exc):
-        # A rejected body keeps FastAPI's list of {loc, msg}, which the console turns into "field: reason"; the
-        # Chinese wording reads the same way, each reason from the table, and is left out when none has an entry.
-        errors=exc.errors()
+        # A rejected body keeps FastAPI's errors as {type, loc, msg}, which the console turns into "field: reason";
+        # the Chinese wording reads the same way, each reason from the table, and is left out when none has an entry. A
+        # key the body should not have is sent text as well, so the last part of its loc reads <extra field> instead.
+        errors=[{**error,"loc":(*error["loc"][:-1],"<extra field>")} if error.get("type")=="extra_forbidden" and error.get("loc") else error
+                for error in exc.errors()]
         reasons=[(".".join(str(part) for part in error.get("loc",()) if part!="body"),validation_reason(error)) for error in errors]
-        body={"detail":jsonable_encoder(errors)}
+        # Only where and why: FastAPI's `input` is what was sent (the whole body when a model validator rejects it),
+        # and `ctx` the validator's context, either of which can hand a credential straight back.
+        body={"detail":jsonable_encoder([{key:error[key] for key in ("type","loc","msg") if key in error} for error in errors])}
         if any(zh(reason) is not None for _,reason in reasons):
             body["detail_zh"]="；".join(f"{field}：{zh(reason) or reason}" if field else zh(reason) or reason for field,reason in reasons)
         return JSONResponse(body,status_code=422)

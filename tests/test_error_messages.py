@@ -214,11 +214,12 @@ def test_run_configuration_errors_carry_the_validator_message_in_chinese(tmp_pat
     assert refused.status_code == 422
     assert [error["msg"] for error in refused.json()["detail"]] == ["Value error, Live mode requires exactly one commander and three reviewers"]
     assert refused.json()["detail_zh"] == "實測執行需要正好一名 commander 與三名審查員"
-    # A field's error names the field, as the console's English text does; a reason with no entry stays as it is.
+    # A field's error names the field, as the console's English text does; a reason with no entry stays as it is. A key
+    # the body should not have is sent text, so it is named <extra field> rather than by its key.
     field = client.post("/api/runs", json={"mode": "demo", "bogus": 1,
                                            "auth_profiles": [{"id": "a", "credential_env": "KEY", "role": "user"}]})
     assert field.status_code == 422
-    assert field.json()["detail_zh"] == "auth_profiles.0.credential_env：憑證必須引用 VIBEAUDIT_* 環境變數；bogus：Extra inputs are not permitted"
+    assert field.json()["detail_zh"] == "auth_profiles.0.credential_env：憑證必須引用 VIBEAUDIT_* 環境變數；<extra field>：Extra inputs are not permitted"
     # Only reasons with no entry add no Chinese wording at all.
     extra = client.post("/api/runs", json={"mode": "demo", "bogus": 1})
     assert extra.status_code == 422 and "detail_zh" not in extra.json()

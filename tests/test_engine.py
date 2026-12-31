@@ -1023,6 +1023,39 @@ def test_an_unhandled_error_answers_a_500_problem_with_the_security_headers_and_
     assert "synthetic-secret" not in logged and "synthetic-private-value" not in logged
 
 
+def test_a_rejected_body_is_described_without_being_sent_back(tmp_path):
+    # FastAPI's errors carry what was sent as `input`, the whole body when a model validator rejects it, and the
+    # validator's context as `ctx`: a credential in a target URL came straight back.
+    with TestClient(create_app(tmp_path,testing=True),raise_server_exceptions=False) as client:
+        authorize(client)
+        live=client.post("/api/runs",json={"mode":"live","target_url":"http://synthetic-user:synthetic-secret-pass@127.0.0.1:8080"})
+        assert live.status_code==422
+        assert live.json()["detail"]==[{"type":"value_error","loc":["body"],
+                                        "msg":"Value error, Live runs require an explicit request, time and model-usage budget"}]
+        assert live.json()["detail_zh"]=="實測執行需要明確的請求、時間與模型用量預算"
+        assert "synthetic-secret-pass" not in live.text
+        mode=client.post("/api/runs",json={"mode":"synthetic-unknown-mode"})
+        assert mode.status_code==422
+        assert mode.json()["detail"]==[{"type":"literal_error","loc":["body","mode"],"msg":"Input should be 'demo' or 'live'"}]
+        assert "synthetic-unknown-mode" not in mode.text
+
+
+def test_a_field_the_body_should_not_have_is_named_in_fixed_words_not_by_its_key(tmp_path):
+    # An extra key is sent text too: its name came back as the last part of `loc`, and in detail_zh's "field: reason".
+    with TestClient(create_app(tmp_path,testing=True),raise_server_exceptions=False) as client:
+        authorize(client)
+        extra=client.post("/api/runs",json={"mode":"demo","budget":{"synthetic-nested-key":1},"synthetic-top-key":"v"})
+        assert extra.status_code==422
+        assert [error["loc"] for error in extra.json()["detail"]]==[["body","budget","<extra field>"],["body","<extra field>"]]
+        assert "synthetic-nested-key" not in extra.text and "synthetic-top-key" not in extra.text
+        # With a reason that reads in Chinese, detail_zh lists every error, the extra one included.
+        mixed=client.post("/api/runs",json={"mode":"demo","synthetic-top-key":"v",
+                                            "models":[{"id":"m","role":"commander","provider":"demo","model_id":"x","family":"x","credential_env":"BAD"}]})
+        assert mixed.status_code==422
+        assert mixed.json()["detail_zh"]=="models.0.credential_env：憑證必須引用 VIBEAUDIT_* 環境變數；<extra field>：Extra inputs are not permitted"
+        assert "synthetic-top-key" not in mixed.text
+
+
 def test_api_errors_stay_structured_instead_of_500(tmp_path,monkeypatch):
     config=tmp_path/"runtime.json"
     # A lease database that refuses connections must not turn the inventory into a server error.
