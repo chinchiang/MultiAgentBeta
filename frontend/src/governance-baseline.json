@@ -936,6 +936,18 @@
       "version": "2.4"
     },
     {
+      "advisory": "CVE-2026-162268",
+      "owner": "platform",
+      "package": "glob",
+      "review_due": "2027-03-25",
+      "severity": "LOW",
+      "targets": {
+        "tools-node/amd64": "in_triage",
+        "tools-node/arm64": "in_triage"
+      },
+      "version": "14.0.9"
+    },
+    {
       "advisory": "CVE-2026-162270",
       "owner": "platform",
       "package": "glob",
