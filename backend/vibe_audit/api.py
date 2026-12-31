@@ -57,6 +57,36 @@ TOKEN_FAILURE_WINDOW,TOKEN_FAILURE_DELAY,TOKEN_FAILURE_DELAY_MAX=60,0.25,5.0
 SECURITY_HEADERS={"X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}
 
 
+# The refusal names it in words; a test checks the two agree.
+MAX_JSON_DEPTH=32
+
+
+def json_body(raw:bytes):
+    """A route's own request body as JSON, refused with a 400 when it nests past MAX_JSON_DEPTH: deep enough, json.loads
+    raises RecursionError instead of a ValueError the route answers. Malformed JSON still raises ValueError, and so
+    does a body that is not UTF-8 (an optional BOM aside, as json.loads allowed): given bytes, json.loads would also
+    read UTF-16 and UTF-32, whose bytes do not count the way the text does."""
+    text=raw.decode("utf-8-sig")
+    depth,in_string,escaped=0,False,False
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped=False
+            elif char=="\\":
+                escaped=True
+            elif char=='"':
+                in_string=False
+        elif char=='"':
+            in_string=True
+        elif char in "[{":
+            depth+=1
+            if depth>MAX_JSON_DEPTH:
+                raise HTTPException(400,"The request body nests JSON deeper than 32 levels")
+        elif char in "]}":
+            depth-=1
+    return json.loads(text)
+
+
 def problem(detail,status_code,headers=None,detail_zh=None):
     """An error response: `detail` is the stable English text, `detail_zh` the console's Chinese wording when there is one.
     A caller that assembles `detail` from several messages passes their Chinese wording itself."""
@@ -185,9 +215,17 @@ def _error_handlers(app,console):
     """The request guard as middleware, and the error shapes every route shares."""
     @app.middleware("http")
     async def security(request:Request,call_next):
-        response=await console.guard(request)
-        if response is None:
-            response=await call_next(request)
+        try:
+            response=await console.guard(request)
+            if response is None:
+                response=await call_next(request)
+        except Exception as exc:
+            # Caught here rather than left to Starlette, which would answer without these headers and raise it on to
+            # the server to log with its message. The log gets the route's template, not the path's values, and
+            # note_failure keeps only the exception's type and code locations; the response says nothing of either.
+            route=request.scope.get("route")
+            note_failure(f"{request.method} {getattr(route,'path','unmatched route')}",exc)
+            response=problem("The workbench hit an unexpected error; its type and location are in this machine's log",500)
         # Rejections carry the same headers as the responses they replace.
         response.headers.update(SECURITY_HEADERS)
         return response
@@ -274,7 +312,7 @@ def _session_routes(app,api,console):
         startup token (a configured VIBEAUDIT_SESSION_TOKEN stays until the operator changes it and restarts)."""
         raw=await request.body()
         try:
-            body=json.loads(raw) if raw else {}
+            body=json_body(raw) if raw else {}
         except ValueError:
             body={}
         everything=isinstance(body,dict) and body.get("all") is True
@@ -380,7 +418,7 @@ def _run_routes(api,console):
     async def approve_cases(run_id:str,request:Request):
         """The operator approves the exact sealed case set (its gate receipt) the workbench showed."""
         try:
-            body=await request.json()
+            body=json_body(await request.body())
             receipt=body["receipt"] if isinstance(body,dict) else None
             # The model-designed cases whose oracle the operator checked; the engine checks each names one of them.
             oracle_checked=body.get("oracle_checked",[]) if isinstance(body,dict) else []
@@ -466,7 +504,7 @@ def _probe_route(api,console):
         from .answers import ModelAnswers,ProbeDenied
         from .providers import ProviderError
         try:
-            body=await request.json()
+            body=json_body(await request.body())
             if not isinstance(body,dict):
                 raise ValueError
             profile=ModelProfile.model_validate(body["profile"]).model_dump()

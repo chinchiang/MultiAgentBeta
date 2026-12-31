@@ -949,6 +949,80 @@ async def test_reconcile_waits_for_the_task_and_keeps_an_operator_cancel_cancell
     assert engine.reconcile(run["id"],"done","local_operator:test")["status"]=="cancelled"
 
 
+def test_a_route_that_reads_its_own_body_refuses_json_nested_past_the_limit_with_the_security_headers(tmp_path):
+    # 33 levels is one past the limit. At 100000, json.loads raises RecursionError, which none of these routes caught:
+    # a 500 without the security headers.
+    with TestClient(create_app(tmp_path,testing=True),raise_server_exceptions=False) as client:
+        authorize(client)
+        for depth in [33,100000]:
+            for path in ["/api/models/probe","/api/runs/none/approve-cases","/api/session/logout"]:
+                response=client.post(path,content="["*depth+"]"*depth,headers={"Content-Type":"application/json"})
+                assert response.status_code==400,(depth,path,response.status_code)
+                assert response.json()["detail"]=="The request body nests JSON deeper than 32 levels",(depth,path)
+                assert response.json()["detail_zh"]=="請求本文的 JSON 巢狀超過 32 層",(depth,path)
+                assert "Content-Security-Policy" in response.headers,(depth,path)
+
+
+def test_the_nesting_limit_is_the_number_its_refusal_names(tmp_path):
+    from vibe_audit.api import MAX_JSON_DEPTH
+    with TestClient(create_app(tmp_path,testing=True),raise_server_exceptions=False) as client:
+        authorize(client)
+        at=client.post("/api/models/probe",content="["*MAX_JSON_DEPTH+"]"*MAX_JSON_DEPTH,headers={"Content-Type":"application/json"})
+        assert at.status_code==422
+        past=client.post("/api/models/probe",content="["*(MAX_JSON_DEPTH+1)+"]"*(MAX_JSON_DEPTH+1),headers={"Content-Type":"application/json"})
+        assert past.status_code==400
+        assert re.findall(r"\d+",past.json()["detail"])==[str(MAX_JSON_DEPTH)]
+        assert re.findall(r"\d+",past.json()["detail_zh"])==[str(MAX_JSON_DEPTH)]
+
+
+def test_a_body_in_utf16_is_not_json_these_routes_read_so_its_nesting_cannot_slip_past_the_limit(tmp_path):
+    # json.loads detects UTF-16 by itself, and in UTF-16-LE U+2200 is the bytes 00 22: counted byte by byte, it reads
+    # as a quote opening a string, so the brackets after it went uncounted and 100000 of them raised RecursionError.
+    body=('["a\u2200",'+"["*100000+"]"*100000+"]").encode("utf-16-le")
+    with TestClient(create_app(tmp_path,testing=True),raise_server_exceptions=False) as client:
+        authorize(client)
+        for path in ["/api/models/probe","/api/runs/none/approve-cases"]:
+            response=client.post(path,content=body,headers={"Content-Type":"application/json"})
+            assert response.status_code==422,(path,response.status_code)
+        # As with any body that is not JSON, logout ends only this session.
+        response=client.post("/api/session/logout",content=body,headers={"Content-Type":"application/json"})
+        assert response.status_code==200 and response.json()["ended"]=="this"
+
+
+def test_brackets_inside_a_json_string_do_not_count_toward_the_nesting_limit(tmp_path):
+    with TestClient(create_app(tmp_path,testing=True),raise_server_exceptions=False) as client:
+        authorize(client)
+        # An escaped quote does not end the string, so the brackets after it are still text.
+        body=json.dumps({"all":False,"note":'"'+"["*100})
+        response=client.post("/api/session/logout",content=body,headers={"Content-Type":"application/json"})
+        assert response.status_code==200 and response.json()["ended"]=="this"
+
+
+def test_an_unhandled_error_answers_a_500_problem_with_the_security_headers_and_logs_only_where_it_came_from(tmp_path,caplog):
+    app=create_app(tmp_path,testing=True)
+
+    @app.get("/api/test-unhandled/{value}")
+    async def unhandled(value:str):
+        raise RuntimeError("synthetic-secret-in-the-message")
+
+    # Ahead of the console's catch-all /{path:path}, which would otherwise answer it.
+    app.router.routes.insert(0,app.router.routes.pop())
+    # The client raises what the app lets escape to the server, which would log it with its message (uvicorn does).
+    with TestClient(app) as client:
+        authorize(client)
+        with caplog.at_level("WARNING",logger="vibe_audit"):
+            response=client.get("/api/test-unhandled/synthetic-private-value")
+    assert response.status_code==500
+    assert response.json()=={"detail":"The workbench hit an unexpected error; its type and location are in this machine's log",
+                             "detail_zh":"工作台發生未預期的錯誤；錯誤的類型與位置記在這台機器的 log"}
+    assert "Content-Security-Policy" in response.headers
+    assert "synthetic-secret" not in response.text
+    [logged]=[record.getMessage() for record in caplog.records if record.name=="vibe_audit" and "RuntimeError" in record.getMessage()]
+    # The route's template, not the path it was asked with, and neither the message nor the value.
+    assert logged.startswith("GET /api/test-unhandled/{value}: RuntimeError at ")
+    assert "synthetic-secret" not in logged and "synthetic-private-value" not in logged
+
+
 def test_api_errors_stay_structured_instead_of_500(tmp_path,monkeypatch):
     config=tmp_path/"runtime.json"
     # A lease database that refuses connections must not turn the inventory into a server error.
