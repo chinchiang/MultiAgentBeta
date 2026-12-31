@@ -160,16 +160,18 @@ def test_the_advisory_check_asks_osv_only_and_fails_on_an_advisory_not_accepted(
     assert "Expired" in capsys.readouterr().err
 
 
-def test_the_accepted_advisory_is_the_reviewed_glob_one_and_it_is_still_pinned():
-    # GHSA-ph72-6qx5-m2gq is fixed only in glob 15.0.5, outside the ^14 promptfoo 0.126.0 asks for, and it needs
-    # includeChildMatches: false, which promptfoo never passes. Upgrading glob drops the pin, and this then fails until
-    # the exception goes too; the deadline makes validate_exceptions() fail once the review is due.
+def test_the_accepted_advisories_are_the_reviewed_glob_ones_and_they_are_still_pinned():
+    # Both are fixed only in glob 15 (15.0.5 and 15.0.14), outside the ^14 promptfoo 0.126.0 asks for. GHSA-ph72-6qx5-m2gq
+    # needs includeChildMatches: false and GHSA-w4g8-mp59-hhc3 an ignore option, and promptfoo passes neither. Upgrading
+    # glob drops the pin, and this then fails until the exceptions go too; the deadline makes validate_exceptions() fail
+    # once the review is due.
     module = drift()
-    assert set(module.ACCEPTED) == {("GHSA-ph72-6qx5-m2gq", "npm", "glob", "14.0.9")}
+    option = {"GHSA-ph72-6qx5-m2gq": "includeChildMatches", "GHSA-w4g8-mp59-hhc3": "ignore"}
+    assert set(module.ACCEPTED) == {(advisory, "npm", "glob", "14.0.9") for advisory in option}
     pinned = {(ecosystem, name, version) for ecosystem, name, version, _ in module.pins()}
     assert all(key[1:] in pinned for key in module.ACCEPTED)
     assert all(record["owner"] == "platform" and record["expires"] == "2027-01-30" for record in module.ACCEPTED.values())
-    assert all("includeChildMatches" in record["reason"] for record in module.ACCEPTED.values())
+    assert all(option[key[0]] in record["reason"] for key, record in module.ACCEPTED.items())
     module.validate_exceptions()
 
 

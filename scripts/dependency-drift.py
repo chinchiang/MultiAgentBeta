@@ -42,12 +42,17 @@ TIMEOUT = 30
 # A pull request's check should not fail on one dropped connection or a registry's passing 5xx.
 ATTEMPTS = 3
 # (OSV id, ecosystem, package, exact version) -> owner, reason, expires (exclusive UTC date).
-# Reviewed 2026-12-31: glob fixes this only in 15.0.5, a major version past the ^14 that promptfoo 0.126.0 asks for.
+# Reviewed 2026-12-31: glob fixes these only in 15.0.5 and 15.0.14, a major version past the ^14 that promptfoo 0.126.0
+# asks for.
 ACCEPTED = {
     ("GHSA-ph72-6qx5-m2gq", "npm", "glob", "14.0.9"): dict(
         owner="platform", expires="2027-01-30",
         reason="Only promptfoo 0.126.0 depends on glob in the worker, and none of its 806 packaged files passes "
                "includeChildMatches, so the default true never builds the unescaped ignore pattern"),
+    ("GHSA-w4g8-mp59-hhc3", "npm", "glob", "14.0.9"): dict(
+        owner="platform", expires="2027-01-30",
+        reason="The bypass needs a glob call with an ignore option, and none of the 64 globSync, hasMagic and escape calls "
+               "into glob in promptfoo 0.126.0, glob's only dependent in the worker, passes ignore"),
 }
 
 

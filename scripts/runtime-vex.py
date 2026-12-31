@@ -25,6 +25,9 @@ REPLACED = {
 def reference(row, arch):
     if row["type"] == "jar":
         return "pkg:maven/" + row["package"].replace(":", "/") + "@" + row["version"]
+    if row["type"] == "node-pkg":
+        # As Trivy writes an npm package's purl and bom-ref, a scope's @ percent-encoded.
+        return "pkg:npm/" + row["package"].replace("@", "%40", 1) + "@" + row["version"]
     return f"pkg:deb/debian/{quote(row['package'])}@{quote(row['version'])}?arch={arch}&distro=debian-13.8"
 
 
@@ -57,6 +60,9 @@ def analysis(row, runtime):
                 raise ValueError("Unverified HttpClient backport or missing ZAP runtime path")
             return dict(state="resolved", detail="Debian libcommons-httpclient-java 3.1-16 backport. SHA-256 " + digest)
         evidence = f"Offline ZAP automation loaded {len(classes)} classes from {jar}"
+    elif row["type"] == "node-pkg":
+        # Trivy finds the package by its package.json; nothing here shows which of its functions a tool calls.
+        evidence = "Bundled npm package at " + row["path"]
     elif cve in PROGRAMS:
         found = [p for p in paths["executable_paths"] if Path(p).name in PROGRAMS[cve]]
         inventory = runtime["glibc"].get("program_inventory")
