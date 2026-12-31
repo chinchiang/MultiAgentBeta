@@ -32,6 +32,8 @@ jobs:
     env:
       PYTHONPATH: backend
       ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}
+      # The artifact this host waits for and downloads from the other one.
+      PEER: ${{ matrix.role == 'source' && 'recipient' || 'handoff' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,7 +60,6 @@ jobs:
       - name: Wait for the other host's artifact in this attempt
         env:
           GH_TOKEN: ${{ github.token }}
-          PEER: ${{ matrix.role == 'source' && 'recipient' || 'handoff' }}
         run: |
           for try in {1..120}; do
             count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$PEER-$ATTEMPT" --jq .total_count)
@@ -66,9 +67,22 @@ jobs:
             sleep 4
           done
           exit 1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # The artifact list can show the other host's upload while a download the same second still answers "Artifact not
+      # found" (run 52686901662), so a failed first download waits and asks once more; a second failure fails the job.
+      # The receiver's waits count toward the drill's RTO, as the docker job's does.
+      - id: peer-download
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ matrix.role == 'source' && 'recipient' || 'handoff' }}-${{ env.ATTEMPT }}
+          name: ${{ env.PEER }}-${{ env.ATTEMPT }}
+          path: ${{ env.DRILL }}
+      - name: Wait for the artifact service to serve the other host's upload
+        if: steps.peer-download.outcome == 'failure'
+        run: sleep 30
+      - if: steps.peer-download.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.PEER }}-${{ env.ATTEMPT }}
           path: ${{ env.DRILL }}
       - if: matrix.role == 'source'
         run: python scripts/pitr-drill.py capture "$DRILL"
@@ -92,7 +106,19 @@ jobs:
           path: ${{ env.DRILL }}/snapshot.sha256
           retention-days: 1
           if-no-files-found: error
-      - if: matrix.role == 'receiver'
+      # The same race as the other host's first artifact (run 52686901662): ask once more after 30 seconds. This wait also
+      # counts toward the RTO.
+      - id: snapshot-download
+        if: matrix.role == 'receiver'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: snapshot-${{ env.ATTEMPT }}
+          path: ${{ env.DRILL }}
+      - name: Wait for the artifact service to serve the snapshot
+        if: steps.snapshot-download.outcome == 'failure'
+        run: sleep 30
+      - if: steps.snapshot-download.outcome == 'failure'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: snapshot-${{ env.ATTEMPT }}
