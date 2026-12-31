@@ -136,6 +136,10 @@ class ThreatModelProposal(Contract):
         return self
 
 
+# Severities from most to least severe; the report orders by them and adjudication keeps the higher of two.
+SEVERITY_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
+
+
 class ReviewFinding(Contract):
     title: str = Field(min_length=1, max_length=500)
     severity: Literal["critical", "high", "medium", "low", "info"]

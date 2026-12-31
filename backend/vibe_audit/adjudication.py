@@ -6,10 +6,7 @@ import asyncio
 import copy
 import uuid
 
-from .contracts import ArchitectureProposal, ChallengeProposal
-
-# Severity order, most severe first, for keeping the higher of two merged reviewer findings.
-SEVERITY_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
+from .contracts import SEVERITY_RANK, ArchitectureProposal, ChallengeProposal
 
 
 async def execute(

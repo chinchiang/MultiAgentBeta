@@ -7,7 +7,7 @@ import json
 
 from .policy import PolicyError
 from .stage_answers import KEPT_UNDER
-from .contracts import ReportOrderProposal
+from .contracts import SEVERITY_RANK, ReportOrderProposal
 
 
 async def execute(run, *, note, stage_answers, store):
@@ -53,6 +53,7 @@ async def execute(run, *, note, stage_answers, store):
     elif reporter and run["mode"] == "live" and not ordered_earlier:
         # Asked again, the order stands only once its answer passes, so a failure leaves no earlier order to resume on.
         run.pop("report_order", None)
+        crossed = False
         async with stage.answer(
             reporter,
             "Order every existing finding ID for the report. Do not add, remove, rename or alter findings or evidence.",
@@ -63,8 +64,13 @@ async def execute(run, *, note, stage_answers, store):
             ids = order["finding_ids"]
             if len(ids) != len(run["findings"]) or set(ids) != {f["id"] for f in run["findings"]}:
                 raise PolicyError("Reporter must preserve every existing finding exactly once")
+            # The reporter orders findings within a severity only: source text it reads could ask it to bury a severe one.
+            run["findings"].sort(key=lambda f: (-SEVERITY_RANK[f["severity"]], ids.index(f["id"])))
+            crossed = [f["id"] for f in run["findings"]] != ids
+            # Recorded once applied: a resumed stage takes a recorded order without asking again.
             run["report_order"] = order
-            run["findings"].sort(key=lambda f: ids.index(f["id"]))
+        if crossed:
+            await note(run, "The reporter's order moved findings across severities; it was applied within each severity only", "warning")
     run["report_note"] = (
         "SYNTHETIC DEMO ONLY: not real model or application validation"
         if run["mode"] == "demo"

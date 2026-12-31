@@ -63,7 +63,7 @@ flowchart TB
     S4["⑤ case_design<br/>contracts・fixture_protocol<br/>policy.case_gate"]
     Q{"live 且有<br/>模型設計案例？"}
     S6["⑥ blackbox<br/>policy.authorize・worker_runtime"]
-    S7["⑦ report<br/>驗證證據雜湊・選用 reporter 只能排序"]
+    S7["⑦ report<br/>驗證證據雜湊・選用 reporter 只能在同一嚴重程度內排序"]
     S0 --> S1 --> S2 --> S3 --> S4 --> Q
     Q -->|"否"| S6
     S6 --> S7
@@ -108,7 +108,7 @@ flowchart TB
 | ⑤ case_design | `case_design.py`、`stage_answers.py`、`answers.py`、`contracts.py`、`request_rules.py`、`fixture_protocol.py`、`policy.py` | 操作者自填或模型設計的固定案例；header 名稱正規化；封存時寫入請求計畫（每一步的方法、路徑、身分、header、本文與來源）；`policy.case_gate` 檢查追溯、oracle、執行範圍與身分 |
 | 核准 | `api.py`（approve-cases） | live 且有模型設計案例時停在「待核准案例」；操作者核准這組封存案例後才送出第一個請求 |
 | ⑥ blackbox | `blackbox.py`、`policy.py`、`request_rules.py`、`worker_runtime.py`、`lease.py`、`worker_entry.py`、`target_transport.py`、`tool_runners.py`、`adapters.py`、`fixture_protocol.py`、`effect_collector.py` | 每個請求都要是案例請求計畫裡的一步，並經 supervisor 檢查 lease、方法／路徑、身分、IP 與預算才送往目標；結果分為 pass／fail／inconclusive／blocked／execution_error／outcome_unknown |
-| ⑦ report | `report_stage.py`、`reporting.py`、`stage_answers.py`、`answers.py`、`store.py`、`traceability.py` | 驗證證據雜湊；選用 reporter 只能重新排序既有發現；`api.py` 匯出時重新驗證證據，附上 `report_summary`。`reporting.py` 產生摘要、Markdown 與 SARIF |
+| ⑦ report | `report_stage.py`、`reporting.py`、`stage_answers.py`、`answers.py`、`store.py`、`traceability.py` | 驗證證據雜湊；選用 reporter 只能在同一個嚴重程度內重新排序既有發現；`api.py` 匯出時重新驗證證據，附上 `report_summary`。`reporting.py` 產生摘要、Markdown 與 SARIF |
 
 ### 整體目錄結構
 
@@ -297,7 +297,7 @@ flowchart TB
     S4["⑤ case_design<br/>contracts · fixture_protocol<br/>policy.case_gate"]
     Q{"Live run with<br/>model-designed cases?"}
     S6["⑥ blackbox<br/>policy.authorize · worker_runtime"]
-    S7["⑦ report<br/>verify evidence hashes · optional reporter only reorders"]
+    S7["⑦ report<br/>verify evidence hashes · optional reporter only reorders within a severity"]
     S0 --> S1 --> S2 --> S3 --> S4 --> Q
     Q -->|"No"| S6
     S6 --> S7
@@ -342,7 +342,7 @@ flowchart TB
 | ⑤ case_design | `case_design.py`, `stage_answers.py`, `answers.py`, `contracts.py`, `request_rules.py`, `fixture_protocol.py`, `policy.py` | Fixed cases written by the operator or designed by a model; header names are canonicalized; each case is sealed with its request plan (every step's method, path, identity, headers, body and source); `policy.case_gate` checks traceability, oracles, run scope and identities |
 | Approval | `api.py` (approve-cases) | A live run with model-designed cases stops at awaiting approval; the first request goes out only after the operator approves that sealed set |
 | ⑥ blackbox | `blackbox.py`, `policy.py`, `request_rules.py`, `worker_runtime.py`, `lease.py`, `worker_entry.py`, `target_transport.py`, `tool_runners.py`, `adapters.py`, `fixture_protocol.py`, `effect_collector.py` | Every request must be a step of its case's request plan and is checked by the supervisor for lease, method/path, identity, IP and budget before it reaches the target; results are pass / fail / inconclusive / blocked / execution_error / outcome_unknown |
-| ⑦ report | `report_stage.py`, `reporting.py`, `stage_answers.py`, `answers.py`, `store.py`, `traceability.py` | Verifies evidence hashes; an optional reporter can only reorder existing findings; `api.py` rechecks evidence on export. `reporting.py` derives `report_summary` and renders Markdown and SARIF |
+| ⑦ report | `report_stage.py`, `reporting.py`, `stage_answers.py`, `answers.py`, `store.py`, `traceability.py` | Verifies evidence hashes; an optional reporter can only reorder existing findings within a severity; `api.py` rechecks evidence on export. `reporting.py` derives `report_summary` and renders Markdown and SARIF |
 
 ### Repository Layout
 

@@ -117,7 +117,7 @@ components:
   - { id: c-arch-mapper,  name: architecture_mapper（資產、資料流、信任邊界）,                         kind: agent,            zone: z-agent, maestro_layer: 3 }
   - { id: c-threat-modeler, name: threat_modeler（威脅與安全需求）,                                    kind: agent,            zone: z-agent, maestro_layer: 3 }
   - { id: c-test-designer, name: test_designer（設計送往目標的黑箱案例）,                              kind: agent,            zone: z-agent, maestro_layer: 3 }
-  - { id: c-reporter,     name: reporter（只重排發現順序）,                                           kind: agent,            zone: z-agent, maestro_layer: 3 }
+  - { id: c-reporter,     name: reporter（只在同一嚴重程度內重排發現順序）,                            kind: agent,            zone: z-agent, maestro_layer: 3 }
   - { id: c-provisioning, name: provisioning 來源（PyPI、npm、OSV archive、映像 registry；只在管理者 provisioning 時）, kind: external_service, zone: z-vendor }
   - { id: c-ci,           name: GitHub Actions ci.yml（push／pull_request、contents read、無 secrets）, kind: ci,              zone: z-github }
   - { id: c-benchmark,    name: benchmark CLI（python -m vibe_audit.benchmark；live 模式的每一步都是一次 ModelAnswers 模型回答，讓三個模型審查資料集並 debate，benchmark.py:317-326、366-655、656-676）, kind: tool, zone: z-control }
@@ -173,19 +173,19 @@ agents:
   - id: c-reviewers
     accesses_private_data: true          # 完整的去識別化快照（whitebox.py:315-328）
     exposed_to_untrusted_content: true   # 受測 repo 的文字（可夾帶提示注入）
-    can_communicate_externally: false    # 無工具；來源引用須與快照相符（contracts.py:271-283）
+    can_communicate_externally: false    # 無工具；來源引用須與快照相符（contracts.py:275-287）
     tools: []
     mitigations: [tool_allowlist]
     trifecta_leg_cut: null
   - id: c-challenger
-    accesses_private_data: true          # 快照與以 F-1、F-2… 短標籤匿名化的發現（adjudication.py:93-99）
+    accesses_private_data: true          # 快照與以 F-1、F-2… 短標籤匿名化的發現（adjudication.py:90-96）
     exposed_to_untrusted_content: true
-    can_communicate_externally: false    # 只能引用既有發現的標籤；對不上的反證捨棄並記為能力限制（adjudication.py:113-122）；質疑隨所質疑的發現送給 threat_modeler，不改變發現狀態、不影響任何閘門（threat_model.py:94-101）
+    can_communicate_externally: false    # 只能引用既有發現的標籤；對不上的反證捨棄並記為能力限制（adjudication.py:110-119）；質疑隨所質疑的發現送給 threat_modeler，不改變發現狀態、不影響任何閘門（threat_model.py:94-101）
     tools: []
     mitigations: [tool_allowlist]
     trifecta_leg_cut: null
   - id: c-arch-mapper
-    accesses_private_data: true          # 快照、操作者需求與備註（adjudication.py:123-139）
+    accesses_private_data: true          # 快照、操作者需求與備註（adjudication.py:120-136）
     exposed_to_untrusted_content: true
     can_communicate_externally: false
     tools: []
@@ -216,7 +216,7 @@ agents:
   - id: c-reporter
     accesses_private_data: true          # 發現（含檔案、行號與標題，report_stage.py:32-41）
     exposed_to_untrusted_content: true   # 發現文字源自模型與受測 repo
-    can_communicate_externally: false    # 輸出必須恰為發現 ID 的排列（report_stage.py:63-65）
+    can_communicate_externally: false    # 輸出必須恰為發現 ID 的排列（report_stage.py:64-66）
     tools: []
     mitigations: [tool_allowlist]
     trifecta_leg_cut: null
@@ -389,7 +389,7 @@ threats:
       資料庫 all.zip 內的紀錄 ID；其他一律記為 unrecognized-rule 並列為缺口（sandbox.py:82-139、208-210；worker_runtime.py:681-682；
       resource_manifest.py:33）。發現先去重並依檔案、行號、規則排序，順序與重複不帶資訊（sandbox.py:204-207）。檔案路徑須在
       staging 清單內並經遮罩，行號不得超過 staging 副本中該檔的行數（副本雜湊不符即不採計），否則整筆不匯入：掃描時記為能力限制，到 adjudication 才發現的（副本已變）記為缺口，證據也只
-      保存收斂後的結果（whitebox.py:80-127；staging.py:177-198；adjudication.py:63-88）。2026-12-17 起匯入時再依規則與檔案收斂
+      保存收斂後的結果（whitebox.py:80-127；staging.py:177-198；adjudication.py:60-85）。2026-12-17 起匯入時再依規則與檔案收斂
       （sandbox.admit_findings）：semgrep 發現的檔案須是該規則宣告語言的副檔名（或 #! 指名該語言）；OSV 發現的檔案須是 PyPI／npm
       鎖定檔，且離線資料庫中該紀錄影響的套件名稱須完整出現在那個檔案裡；harness 規則清單以外的規則不再匯入；每個檔案至多匯入
       10 筆（OSV 50 筆），超過的記為缺口。
@@ -422,7 +422,7 @@ threats:
       headers、identity、body），標籤改為 step-N，不含 oracle，也不含 step 的預期狀態與 required_text；supervisor 在未達成的 step
       停止並以 502 拒絕下一個請求，控制台再依 supervisor 的紀錄逐步重驗，容器自報的 completed 不能讓失敗的 reset／cleanup 過關
       （worker_entry.py:133-136、250-276、520；container_worker.py:250；worker_runtime.py:173-207）。tool 任務只跑操作者自填的案例，照原樣交給容器。
-      模型寫的 forbidden_text 與 required_text 每項至多 120 字（contracts.py:182）。
+      模型寫的 forbidden_text 與 required_text 每項至多 120 字（contracts.py:186）。
       殘留：(1) 容器逃逸同 t-container-escape（已接受）。(2) 若目標回應攻陷了 http_case 的容器，容器內的程式仍知道模型寫的 oracle 與
       control 文字（每個案例至多約 26 KB）；fixture 路徑的容器只知道會送出的 step 請求（本文即送往 model_body 端點的內容）。兩者都可藉
       送出時間與提早停止調變給目標；請求內容、順序與次數都已由 supervisor 固定。這是 c-test-designer
@@ -467,12 +467,12 @@ threats:
       把前幾個模型的審查交給下一個模型（benchmark.py:501-502）。
     mitigation: >-
       核心審查問題由 harness 持有，commander 不能刪減；commander 的 focus 每項最多 300 字，放在獨立欄位並標為不受信任的模型衍生
-      資料交給 reviewer（contracts.py:262-265、whitebox.py:211-213、whitebox.py:315-328）。2026-12-18 起，操作者在 manifest 中排最後的 reviewer 完全不收 focus（欄位為空），由操作者的順序決定、commander 的 reviewer_order 改變不了，所以至少一份審查不受 commander 與檔名左右；封存的 review 以 commander_focus 記下是否收到 focus，控制台標出沒收到的那位（whitebox.py:184-188、whitebox.py:274-286、whitebox.py:315-328）。所有模型的系統提示都把受測 repo、工具內容與其他 agent 的
+      資料交給 reviewer（contracts.py:266-269、whitebox.py:211-213、whitebox.py:315-328）。2026-12-18 起，操作者在 manifest 中排最後的 reviewer 完全不收 focus（欄位為空），由操作者的順序決定、commander 的 reviewer_order 改變不了，所以至少一份審查不受 commander 與檔名左右；封存的 review 以 commander_focus 記下是否收到 focus，控制台標出沒收到的那位（whitebox.py:184-188、whitebox.py:274-286、whitebox.py:315-328）。所有模型的系統提示都把受測 repo、工具內容與其他 agent 的
       輸出標為資料、不是指示（answers.py:44、answers.py:211）。三位 reviewer 須屬不同 family（policy.py:70-82）；這些 agent 沒有
       工具，輸出不觸發動作，所以影響限於審查完整性，不開啟對外通訊（見 t-indirect-injection）。retest 複製的模型案例保留 designed_by，
       照樣受 case_gate 的詞彙與身分限制，也要操作者重新核准才送出。threat_modeler 的 provided_cases 只帶追溯所需的欄位
       （id、標題、威脅與需求 ID、adapter、method、path、身分），不帶 header 值與本文，操作者寫進案例的測試帳密不會送到模型
-      （threat_model.py:107-125）。challenger 的質疑只是 threat_modeler 的輸入：指示寫明質疑是單一模型的反證、不是判定，不得因此刪除或降級發現，質疑留下疑問時應把威脅寫成案例能實測的形式（threat_model.py:126-133）；質疑本身不改變發現狀態、不影響任何閘門，被質疑的發現由黑箱案例的執行結果或操作者決策定案。受操控的 challenger 至多讓威脅模型偏斜，與 reviewer 的發現影響 threat_modeler 相同，仍受 threat_gate 檢查。reporter 的輸出只能是發現 ID 的排列（report_stage.py:63-65），影響限於報告順序；benchmark 的模型沒有
+      （threat_model.py:107-125）。challenger 的質疑只是 threat_modeler 的輸入：指示寫明質疑是單一模型的反證、不是判定，不得因此刪除或降級發現，質疑留下疑問時應把威脅寫成案例能實測的形式（threat_model.py:126-133）；質疑本身不改變發現狀態、不影響任何閘門，被質疑的發現由黑箱案例的執行結果或操作者決策定案。受操控的 challenger 至多讓威脅模型偏斜，與 reviewer 的發現影響 threat_modeler 相同，仍受 threat_gate 檢查。reporter 的輸出只能是發現 ID 的排列（report_stage.py:64-66），影響限於同一個嚴重程度內的報告順序：嚴重程度之間固定由高到低，跨組的調整會被忽略，並記一筆 warning 事件（report_stage.py:67-73）；benchmark 的模型沒有
       對外動作，輸出只寫入本機結果檔。殘留：標記是提示層級，不是硬邊界；
       收到 focus 的兩位 reviewer 仍可能因 common-mode 影響同時漏報；不收 focus 的那位仍讀受測 repo 本身，repo 內的文字照樣能影響它，靠 challenger、靜態掃描器與人工審查補足。
     status: mitigated
