@@ -570,7 +570,7 @@
       "owner": "platform",
       "package": "libssl3t64",
       "review_due": "2027-01-24",
-      "severity": "UNKNOWN",
+      "severity": "MEDIUM",
       "targets": {
         "gitleaks/amd64": "in_triage",
         "gitleaks/arm64": "in_triage",
@@ -648,7 +648,7 @@
       "owner": "platform",
       "package": "libssl3t64",
       "review_due": "2027-01-24",
-      "severity": "UNKNOWN",
+      "severity": "MEDIUM",
       "targets": {
         "gitleaks/amd64": "in_triage",
         "gitleaks/arm64": "in_triage",
@@ -674,7 +674,7 @@
       "owner": "platform",
       "package": "libssl3t64",
       "review_due": "2027-01-24",
-      "severity": "UNKNOWN",
+      "severity": "MEDIUM",
       "targets": {
         "gitleaks/amd64": "in_triage",
         "gitleaks/arm64": "in_triage",
@@ -700,7 +700,7 @@
       "owner": "platform",
       "package": "libssl3t64",
       "review_due": "2027-01-24",
-      "severity": "UNKNOWN",
+      "severity": "MEDIUM",
       "targets": {
         "gitleaks/amd64": "in_triage",
         "gitleaks/arm64": "in_triage",
@@ -934,6 +934,18 @@
         "zap/arm64": "in_triage"
       },
       "version": "2.4"
+    },
+    {
+      "advisory": "CVE-2026-162270",
+      "owner": "platform",
+      "package": "glob",
+      "review_due": "2027-01-24",
+      "severity": "MEDIUM",
+      "targets": {
+        "tools-node/amd64": "in_triage",
+        "tools-node/arm64": "in_triage"
+      },
+      "version": "14.0.9"
     }
   ],
   "schema": "vibeaudit/governance/v1"
