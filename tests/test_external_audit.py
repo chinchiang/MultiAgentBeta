@@ -692,6 +692,17 @@ def test_the_glob_advisory_in_the_node_tools_image_is_reviewed_as_trivy_reports_
     assert "includeChildMatches" in row["condition"]
 
 
+def test_the_glob_ignore_advisory_in_the_node_tools_image_is_reviewed_as_trivy_reports_it():
+    # CVE-2026-162268 is GHSA-w4g8-mp59-hhc3, which dependency-drift.py accepts for the worker's npm lock; Trivy rates it
+    # LOW in the same glob 14.0.9 of the tools-node image, so the runtime register reviews it with the LOW deadline.
+    risk = runpy.run_path("scripts/runtime-risk.py")
+    row = risk["baseline"]()[("node-pkg", "glob", "14.0.9", "CVE-2026-162268", "LOW", "fixed", "15.0.14",
+                              "opt/vibe-tools/node_modules/glob/package.json")]
+    assert (row["disposition"], row["owner"], row["review_due"], row["targets"]) == (
+        "conditional", "platform", "2027-03-25", "tools-node/amd64|tools-node/arm64")
+    assert "ignore" in row["condition"]
+
+
 def test_an_npm_finding_is_bound_to_its_npm_package_and_stays_in_triage():
     vex = runpy.run_path("scripts/runtime-vex.py")
     row = dict(type="node-pkg", package="glob", version="14.0.9", advisory="CVE-2026-162270",
@@ -707,8 +718,8 @@ def test_runtime_risk_baseline_preserves_severity_and_target_multiplicity():
     rows = risk["baseline"]()
     hits = {key: row["targets"].split("|") for key, row in rows.items()}
     report = risk["reconcile"](hits)
-    assert len(rows) == 45 and len({key[3] for key in rows}) == 38
-    assert [sum(len(t) for k, t in hits.items() if k[4] == level) for level in risk["LEVELS"]] == [272, 176, 48]
+    assert len(rows) == 46 and len({key[3] for key in rows}) == 39
+    assert [sum(len(t) for k, t in hits.items() if k[4] == level) for level in risk["LEVELS"]] == [272, 178, 48]
     assert "patched-sid: 3" in risk["summary"](report)
     key = next(iter(rows))
     for index in (1, 2, 3, 4, 5, 6, 7):
@@ -923,7 +934,7 @@ def test_native_and_java_presence_only_never_close_the_remaining_paths():
     vex = runpy.run_path("scripts/runtime-vex.py")
     runtime = dict(glibc=dict(paths=dict(mapped=["/lib/libssl.so.3"], executable_paths=["/bin/sort"])), classes={})
     rows = [r for r in risk["baseline"]().values() if r["disposition"] not in {"patched-sid", "debian-backport", "parser-backport"}]
-    assert len(rows) == 39
+    assert len(rows) == 40
     assert all(vex["analysis"](r, runtime)["state"] == "in_triage" for r in rows)
 
 
