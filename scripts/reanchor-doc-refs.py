@@ -3,6 +3,9 @@
   python scripts/reanchor-doc-refs.py                  rewrite references the code moved, against origin/main
   python scripts/reanchor-doc-refs.py --check          report them and fail instead (CI runs this on pull requests)
   python scripts/reanchor-doc-refs.py --base <ref>     compare against another base than origin/main
+  python scripts/reanchor-doc-refs.py --check --pre-commit   the same, but a reference changed although its file did not
+                                                              only warns: the hook runs before the commit message it
+                                                              would be recorded in exists (see below)
 
 docs/threat-model.yaml and docs/VIBESEC_ADVISORIES.md name code as file:line or file:first-last.
 tests/test_doc_refs.py only checks that each lands inside its file; this compares each file with its version at the
@@ -10,6 +13,9 @@ merge base and follows the referenced lines to where they are now. A reference c
 still says what it said at the base while the lines it named moved; one an author already changed is theirs. Lines
 rewritten where they stood leave nothing to follow, so they are listed for a person to check, and do not fail --check.
 When repeated rows allow conflicting interpretations, their ambiguous references are also reported for manual review.
+An author's change is not trusted in one case (#333): a reference changed on a row that was there at the base, naming
+a file that has not changed since the base. No code moved, so the new lines are a mistake or a deliberate retarget; it
+is reported with what it was and fails --check unless a commit since the base carries `Doc-Ref-Checked: <doc> <ref>`.
 A reference followed by a commit in parentheses, such as app.py:12（c7ae273）, names that commit's lines and is left alone.
 Only the standard library is used, so CI runs this without installing anything.
 """
@@ -47,6 +53,8 @@ class Finding:
     doc: str
     ref: str
     expected: str = ""
+    was: str = ""
+    path: str = ""  # the doc's path alone, where doc also names the line
 
 
 @dataclass
@@ -54,6 +62,7 @@ class Found:
     stale: list = field(default_factory=list)
     rewritten: list = field(default_factory=list)
     ambiguous: list = field(default_factory=list)
+    unchanged_file: list = field(default_factory=list)
 
 
 def _git(root, *args):
@@ -153,11 +162,17 @@ def _row_origins(old, new, old_refs, new_refs, moved):
 
 
 def _untouched(then, old_refs, now, new_refs, moved):
-    """Only move a reference when the possible row origins agree that it was left behind."""
+    """Sort the references of the doc now by what happened to them since the base, per row the two versions share.
+
+    Returns (untouched, ambiguous, edited, unplaced): untouched references are only moved when the possible row origins
+    agree that they were left behind; ambiguous ones could come from rows that disagree; edited ones are (reference,
+    what it was) for a slot an author changed on a row matched to a single origin; unplaced ones were changed on rows
+    alike as many as at the base, so which row each came from is unknown."""
     old_groups, old_slots = _placed(then, old_refs)
     new_groups, new_slots = _placed(now, new_refs)
-    untouched, ambiguous = [], []
+    untouched, ambiguous, edited, unplaced = [], [], [], []
     claimed, possible, paired = set(), set(), set()
+    spelled_then = {ref[0] for ref in old_refs}
     for key, new in new_groups.items():
         old = old_groups.get(key)
         if not old:
@@ -165,6 +180,9 @@ def _untouched(then, old_refs, now, new_refs, moved):
         origins = _row_origins(old, new, old_refs, new_refs, moved)
         for row, candidates in zip(new, origins):
             if candidates == {None}:
+                # As many rows alike as at the base, none matching: each was edited, but which one each was is unknown.
+                if len(old) == len(new):
+                    unplaced.extend(new_refs[j] for j in row if new_refs[j][0] not in spelled_then)
                 continue
             source_rows = [old[i] for i in candidates if i is not None]
             if len(candidates) == 1:
@@ -179,6 +197,9 @@ def _untouched(then, old_refs, now, new_refs, moved):
                     untouched.append(new_refs[j])
                 elif exact and moved(new_refs[j]) != new_refs[j][0]:
                     ambiguous.append(new_refs[j])
+                elif len(candidates) == 1:
+                    # The row is the one it was, and this slot names other lines than it did.
+                    edited.append((new_refs[j], old_refs[source_rows[0][slot]][0]))
     # Reordered rows and edited prose can still name an old reference. Only confirmed
     # row matches consume their sources. Keep both spellings for the remaining sources.
     rest = [j for j in range(len(new_refs)) if j not in paired]
@@ -215,13 +236,28 @@ def _untouched(then, old_refs, now, new_refs, moved):
                     ambiguous.append(ref)
             else:
                 untouched.append(ref)
-    return sorted(untouched, key=lambda r: r[1]), sorted(ambiguous, key=lambda r: r[1])
+    return (sorted(untouched, key=lambda r: r[1]), sorted(ambiguous, key=lambda r: r[1]),
+            sorted(edited, key=lambda e: e[0][1]), sorted(unplaced, key=lambda r: r[1]))
+
+
+def _merge_base(root, base):
+    merged = _git(root, "merge-base", base, "HEAD")
+    return merged.stdout.strip() if merged.returncode == 0 else base
+
+
+TRAILER = "Doc-Ref-Checked"
+
+
+def checked_by_hand(root, base="origin/main"):
+    """{(doc, reference)} a commit since the merge base records as meant, one `Doc-Ref-Checked: <doc> <ref>` each."""
+    root = Path(root)
+    log = _git(root, "log", f"--format=%(trailers:key={TRAILER},valueonly)", f"{_merge_base(root, base)}..HEAD")
+    return {tuple(value.split(None, 1)) for value in log.stdout.splitlines() if len(value.split(None, 1)) == 2}
 
 
 def reanchor(root, docs=DOCS, *, base="origin/main", search=SEARCH, write=False):
     root = Path(root)
-    merged = _git(root, "merge-base", base, "HEAD")
-    commit = merged.stdout.strip() if merged.returncode == 0 else base
+    commit = _merge_base(root, base)
 
     @cache
     def source_lines(name):
@@ -231,6 +267,12 @@ def reanchor(root, docs=DOCS, *, base="origin/main", search=SEARCH, write=False)
             return None
         after = (root / source).read_text(encoding="utf-8", errors="replace")
         return _line_map(before, after) if before != after else None
+
+    @cache
+    def unchanged(name):
+        source = resolve(root, name, search)
+        before = _at(root, commit, source) if source else None
+        return before is not None and before == (root / source).read_text(encoding="utf-8", errors="replace")
 
     def followed_reference(reference):
         ref, _, _, name, tokens = reference
@@ -253,10 +295,16 @@ def reanchor(root, docs=DOCS, *, base="origin/main", search=SEARCH, write=False)
         now = path.read_bytes().decode("utf-8")
         old_refs, new_refs = _refs(then), _refs(now)
         # A reference still spelled as it was at the base, in the same place, is one no one touched.
-        untouched, ambiguous = _untouched(then, old_refs, now, new_refs, followed_reference)
+        untouched, ambiguous, edited, unplaced = _untouched(then, old_refs, now, new_refs, followed_reference)
+        # An edited reference whose row cannot be told apart from its like is for a person, when its file is unchanged.
+        ambiguous = sorted(ambiguous + [r for r in unplaced if unchanged(r[3])], key=lambda r: r[1])
         for ref, start, _, _, _ in ambiguous:
             line = now.count("\n", 0, start) + 1
             found.ambiguous.append(Finding(f"{doc}:{line}", ref))
+        for (ref, start, _, name, _), was in edited:
+            if unchanged(name):
+                line = now.count("\n", 0, start) + 1
+                found.unchanged_file.append(Finding(f"{doc}:{line}", ref, was=was, path=doc))
         edits = []
         for reference in untouched:
             ref, start, end, _, _ = reference
@@ -276,18 +324,40 @@ def reanchor(root, docs=DOCS, *, base="origin/main", search=SEARCH, write=False)
 
 def main(argv):
     check = "--check" in argv
+    if "--pre-commit" in argv and not check:
+        print("--pre-commit needs --check: it only changes what --check fails on")
+        return 2
     base = argv[argv.index("--base") + 1] if "--base" in argv else "origin/main"
     found = reanchor(ROOT, base=base, write=not check)
+    checked = checked_by_hand(ROOT, base)
+    meant = [f for f in found.unchanged_file if (f.path, f.ref) in checked]
+    found.unchanged_file = [f for f in found.unchanged_file if f not in meant]
     for finding in found.stale:
         print(f"{finding.doc}: {finding.ref} -> {finding.expected}" + ("" if check else " (rewritten)"))
     for finding in found.rewritten:
         print(f"{finding.doc}: {finding.ref}: the lines it names were rewritten; check it by hand")
     for finding in found.ambiguous:
         print(f"{finding.doc}: {finding.ref}: ambiguous row origin; check it by hand")
+    for finding in meant:
+        print(f"{finding.doc}: {finding.ref}: checked by hand ({TRAILER})")
+    for finding in found.unchanged_file:
+        name = finding.ref.split(":")[0]
+        print(f"{finding.doc}: {finding.ref}: {name} did not change since the base, but this reference did "
+              f"(it was {finding.was}); check it by hand")
+        print(f"  if it is meant, add this trailer to a commit message: {TRAILER}: {finding.path} {finding.ref}")
+    failed = False
     if check and found.stale:
         print("These references still name lines the code moved; run python scripts/reanchor-doc-refs.py")
-        return 1
-    return 0
+        failed = True
+    if check and found.unchanged_file:
+        print("These references changed although the files they name did not; fix them, or record each one meant "
+              "with the trailer above")
+        # The commit being made has no message yet, so its trailer cannot be read: warn, and leave it to CI.
+        if "--pre-commit" in argv:
+            print("CI fails on these unless a commit message records them")
+        else:
+            failed = True
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

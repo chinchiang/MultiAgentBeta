@@ -40,9 +40,10 @@ fi
 # tests/test_doc_refs.py only sees a line reference still land inside its file; the check CI's doc-refs job runs follows
 # the lines each reference names from the merge base with origin/main to where the code moved them (#265 grew a
 # function by five lines and passed the tests above). Like the manifest check it reads the working tree. Without
-# origin/main there is nothing to compare with, so it warns and CI decides.
+# origin/main there is nothing to compare with, so it warns and CI decides. A reference changed although its file did
+# not (#333) only warns here: the Doc-Ref-Checked trailer that records it as meant is in a message not written yet.
 if git rev-parse -q --verify refs/remotes/origin/main >/dev/null; then
-  if ! "$python" scripts/reanchor-doc-refs.py --check; then
+  if ! "$python" scripts/reanchor-doc-refs.py --check --pre-commit; then
     printf '%s\n' 'pre-commit: run python scripts/reanchor-doc-refs.py, check each moved reference still names the same lines, git add the docs and commit again.' >&2
     failed=1
   fi
