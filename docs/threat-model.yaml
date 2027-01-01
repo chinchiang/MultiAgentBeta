@@ -439,7 +439,7 @@ threats:
       所有 /api 路由（/api/session 除外）與 workspace_router 都另外依賴 require_session，自行驗證 session cookie 與 CSRF token
       （api.py:201-584、workspace_api.py:43-46）；workspace_router 不帶這個相依性就無法建立。API schema（/api/openapi.json）
       也改由同一個 router 提供，不用 FastAPI 自己不套 router 相依性的路由（api.py:574-575、339-341）。操作者決策（反駁發現、清理證明、核准案例）
-      記錄做出決策的 session 指紋（api.py:210、workspace_api.py:183、194）。
+      記錄做出決策的 session 指紋（api.py:210、workspace_api.py:181、192）。
     status: mitigated
     gate: G4
   - id: t-source-root-escape
@@ -450,7 +450,7 @@ threats:
       含 ".." 且前面經過 symlink 的路徑，建立時落在根目錄內；之後把那個 symlink 換成實體目錄，preflight 照字面讀到的就是根目錄外的
       目錄，內容進入快照證據與模型輸入。
     mitigation: >-
-      建立 run 與 retest 時改存 resolve() 之後、通過根目錄檢查的那個路徑（api.py:386-392、workspace_api.py:125-129）；staging 拒絕
+      建立 run 與 retest 時改存 resolve() 之後、通過根目錄檢查的那個路徑（api.py:386-392、workspace_api.py:123-127）；staging 拒絕
       含 ".." 的路徑，並逐層拒絕 symlink 祖先，讀檔時每一層以 O_NOFOLLOW 開啟（staging.py:34-43、18-31）。2026-10-06 第 6 次
       G4 identity 審查指出，已修正。殘留：根目錄本身與其下的內容由操作者與主機管理者負責；持有 session 的人可選根目錄下的任何目錄。
     status: mitigated
@@ -462,7 +462,7 @@ threats:
       模型的輸出會成為下一個模型的輸入：commander 讀過受測 repo 的檔名後寫的 focus 送給兩位 reviewer（common-mode），reviewer 的
       發現送給 challenger、threat_modeler 與 reporter，challenger 的質疑隨發現送給 threat_modeler，architecture_mapper 的架構圖送給 threat_modeler。受測 repo 若能左右上游模型，
       就能把文字從資料通道帶進下游模型的指示，影響審查與威脅模型的完整性（漏報、威脅模型偏斜）。retest 也是一條跨 run 的鏈：上一個 run
-      由 test_designer 設計的案例原樣複製進新 run 的 manifest（workspace_api.py:94-104；只複製測試所選發現之威脅的案例），新 run 的 threat_modeler 以 provided_cases 讀到。
+      由 test_designer 設計的案例原樣複製進新 run 的 manifest（workspace_api.py:92-102；只複製測試所選發現之威脅的案例），新 run 的 threat_modeler 以 provided_cases 讀到。
       test_designer 寫的案例標題也成為黑箱發現的標題（blackbox.py:187-202），送進 reporter（report_stage.py:32-41）。benchmark CLI 的 debate
       把前幾個模型的審查交給下一個模型（benchmark.py:532-533）。
     mitigation: >-
