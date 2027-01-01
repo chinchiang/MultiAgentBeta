@@ -6,8 +6,9 @@
 # Up to 6 tries, waiting RETRY_DELAY_SECONDS (default 30) times the try number in between. A BuildKit "digest
 # mismatch" (an ADD --checksum download that came back different, as a file pinned at a fixed commit did once on a
 # shared runner) is tried again too, at most three times and never through the mirror: the pinned digest is still
-# checked every try, and one that keeps failing may not be transient. Any other failure, such as a broken Dockerfile,
-# stops at once with the command's own exit status, so it costs no waiting.
+# checked every try, and one that keeps failing may not be transient. Each mismatched URL is fetched once more with curl
+# and what came back (HTTP status, Content-Type, size, SHA-256, CDN headers, its first bytes) is logged. Any other
+# failure, such as a broken Dockerfile, stops at once with the command's own exit status, so it costs no waiting.
 set -uo pipefail
 # Each of these stops before the command runs: a missing command would pass for success, a bad delay would fail only
 # after the first rate limit, and without a log no rate limit could be seen.
@@ -19,7 +20,39 @@ esac
 log=$(mktemp) || { printf '%s\n' 'retry-rate-limited: mktemp failed, so a rate limit could not be told from another failure' >&2; exit 2; }
 fallback=""
 mismatches=0
-trap 'rm -f "$log"; if [[ -n "$fallback" ]]; then rm -f "$fallback"; fi' EXIT
+fetched=""
+trap 'rm -f "$log"; if [[ -n "$fallback" ]]; then rm -f "$fallback"; fi; if [[ -n "$fetched" ]]; then rm -rf "$fetched"; fi' EXIT
+# The value of a response header curl saved (after redirects, the final response's), as one printable line.
+header() { grep -i "^$1:" "$fetched/headers" | tail -n 1 | cut -d ':' -f 2- | LC_ALL=C tr -d '\r\n' | LC_ALL=C tr -c '[:print:]' ' ' | sed 's/^ *//'; }
+# Fetch each download that did not match once more and log what came back (#336: two Maven Central jars got one and
+# the same wrong digest three tries running, and nothing showed what those bytes were). BuildKit names only the
+# digests on the mismatch line, so the URL comes from the ADD step that pinned the same digest. Only logs: a fetch
+# that fails or a missing curl changes no try, wait or exit status.
+fetch_mismatched() {
+  local pinned url code type size sum name value line
+  command -v curl >/dev/null || { printf '%s\n' 'retry-rate-limited: curl not found, so the mismatched download was not fetched again' >&2; return; }
+  if [[ -z "$fetched" ]]; then fetched=$(mktemp -d) || { fetched=""; return; }; fi
+  for pinned in $(grep -oE 'digest mismatch sha256:[0-9a-f]{64}: sha256:[0-9a-f]{64}' "$log" | grep -oE '[0-9a-f]{64}$' | sort -u); do
+    url=$(grep -oE "ADD --checksum=sha256:$pinned https?://[^[:space:]]+" "$log" | head -n 1 | cut -d ' ' -f 3)
+    [[ -n "$url" ]] || continue
+    if ! code=$(curl -sS -L --max-time 30 --max-filesize 67108864 -D "$fetched/headers" -o "$fetched/body" \
+                     -w '%{http_code}' "$url" 2>"$fetched/error"); then
+      printf '%s\n' "retry-rate-limited: could not fetch $url again: $(LC_ALL=C tr -c '[:print:]' ' ' < "$fetched/error")" >&2
+      continue
+    fi
+    type=$(header Content-Type)
+    size=$(wc -c < "$fetched/body" | tr -d ' ')
+    sum=$(sha256sum < "$fetched/body" | cut -d ' ' -f 1)
+    line="retry-rate-limited: fetched $url again: HTTP $code, ${type:-no Content-Type}, $size bytes, sha256 $sum"
+    # Which CDN node and cache answered: Cloudflare's headers (Maven Central since 2026) and Fastly's.
+    for name in Server CF-Ray CF-Cache-Status Age X-Served-By X-Cache; do
+      value=$(header "$name")
+      if [[ -n "$value" ]]; then line="$line, $name: $value"; fi
+    done
+    printf '%s\n' "$line" >&2
+    printf '%s\n' "retry-rate-limited: it began: $(head -c 512 "$fetched/body" | LC_ALL=C tr -c '[:print:]' '.')" >&2
+  done
+}
 for attempt in 1 2 3 4 5 6; do
   # The mirror serves rate limits only: once a download mismatched, every later try goes to the pinned registry.
   if [[ -n "$fallback" && "$mismatches" -eq 0 && $((attempt % 2)) -eq 0 ]]; then
@@ -36,6 +69,7 @@ for attempt in 1 2 3 4 5 6; do
     # BuildKit still verifies the pinned digest on every try, so a retry never accepts other bytes. A mismatch that
     # persists may be tampering rather than a bad download, so it gets three tries and no mirror.
     mismatches=$((mismatches + 1))
+    fetch_mismatched
     if [ "$mismatches" -eq 3 ]; then
       printf '%s\n' "retry-rate-limited: a download still did not match its pinned checksum after $mismatches tries; this may not be transient: $*" >&2
       exit "$status"

@@ -899,6 +899,118 @@ def test_a_mismatch_beside_a_rate_limit_in_the_same_try_counts_as_a_mismatch(tmp
     assert "still did not match its pinned checksum after 3 tries" in output
 
 
+@pytest.fixture
+def wrong_download():
+    # Stands in for Maven Central handing a non-jar to every try (#336): it serves one body for any path and records
+    # the paths asked for.
+    import http.server
+    import threading
+    body = b"<html><body>503 Service Unavailable: backend fetch failed</body></html>\n"
+    asked = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            # Maven Central answers through Cloudflare (2027-01-01); Fastly's X-Served-By and X-Cache are not sent.
+            self.send_header("Server", "cloudflare")
+            self.send_header("CF-Ray", "a72d13eaab0e5c10-IAD")
+            self.send_header("CF-Cache-Status", "HIT")
+            self.send_header("Age", "485260")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_port}", body, asked
+    server.shutdown()
+    server.server_close()
+
+
+def _buildkit_mismatch(url, pinned="8de57cec5c240788a4d5301f67d51921d584fb25bff3899695a53e7e46205a71",
+                       got="807ceab071b2ca7c7f79de3502b6aa2dab97795dc0f8054a1a7c7c13189bb94f"):
+    # BuildKit's own lines from run 52948696787: the URL is only on the ADD step line, and the mismatch line names
+    # what came back first and the pinned digest second.
+    return (f"#6 [buildpython 14/27] ADD --checksum=sha256:{pinned} {url} /compile/\n"
+            f"#6 ERROR: digest mismatch sha256:{got}: sha256:{pinned}\n"
+            f"ERROR: failed to build: failed to solve: digest mismatch sha256:{got}: sha256:{pinned}")
+
+
+@POSIX
+@pytest.mark.skipif(shutil.which("curl") is None, reason="curl required to fetch the mismatched download again")
+def test_a_mismatched_download_is_fetched_again_and_what_came_back_is_logged(tmp_path, wrong_download):
+    # #336: two Maven Central jars came back with one and the same wrong digest three tries running, and nothing
+    # recorded what those bytes were. Each mismatch now fetches the URL once more and logs what it got; the tries,
+    # the waits and the exit status are those of any persisting mismatch.
+    base, body, asked = wrong_download
+    url = f"{base}/maven2/com/google/code/findbugs/findbugs-annotations/3.0.1/findbugs-annotations-3.0.1.jar"
+    status, calls, output = _retry(tmp_path / "a", *[(1, _buildkit_mismatch(url))] * 4)
+    assert (status, calls) == (1, 3)
+    assert output.count("trying again in") == 2
+    assert "still did not match its pinned checksum after 3 tries" in output
+    evidence = [line for line in output.splitlines() if line.startswith("retry-rate-limited: fetched ")]
+    assert len(evidence) == 3 and all(url in line for line in evidence)
+    # Headers the response did not send are left out rather than printed empty.
+    assert evidence[0] == (f"retry-rate-limited: fetched {url} again: HTTP 200, text/html; charset=utf-8, "
+                           f"{len(body)} bytes, sha256 {hashlib.sha256(body).hexdigest()}, Server: cloudflare, "
+                           "CF-Ray: a72d13eaab0e5c10-IAD, CF-Cache-Status: HIT, Age: 485260")
+    assert "retry-rate-limited: it began: <html><body>503 Service Unavailable: backend fetch failed</body></html>" in output
+    assert asked == ["/maven2/com/google/code/findbugs/findbugs-annotations/3.0.1/findbugs-annotations-3.0.1.jar"] * 3
+
+
+@POSIX
+@pytest.mark.skipif(shutil.which("curl") is None, reason="curl required to fetch the mismatched download again")
+def test_only_the_download_that_mismatched_is_fetched_again(tmp_path, wrong_download):
+    # A ZAP build runs a dozen ADD steps; the one whose pinned digest is on the mismatch line is the one to fetch.
+    base, _, asked = wrong_download
+    fine = ("#9 [buildpython 15/27] ADD --checksum=sha256:7aa1be07061f740fc891a95821bdb2378f8ceffc18173f356dbe0ef1f9ae4d7c "
+            f"{base}/debian/libjson-java_2.4-3.1_all.deb /java-inputs/\n")
+    mismatched = _buildkit_mismatch(f"{base}/maven2/biz.aQute.bnd.annotation-7.3.0.jar")
+    status, calls, _ = _retry(tmp_path / "a", (1, fine + mismatched), (0, "done"))
+    assert (status, calls) == (0, 2)
+    assert asked == ["/maven2/biz.aQute.bnd.annotation-7.3.0.jar"]
+
+
+@POSIX
+@pytest.mark.skipif(shutil.which("curl") is None, reason="curl required to fetch the mismatched download again")
+def test_a_mismatched_download_that_cannot_be_fetched_again_changes_no_try(tmp_path):
+    # Fetching again only adds to the log: a refused connection says so in one line, and the mismatch is retried and
+    # stops exactly as before.
+    import socket
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    url = f"http://127.0.0.1:{port}/maven2/findbugs-annotations-3.0.1.jar"
+    status, calls, output = _retry(tmp_path / "a", *[(1, _buildkit_mismatch(url))] * 4)
+    assert (status, calls) == (1, 3)
+    assert output.count(f"retry-rate-limited: could not fetch {url} again: ") == 3
+    assert "still did not match its pinned checksum after 3 tries" in output
+    status, calls, _ = _retry(tmp_path / "b", (1, _buildkit_mismatch(url)), (0, "done"))
+    assert (status, calls) == (0, 2)
+
+
+@POSIX
+def test_a_mismatch_without_curl_is_retried_as_before_and_says_it_was_not_fetched(tmp_path):
+    # A runner image without curl keeps the retries; the log says why nothing was fetched.
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for name in ("bash", "sh", "grep", "sort", "head", "cut", "mktemp", "rm", "tee", "sleep", "tr", "wc", "sha256sum", "cat"):
+        found = shutil.which(name, path="/usr/bin:/bin")
+        assert found, name
+        (tools / name).symlink_to(found)
+    url = "http://127.0.0.1:9/maven2/findbugs-annotations-3.0.1.jar"
+    status, calls, output = _retry(tmp_path / "a", *[(1, _buildkit_mismatch(url))] * 4, path=str(tools))
+    assert (status, calls) == (1, 3)
+    assert output.count("curl not found, so the mismatched download was not fetched again") == 3
+    assert "still did not match its pinned checksum after 3 tries" in output
+
+
 @POSIX
 def test_the_retry_script_refuses_to_run_without_what_it_needs(tmp_path):
     # Each of these stops with exit 2 before the command runs, rather than passing for success or failing silently.
