@@ -29,27 +29,31 @@ header() { grep -i "^$2:" "$1" | tail -n 1 | cut -d ':' -f 2- | LC_ALL=C tr -d '
 # Fetch each download that did not match once more and log what came back (#336: two Maven Central jars got one and
 # the same wrong digest three tries running, and nothing showed what those bytes were). BuildKit names only the
 # digests on the mismatch line, so the URLs come from every http(s) ADD step that pinned the same digest, the first
-# word after its options. Only logs: a mismatch without two sha256 digests, a digest with no such step, a fetch that
-# fails, a missing curl and a failed mktemp -d each say so in one line, and none changes the number of tries or the
-# exit status. The waits between tries are unchanged too, though each fetch, at most 30 seconds, comes before them.
+# word after its options; letter case does not matter, as it does not for telling a mismatch. Only logs: no mismatch
+# with two sha256 digests, a digest with no such step, a fetch that fails, a missing curl and a failed mktemp -d each
+# say so in one line, and none changes the number of tries or the exit status. The waits between tries are unchanged
+# too, though each fetch, at most 30 seconds, comes before them.
 fetch_mismatched() {
-  local pinned urls url code type size sum name value line
+  local pair='digest mismatch sha256:[0-9a-f]{64}: sha256:[0-9a-f]{64}' pinned_digests pinned urls url code type size sum name value line
   command -v curl >/dev/null || { printf '%s\n' 'retry-rate-limited: curl not found, so the mismatched download was not fetched again' >&2; return; }
-  if grep -i 'digest mismatch' "$log" | grep -qvE 'digest mismatch sha256:[0-9a-f]{64}: sha256:[0-9a-f]{64}'; then
-    printf '%s\n' 'retry-rate-limited: a digest mismatch names no two sha256 digests, so its download was not fetched again' >&2
+  pinned_digests=$(grep -oiE "$pair" "$log" | grep -oiE '[0-9a-f]{64}$' | tr 'A-F' 'a-f' | sort -u)
+  if [[ -z "$pinned_digests" ]]; then
+    printf '%s\n' 'retry-rate-limited: no digest mismatch names two sha256 digests, so nothing was fetched again' >&2
+    return
   fi
   if [[ -z "$fetched_dir" ]]; then
     fetched_dir=$(mktemp -d 2>/dev/null) ||
       { fetched_dir=""; printf '%s\n' 'retry-rate-limited: mktemp -d failed, so the mismatched download was not fetched again' >&2; return; }
   fi
-  for pinned in $(grep -oE 'digest mismatch sha256:[0-9a-f]{64}: sha256:[0-9a-f]{64}' "$log" | grep -oE '[0-9a-f]{64}$' | sort -u); do
-    urls=$(grep -oE "ADD( --[^[:space:]]+)* --checksum=sha256:$pinned( --[^[:space:]]+)* https?://[^[:space:]]+" "$log" |
+  for pinned in $pinned_digests; do
+    urls=$(grep -oiE "ADD( --[^[:space:]]+)* --checksum=sha256:$pinned( --[^[:space:]]+)* https?://[^[:space:]]+" "$log" |
            grep -oE '[^[:space:]]+$' | sort -u)
     if [[ -z "$urls" ]]; then
       printf '%s\n' "retry-rate-limited: no http(s) ADD step pins sha256:$pinned, so it was not fetched again" >&2
       continue
     fi
-    for url in $urls; do
+    # Read line by line: an unquoted $urls would expand a URL's * or ? against the working directory.
+    while IFS= read -r url; do
       if ! code=$(curl -sS -L --max-time 30 --max-filesize 67108864 -D "$fetched_dir/headers" -o "$fetched_dir/body" \
                        -w '%{http_code}' "$url" 2>"$fetched_dir/error"); then
         printf '%s\n' "retry-rate-limited: could not fetch $url again: $(printable ' ' < "$fetched_dir/error")" >&2
@@ -66,7 +70,7 @@ fetch_mismatched() {
       done
       printf '%s\n' "$line" >&2
       printf '%s\n' "retry-rate-limited: it began: $(head -c 512 "$fetched_dir/body" | printable '.')" >&2
-    done
+    done <<< "$urls"
   done
 }
 for attempt in 1 2 3 4 5 6; do

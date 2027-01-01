@@ -811,7 +811,7 @@ def test_the_tool_image_installs_debian_packages_from_one_fixed_snapshot_at_exac
 RETRY = ROOT / "scripts" / "retry-rate-limited.sh"
 
 
-def _retry(tmp_path, *outcomes, delay="0", path="/usr/bin:/bin", args=None):
+def _retry(tmp_path, *outcomes, delay="0", path="/usr/bin:/bin", args=None, cwd=None):
     # A fake command that prints and exits as `outcomes` says, one entry per call: (exit status, output).
     tmp_path.mkdir(parents=True)
     script = tmp_path / "fake.sh"
@@ -821,7 +821,7 @@ def _retry(tmp_path, *outcomes, delay="0", path="/usr/bin:/bin", args=None):
                       f"case $n in\n{cases}\nesac\n")
     command = ["sh", str(script)] if args is None else args
     result = subprocess.run(["bash", str(RETRY), *command], capture_output=True, text=True,
-                            env={"PATH": path, "RETRY_DELAY_SECONDS": delay})
+                            env={"PATH": path, "RETRY_DELAY_SECONDS": delay}, cwd=cwd)
     return result.returncode, int(calls.read_text()) if calls.exists() else 0, result.stdout + result.stderr
 
 
@@ -1031,12 +1031,51 @@ def test_every_add_step_that_pinned_the_mismatched_digest_is_fetched_again(tmp_p
 def test_a_mismatch_that_names_no_sha256_digests_says_it_was_not_fetched_again(tmp_path, wrong_download):
     # BuildKit accepts other algorithms too; a mismatch line without two sha256 digests points at no ADD step.
     _, _, asked = wrong_download
-    other = (f"#6 ERROR: digest mismatch sha512:{'ab' * 64}: sha512:{'cd' * 64}")
-    status, calls, output = _retry(tmp_path / "a", *[(1, other)] * 4)
+    sha512_mismatch = f"#6 ERROR: digest mismatch sha512:{'ab' * 64}: sha512:{'cd' * 64}"
+    status, calls, output = _retry(tmp_path / "a", *[(1, sha512_mismatch)] * 4)
     assert (status, calls) == (1, 3)
-    assert output.count("retry-rate-limited: a digest mismatch names no two sha256 digests, "
-                        "so its download was not fetched again") == 3
+    assert output.count("retry-rate-limited: no digest mismatch names two sha256 digests, so nothing was fetched again") == 3
     assert asked == []
+
+
+@POSIX
+@CURL
+def test_a_mismatch_in_other_letter_case_is_still_fetched_again(tmp_path, wrong_download):
+    # A mismatch counts whatever its letter case, so the digests are read whatever their case too.
+    base, _, asked = wrong_download
+    shouted = _buildkit_mismatch(base + FINDBUGS).replace("digest mismatch", "Digest Mismatch")
+    status, calls, output = _retry(tmp_path / "a", (1, shouted), (0, "done"))
+    assert (status, calls) == (0, 2)
+    assert asked == [FINDBUGS]
+    assert "sha256 digests" not in output
+
+
+@POSIX
+@CURL
+def test_another_line_that_mentions_a_digest_mismatch_adds_no_note(tmp_path, wrong_download):
+    # The note is for a mismatch with no sha256 digests to go on, not for every line that names a mismatch.
+    base, _, asked = wrong_download
+    noted = _buildkit_mismatch(base + FINDBUGS) + "\nnote: retrying after digest mismatch"
+    status, calls, output = _retry(tmp_path / "a", (1, noted), (0, "done"))
+    assert (status, calls) == (0, 2)
+    assert asked == [FINDBUGS]
+    assert "sha256 digests" not in output
+
+
+@POSIX
+@CURL
+def test_a_url_with_glob_characters_is_fetched_as_it_was_written(tmp_path, wrong_download):
+    # A URL is data, not a pattern: a file in the working directory that `?` would match must not replace it.
+    base, _, asked = wrong_download
+    host = base.removeprefix("http://")
+    decoy = tmp_path / "cwd" / "http:" / host / "maven2"
+    decoy.mkdir(parents=True)
+    (decoy / "xAy.jar").touch()
+    url = f"{base}/maven2/x?y.jar"
+    status, calls, output = _retry(tmp_path / "a", (1, _buildkit_mismatch(url)), (0, "done"), cwd=tmp_path / "cwd")
+    assert (status, calls) == (0, 2)
+    assert asked == ["/maven2/x?y.jar"]
+    assert f"retry-rate-limited: fetched {url} again: HTTP 200" in output
 
 
 @POSIX
