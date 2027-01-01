@@ -934,11 +934,16 @@ def wrong_download():
     server.server_close()
 
 
-def _buildkit_mismatch(url, pinned="8de57cec5c240788a4d5301f67d51921d584fb25bff3899695a53e7e46205a71",
-                       got="807ceab071b2ca7c7f79de3502b6aa2dab97795dc0f8054a1a7c7c13189bb94f"):
-    # BuildKit's own lines from run 52948696787: the URL is only on the ADD step line, and the mismatch line names
-    # what came back first and the pinned digest second.
-    return (f"#6 [buildpython 14/27] ADD --checksum=sha256:{pinned} {url} /compile/\n"
+# The digests of run 52948696787: findbugs-annotations-3.0.1.jar is pinned at PINNED and came back as GOT.
+PINNED = "8de57cec5c240788a4d5301f67d51921d584fb25bff3899695a53e7e46205a71"
+GOT = "807ceab071b2ca7c7f79de3502b6aa2dab97795dc0f8054a1a7c7c13189bb94f"
+FINDBUGS = "/maven2/com/google/code/findbugs/findbugs-annotations/3.0.1/findbugs-annotations-3.0.1.jar"
+
+
+def _buildkit_mismatch(url, pinned=PINNED, got=GOT, options="--checksum=sha256:{pinned}"):
+    # BuildKit's own lines from run 52948696787: the URL is only on the ADD step line, after the step's options, and
+    # the mismatch line names what came back first and the pinned digest second.
+    return (f"#6 [buildpython 14/27] ADD {options.format(pinned=pinned)} {url} /compile/\n"
             f"#6 ERROR: digest mismatch sha256:{got}: sha256:{pinned}\n"
             f"ERROR: failed to build: failed to solve: digest mismatch sha256:{got}: sha256:{pinned}")
 
@@ -950,7 +955,7 @@ def test_a_mismatched_download_is_fetched_again_and_what_came_back_is_logged(tmp
     # recorded what those bytes were. Each mismatch now fetches the URL once more and logs what it got; the number of
     # tries, the delays between them and the exit status are those of any persisting mismatch.
     base, body, asked = wrong_download
-    url = f"{base}/maven2/com/google/code/findbugs/findbugs-annotations/3.0.1/findbugs-annotations-3.0.1.jar"
+    url = base + FINDBUGS
     status, calls, output = _retry(tmp_path / "a", *[(1, _buildkit_mismatch(url))] * 4)
     assert (status, calls) == (1, 3)
     assert output.count("trying again in") == 2
@@ -962,7 +967,7 @@ def test_a_mismatched_download_is_fetched_again_and_what_came_back_is_logged(tmp
                            f"{len(body)} bytes, sha256 {hashlib.sha256(body).hexdigest()}, Server: cloudflare, "
                            "CF-Ray: a72d13eaab0e5c10-IAD, CF-Cache-Status: HIT, Age: 485260")
     assert "retry-rate-limited: it began: <html><body>503 Service Unavailable: backend fetch failed</body></html>" in output
-    assert asked == ["/maven2/com/google/code/findbugs/findbugs-annotations/3.0.1/findbugs-annotations-3.0.1.jar"] * 3
+    assert asked == [FINDBUGS] * 3
 
 
 @POSIX
@@ -981,30 +986,74 @@ def test_only_the_download_that_mismatched_is_fetched_again(tmp_path, wrong_down
 @POSIX
 @CURL
 def test_an_add_step_with_other_options_around_its_checksum_is_still_fetched_again(tmp_path, wrong_download):
-    # ADD takes --chmod, --link and others before or after --checksum; the URL is the first one after the options.
+    # ADD takes --chmod, --link and others before or after --checksum; the URL is the first word after the options.
     base, _, asked = wrong_download
-    pinned = "8de57cec5c240788a4d5301f67d51921d584fb25bff3899695a53e7e46205a71"
-    step = f"ADD --checksum=sha256:{pinned} {base}/maven2/findbugs-annotations-3.0.1.jar /compile/"
-    optioned = _buildkit_mismatch(f"{base}/maven2/findbugs-annotations-3.0.1.jar").replace(
-        step, f"ADD --chmod=644 --checksum=sha256:{pinned} --link {base}/maven2/findbugs-annotations-3.0.1.jar /compile/")
-    assert optioned != _buildkit_mismatch(f"{base}/maven2/findbugs-annotations-3.0.1.jar")
+    optioned = _buildkit_mismatch(base + FINDBUGS, options="--chmod=644 --checksum=sha256:{pinned} --link")
     status, calls, output = _retry(tmp_path / "a", (1, optioned), (0, "done"))
     assert (status, calls) == (0, 2)
-    assert asked == ["/maven2/findbugs-annotations-3.0.1.jar"]
-    assert f"retry-rate-limited: fetched {base}/maven2/findbugs-annotations-3.0.1.jar again: HTTP 200" in output
+    assert asked == [FINDBUGS]
+    assert f"retry-rate-limited: fetched {base}{FINDBUGS} again: HTTP 200" in output
 
 
 @POSIX
 @CURL
-def test_a_mismatch_with_no_add_step_for_its_digest_says_it_was_not_fetched_again(tmp_path, wrong_download):
-    # Without the ADD step's line there is no URL to fetch; the log says so instead of recording nothing, and the
-    # mismatch is retried and stops exactly as before.
-    _, _, asked = wrong_download
-    pinned = "8de57cec5c240788a4d5301f67d51921d584fb25bff3899695a53e7e46205a71"
-    bare = "\n".join(_buildkit_mismatch("http://127.0.0.1:9/x.jar").splitlines()[1:])
+def test_a_mismatch_with_no_http_add_step_for_its_digest_says_it_was_not_fetched_again(tmp_path, wrong_download):
+    # Without the ADD step's line, or with a source other than http(s), there is no URL to fetch; the log says so
+    # instead of recording nothing, and the mismatch is retried and stops exactly as before.
+    base, _, asked = wrong_download
+    bare = "\n".join(_buildkit_mismatch(base + FINDBUGS).splitlines()[1:])
     status, calls, output = _retry(tmp_path / "a", *[(1, bare)] * 4)
     assert (status, calls) == (1, 3)
-    assert output.count(f"retry-rate-limited: no ADD step pins sha256:{pinned}, so it was not fetched again") == 3
+    said = f"retry-rate-limited: no http(s) ADD step pins sha256:{PINNED}, so it was not fetched again"
+    assert output.count(said) == 3
+    assert "still did not match its pinned checksum after 3 tries" in output
+    ftp = _buildkit_mismatch("ftp://127.0.0.1:9" + FINDBUGS)
+    status, calls, output = _retry(tmp_path / "b", (1, ftp), (0, "done"))
+    assert (status, calls) == (0, 2)
+    assert output.count(said) == 1
+    assert asked == []
+
+
+@POSIX
+@CURL
+def test_every_add_step_that_pinned_the_mismatched_digest_is_fetched_again(tmp_path, wrong_download):
+    # Two steps may pin one digest (the same file at two paths); either may be the one that came back different.
+    base, _, asked = wrong_download
+    second = f"#7 [buildpython 15/27] ADD --checksum=sha256:{PINNED} {base}/mirror{FINDBUGS} /compile/\n"
+    status, calls, output = _retry(tmp_path / "a", (1, second + _buildkit_mismatch(base + FINDBUGS)), (0, "done"))
+    assert (status, calls) == (0, 2)
+    assert sorted(asked) == sorted([FINDBUGS, "/mirror" + FINDBUGS])
+    assert output.count("retry-rate-limited: fetched ") == 2
+
+
+@POSIX
+@CURL
+def test_a_mismatch_that_names_no_sha256_digests_says_it_was_not_fetched_again(tmp_path, wrong_download):
+    # BuildKit accepts other algorithms too; a mismatch line without two sha256 digests points at no ADD step.
+    _, _, asked = wrong_download
+    other = (f"#6 ERROR: digest mismatch sha512:{'ab' * 64}: sha512:{'cd' * 64}")
+    status, calls, output = _retry(tmp_path / "a", *[(1, other)] * 4)
+    assert (status, calls) == (1, 3)
+    assert output.count("retry-rate-limited: a digest mismatch names no two sha256 digests, "
+                        "so its download was not fetched again") == 3
+    assert asked == []
+
+
+@POSIX
+@CURL
+def test_a_mismatch_without_a_temporary_directory_is_retried_as_before_and_says_it_was_not_fetched(tmp_path, wrong_download):
+    # mktemp -d failing (a full disk) leaves nowhere to save the fetch; the log says so and the retries are unchanged.
+    base, _, asked = wrong_download
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    real = shutil.which("mktemp", path="/usr/bin:/bin")
+    (tools / "mktemp").write_text(f'#!/bin/sh\n[ "$1" = -d ] && {{ echo "mktemp: No space left on device" >&2; exit 1; }}\n'
+                                  f'exec {real} "$@"\n')
+    (tools / "mktemp").chmod(0o755)
+    status, calls, output = _retry(tmp_path / "a", *[(1, _buildkit_mismatch(base + FINDBUGS))] * 4,
+                                   path=f"{tools}:/usr/bin:/bin")
+    assert (status, calls) == (1, 3)
+    assert output.count("retry-rate-limited: mktemp -d failed, so the mismatched download was not fetched again") == 3
     assert "still did not match its pinned checksum after 3 tries" in output
     assert asked == []
 
@@ -1018,7 +1067,7 @@ def test_a_mismatched_download_that_cannot_be_fetched_again_changes_no_try(tmp_p
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
-    url = f"http://127.0.0.1:{port}/maven2/findbugs-annotations-3.0.1.jar"
+    url = f"http://127.0.0.1:{port}{FINDBUGS}"
     status, calls, output = _retry(tmp_path / "a", *[(1, _buildkit_mismatch(url))] * 4)
     assert (status, calls) == (1, 3)
     assert output.count(f"retry-rate-limited: could not fetch {url} again: ") == 3
@@ -1036,7 +1085,7 @@ def test_a_mismatch_without_curl_is_retried_as_before_and_says_it_was_not_fetche
         found = shutil.which(name, path="/usr/bin:/bin")
         assert found, name
         (tools / name).symlink_to(found)
-    url = "http://127.0.0.1:9/maven2/findbugs-annotations-3.0.1.jar"
+    url = "http://127.0.0.1:9" + FINDBUGS
     status, calls, output = _retry(tmp_path / "a", *[(1, _buildkit_mismatch(url))] * 4, path=str(tools))
     assert (status, calls) == (1, 3)
     assert output.count("curl not found, so the mismatched download was not fetched again") == 3
