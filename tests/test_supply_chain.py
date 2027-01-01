@@ -1115,7 +1115,8 @@ def test_a_url_with_curl_glob_characters_is_fetched_as_it_was_written(tmp_path, 
 @CURL
 def test_a_digest_in_upper_case_hex_is_the_same_digest(tmp_path, wrong_download):
     # BuildKit prints lower-case hex, but a digest is a number: one line in upper case and one in lower case name the
-    # same download, which is fetched once and logged in lower case.
+    # same download, which is fetched and logged once. Only the note for a digest with no step prints the digest
+    # itself, so that is where lower case is checked.
     base, _, asked = wrong_download
     lines = _buildkit_mismatch(base + FINDBUGS).splitlines()
     mixed = "\n".join([*lines[:-1], lines[-1].replace(PINNED, PINNED.upper()).replace(GOT, GOT.upper())])
@@ -1123,6 +1124,7 @@ def test_a_digest_in_upper_case_hex_is_the_same_digest(tmp_path, wrong_download)
     status, calls, output = _retry(tmp_path / "a", (1, mixed), (0, "done"))
     assert (status, calls) == (0, 2)
     assert asked == [FINDBUGS]
+    assert output.count("retry-rate-limited: fetched ") == 1
     bare = "\n".join(lines[1:]).replace(PINNED, PINNED.upper())
     status, calls, output = _retry(tmp_path / "b", (1, bare), (0, "done"))
     assert (status, calls) == (0, 2)
