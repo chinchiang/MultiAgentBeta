@@ -4,6 +4,9 @@
 
 ## [未發佈]
 
+### 新增
+- 控制台後端新增校準輪次 API `/api/calibration-rounds`（#284）：列出可用的資料集，建立、列出、查看、開跑、取消與刪除一輪，以 SSE 接收每個工作的紀錄，並匯出與 benchmark CLI 相同的 `report.json`、`results.jsonl`。live 輪次使用三個已儲存、family 不同的模型設定，開跑前先試探，試探的用量從操作者確認的上限扣掉；一次只能跑一輪。控制台重啟時，留在進行中的輪次收成 incomplete；關閉時先取消在跑的輪次、等它存好檔，才關閉 store。store 新增 `calibration_rounds` 表。這次只有後端，控制台畫面還沒有這個功能。
+
 ### 變更
 - 報告階段的 reporter 只能在同一個嚴重程度內排序發現（#311）。原本它可以任意排序全部的發現，被注入提示的原始碼可以藉此把嚴重的發現排到報告後面。現在嚴重程度之間固定由高到低（critical、high、medium、low、info），reporter 的順序只在組內套用；它的順序跨了組時，不拒絕整份回答，只忽略跨組的部分，並記一筆 warning 事件。
 - 自行讀取本文的路由（`logout`、`approve-cases`、`models/probe`）拒絕巢狀超過 32 層的 JSON，回 400（#307）。原本深度約 10000 層以上的本文會讓 `json.loads` 丟出 `RecursionError`，三個路由都沒有接住，回的是沒有安全標頭的 500；33 層的本文則讓 `logout` 當成 `{}`，結束了這個 session。這些本文現在必須是 UTF-8（可以帶 BOM）：`json.loads` 收到 bytes 時也會讀 UTF-16 與 UTF-32，而逐 byte 計算的深度在那些編碼下並不準，UTF-16 的本文因此能繞過上限；現在它們和其他無效的 JSON 一樣處理。任何路由沒有處理的例外，現在由請求 guard 所在的 middleware 接住，回帶安全標頭的 500 problem，本文不含例外的文字；`note_failure` 只記例外的類型、程式位置與路由樣板。Starlette 自己的 500 處理器會在回應之後把例外再丟給伺服器，讓 uvicorn 連同例外的文字一起記下，所以處理改放在 middleware，不用 `exception_handler(Exception)`。
@@ -138,6 +141,9 @@
 This file follows Keep a Changelog, and version numbers follow Semantic Versioning.
 
 ## [Unreleased]
+
+### Added
+- The console backend gains a calibration round API, `/api/calibration-rounds` (#284): it lists the datasets a round may use, creates, lists, shows, starts, cancels and deletes rounds, streams each job's record over SSE, and exports the same `report.json` and `results.jsonl` the benchmark CLI writes. A live round asks three saved model settings of different families, is probed before it starts, and has its probes' usage taken out of the limit the operator confirmed; one round runs at a time. A console restart closes rounds left in progress as incomplete, and a shutdown cancels a running round and waits for its save before closing the store. The store gains a `calibration_rounds` table. This is the backend only; the console's screens do not offer it yet.
 
 ### Changed
 - The report stage's reporter orders findings within a severity only (#311). It could order all findings at will, so source text injected into what it read could push a severe finding down the report. Severities now stay fixed from high to low (critical, high, medium, low, info) and the reporter's order applies within each; an order that crosses them is not refused, only its moves across severities are ignored, and a warning event is noted.

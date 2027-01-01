@@ -18,8 +18,10 @@ from jsonschema import validate
 from .schemas import BENCHMARK_DATASET_SCHEMA, BENCHMARK_OBSERVATION_SCHEMA
 
 ARMS = ("traditional", "single_a", "single_b", "single_c", "same_model_repeat", "heterogeneous_independent", "debate")
+# The aliases of the three models a live round asks, as the arms name them.
+ALIASES = ("a", "b", "c")
 DEFAULT_BUDGET = {"max_tokens": 12000, "max_seconds": 60, "max_requests": 12, "max_model_calls": 6}
-# The live default's tokens for each model step of the longest arm (see _live_budget).
+# The live default's tokens for each model step of the longest arm (see live_budget).
 LIVE_STEP_TOKENS = 30000
 # The live default's seconds for each model step of the longest arm, given to every step of every arm: a reasoning model
 # wrote about 150 tokens a second, so a step with room for a 10000-token answer and its retry needs about three minutes.
@@ -92,9 +94,9 @@ def arm_steps(arm):
     if arm == "same_model_repeat":
         return [("a", "independent")] * 3
     if arm == "heterogeneous_independent":
-        return [(model, "independent") for model in "abc"]
+        return [(model, "independent") for model in ALIASES]
     if arm == "debate":
-        return [(model, "independent") for model in "abc"] + [("debate", "debate")]
+        return [(model, "independent") for model in ALIASES] + [("debate", "debate")]
     raise BenchmarkError("Unknown benchmark arm")
 
 
@@ -430,7 +432,7 @@ def answers_runner(port):
     return runner
 
 
-def _live_budget(budget):
+def live_budget(budget):
     """The run budget, complete and able to give every model step its schema-repair attempts."""
     from .providers import MAX_ATTEMPTS
     # Every model step gets the same schema-repair attempts; an even split of six calls would leave debate's four steps one try each.
@@ -446,11 +448,42 @@ def _live_budget(budget):
     return budget
 
 
-def _live_profiles(profiles):
+def model_key(profile):
+    """What tells one model configuration from another: the provider, model and endpoint its requests go to."""
+    return (profile["provider"], profile["model_id"], profile["endpoint"])
+
+
+def heterogeneous_ready(profiles):
+    """Whether the a/b/c profiles can answer the heterogeneous and debate arms: three distinct exact model configurations
+    of three declared families, told apart without regard to case."""
+    unique_profiles = {model_key(p) for p in profiles.values()}
+    unique_families = {p["family"].casefold() for p in profiles.values()}
+    return len(profiles) == 3 and len(unique_profiles) == 3 and len(unique_families) == 3
+
+
+def estimate_live_tokens(profiles, jobs, earlier_records):
+    """What live jobs could be expected to charge: for every model step they ask, what that step's model was charged on
+    average for each step it was sent in the earlier records, a model being told apart by model_key as
+    heterogeneous_ready tells it. None while any of the profiles has no such step to go by. The debate's arbitration
+    is a's step."""
+    charged = {}
+    for record in earlier_records:
+        for observation in record["observations"]:
+            if observation.get("profile") and observation["response"]["model_calls"] > 0:
+                charged.setdefault(model_key(observation["profile"]), []).append(observation["response"]["tokens"])
+    per_step = {alias: charged.get(model_key(profile)) for alias, profile in profiles.items()}
+    if any(not tokens for tokens in per_step.values()):
+        return None
+    mean = {alias: sum(tokens) / len(tokens) for alias, tokens in per_step.items()}
+    steps = [("a" if alias == "debate" else alias) for job in jobs for alias, _ in arm_steps(job["arm"]) if alias != "traditional"]
+    return round(sum(mean[alias] for alias in steps))
+
+
+def live_profiles(profiles):
     """The a/b/c model profiles, validated, real providers only."""
     from .domain import ModelProfile
     profiles = {alias: ModelProfile.model_validate(profile).model_dump() for alias, profile in (profiles or {}).items()}
-    if set(profiles) - {"a", "b", "c"} or any(p["provider"] == "demo" for p in profiles.values()):
+    if set(profiles) - set(ALIASES) or any(p["provider"] == "demo" for p in profiles.values()):
         raise BenchmarkError("Live profiles use a/b/c aliases and real providers only")
     return profiles
 
@@ -486,9 +519,7 @@ async def _run_live_job(job, sample, context, budget, profiles, model_policy, mo
     costs = [context["cost_usd"]]
     if context["status"] != "completed":
         issues.append(context.get("reason", "Shared tool context incomplete"))
-    unique_profiles = {(p["provider"], p["model_id"], p["endpoint"]) for p in profiles.values()}
-    unique_families = {p["family"].casefold() for p in profiles.values()}
-    if job["arm"] in {"heterogeneous_independent", "debate"} and (len(unique_profiles) != 3 or len(unique_families) != 3):
+    if job["arm"] in {"heterogeneous_independent", "debate"} and not heterogeneous_ready(profiles):
         issues.append("Heterogeneous strategies require three distinct exact model configurations and declared families")
     longest = max(len(arm_steps(arm)) for arm in ARMS if arm != "traditional")
     fair_step_tokens = max(0, budget["max_tokens"] - context["tokens"]) // longest
@@ -622,8 +653,8 @@ async def run_live_benchmark(dataset_path=DEFAULT_DATASET, output_dir=None, *, r
     Callbacks are host configuration, never imported from data or model output.
     """
     _check_round_limit(max_round_tokens)
-    budget = _live_budget(budget)
-    profiles = _live_profiles(profiles)
+    budget = live_budget(budget)
+    profiles = live_profiles(profiles)
     model_policy = dict(model_policy or {})
     if model_runner is None:
         from .providers import LiteLLMPort

@@ -68,6 +68,12 @@ SQL = {
     "create_relations": "CREATE TABLE IF NOT EXISTS relations (run_id TEXT NOT NULL, version TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(run_id,version))",
     "create_settings": "CREATE TABLE IF NOT EXISTS settings (kind TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(kind,id))",
     "create_events": "CREATE TABLE IF NOT EXISTS events (run_id TEXT NOT NULL, seq INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(run_id,seq))",
+    # A calibration round of the benchmark (#284): its settings, state and, once run, its records and report.
+    "create_calibration_rounds": "CREATE TABLE IF NOT EXISTS calibration_rounds (id TEXT PRIMARY KEY, payload TEXT NOT NULL, created TEXT NOT NULL)",
+    "upsert_calibration_round": "INSERT INTO calibration_rounds VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
+    "calibration_round": "SELECT payload FROM calibration_rounds WHERE id=?",
+    "calibration_rounds": "SELECT payload FROM calibration_rounds ORDER BY created DESC, id",
+    "delete_calibration_round": "DELETE FROM calibration_rounds WHERE id=?",
     "last_event": "SELECT max(seq) FROM events WHERE run_id=?",
     "insert_event": "INSERT INTO events VALUES (?,?,?) ON CONFLICT DO NOTHING",
     "events": "SELECT payload FROM events WHERE run_id=? ORDER BY seq",
@@ -295,7 +301,8 @@ class Store:
                 raise RuntimeError("The SQLite library is older than 3.35; use a Python built with SQLite 3.35 or newer")
             self.conn = sqlite3.connect(str(self.root / "demo.sqlite3"), check_same_thread=False, isolation_level=None)
             self.conn.execute("PRAGMA journal_mode=WAL")
-        for name in ("create_runs", "create_jobs", "create_entity_versions", "create_relations", "create_settings", "create_events"):
+        for name in ("create_runs", "create_jobs", "create_entity_versions", "create_relations", "create_settings", "create_events",
+                     "create_calibration_rounds"):
             self._execute(self.sql[name])
         # A runs table made before runs had a version gains the two columns; its rows start at version 0. This runs
         # before the controller claim, so a second process may add a column first: what counts is that both exist.
@@ -633,6 +640,28 @@ class Store:
     def settings(self, kind: str):
         with self.lock:
             return [json.loads(r[0]) for r in self._execute(self.sql["settings"],(kind,)).fetchall()]
+
+    def save_calibration_round(self, calibration_round: dict):
+        with self.lock:
+            # Like a setting, a round is written only by the process that holds the database claim.
+            self.confirm_controller()
+            self._execute(self.sql["upsert_calibration_round"],
+                          (calibration_round["id"], json.dumps(calibration_round, ensure_ascii=False), calibration_round["created_at"]))
+
+    def calibration_round(self, round_id: str) -> dict | None:
+        with self.lock:
+            row = self._execute(self.sql["calibration_round"], (round_id,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def calibration_rounds(self) -> builtins.list[dict]:
+        with self.lock:
+            return [json.loads(r[0]) for r in self._execute(self.sql["calibration_rounds"]).fetchall()]
+
+    def delete_calibration_round(self, round_id: str):
+        """Remove one round's row. The caller decides whether the round may go; this only removes it."""
+        with self.lock:
+            self.confirm_controller()
+            self._execute(self.sql["delete_calibration_round"], (round_id,))
 
     @staticmethod
     def _assemble(run: dict, version: int, events: list[dict]) -> dict:

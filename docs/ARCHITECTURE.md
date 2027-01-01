@@ -67,7 +67,7 @@ flowchart TB
 | 節點 | 實作位置 |
 |---|---|
 | React 控制台 | `frontend/src`（建置到 `frontend/dist`，由 FastAPI 提供） |
-| FastAPI：session／CSRF／scope | `api.py`、`workspace_api.py`；`api.py` 處理 `GET /api/runs/{id}/events` 的 session 與 SSE 格式 |
+| FastAPI：session／CSRF／scope | `api.py`、`workspace_api.py`、`calibration_api.py`（控制台的校準輪次）；`api.py` 處理 `GET /api/runs/{id}/events` 的 session 與 SSE 格式 |
 | 進度串流 | `progress.py` 訂閱通知、讀取事件及判斷結束條件 |
 | 指揮與 LangGraph 階段 | `service.py` 派工，`workflow.py` 按 `STAGES` 建圖，`interruption.py` 核對中斷狀態並補存最終結果，`closeout.py` 負責最終存檔與複測回寫 |
 | 執行結果、取消與結案清理 | `lifecycle.py` |
@@ -208,7 +208,7 @@ Each node above maps to code in `backend/vibe_audit/` (or the named directory). 
 | Node | Implementation |
 |---|---|
 | React console | `frontend/src` (built into `frontend/dist`, served by FastAPI) |
-| FastAPI: session / CSRF / scope | `api.py`, `workspace_api.py`; `api.py` handles the session and SSE framing for `GET /api/runs/{id}/events` |
+| FastAPI: session / CSRF / scope | `api.py`, `workspace_api.py`, `calibration_api.py` (the console's calibration rounds); `api.py` handles the session and SSE framing for `GET /api/runs/{id}/events` |
 | Progress feed | `progress.py` subscribes to notifications, reads events and determines when to finish |
 | Commander and LangGraph stages | `service.py` dispatches, `workflow.py` builds the graph from `STAGES`, `interruption.py` reconciles lost attempts and retries unsaved final states, `closeout.py` for final persistence and retest write-back |
 | Attempt outcomes, cancellation and cleanup | `lifecycle.py` |
