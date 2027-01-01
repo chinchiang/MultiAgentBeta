@@ -1099,6 +1099,38 @@ def test_a_mismatch_without_a_temporary_directory_is_retried_as_before_and_says_
 
 @POSIX
 @CURL
+def test_a_url_with_curl_glob_characters_is_fetched_as_it_was_written(tmp_path, wrong_download):
+    # curl reads {a,b} and [1-2] in a URL as its own patterns: {e,f} would fetch two files and log both statuses as
+    # one, and [1] would not be fetched at all.
+    base, _, asked = wrong_download
+    for name, path in (("a", "/maven2/{e,f}.jar"), ("b", "/maven2/d[1].jar")):
+        asked.clear()
+        status, calls, output = _retry(tmp_path / name, (1, _buildkit_mismatch(base + path)), (0, "done"))
+        assert (status, calls) == (0, 2)
+        assert asked == [path]
+        assert f"retry-rate-limited: fetched {base}{path} again: HTTP 200, " in output
+
+
+@POSIX
+@CURL
+def test_a_digest_in_upper_case_hex_is_the_same_digest(tmp_path, wrong_download):
+    # BuildKit prints lower-case hex, but a digest is a number: one line in upper case and one in lower case name the
+    # same download, which is fetched once and logged in lower case.
+    base, _, asked = wrong_download
+    lines = _buildkit_mismatch(base + FINDBUGS).splitlines()
+    mixed = "\n".join([*lines[:-1], lines[-1].replace(PINNED, PINNED.upper()).replace(GOT, GOT.upper())])
+    assert PINNED.upper() in mixed and PINNED in mixed
+    status, calls, output = _retry(tmp_path / "a", (1, mixed), (0, "done"))
+    assert (status, calls) == (0, 2)
+    assert asked == [FINDBUGS]
+    bare = "\n".join(lines[1:]).replace(PINNED, PINNED.upper())
+    status, calls, output = _retry(tmp_path / "b", (1, bare), (0, "done"))
+    assert (status, calls) == (0, 2)
+    assert f"retry-rate-limited: no http(s) ADD step pins sha256:{PINNED}, so it was not fetched again" in output
+
+
+@POSIX
+@CURL
 def test_a_mismatched_download_that_cannot_be_fetched_again_changes_no_try(tmp_path):
     # Fetching again only adds to the log: a refused connection says so in one line, and the mismatch is retried and
     # stops exactly as before.

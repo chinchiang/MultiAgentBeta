@@ -34,9 +34,9 @@ header() { grep -i "^$2:" "$1" | tail -n 1 | cut -d ':' -f 2- | LC_ALL=C tr -d '
 # say so in one line, and none changes the number of tries or the exit status. The waits between tries are unchanged
 # too, though each fetch, at most 30 seconds, comes before them.
 fetch_mismatched() {
-  local pair='digest mismatch sha256:[0-9a-f]{64}: sha256:[0-9a-f]{64}' pinned_digests pinned urls url code type size sum name value line
+  local mismatch_line='digest mismatch sha256:[0-9a-f]{64}: sha256:[0-9a-f]{64}' pinned_digests pinned urls url code type size sum name value line
   command -v curl >/dev/null || { printf '%s\n' 'retry-rate-limited: curl not found, so the mismatched download was not fetched again' >&2; return; }
-  pinned_digests=$(grep -oiE "$pair" "$log" | grep -oiE '[0-9a-f]{64}$' | tr 'A-F' 'a-f' | sort -u)
+  pinned_digests=$(grep -oiE "$mismatch_line" "$log" | grep -oiE '[0-9a-f]{64}$' | tr 'A-F' 'a-f' | sort -u)
   if [[ -z "$pinned_digests" ]]; then
     printf '%s\n' 'retry-rate-limited: no digest mismatch names two sha256 digests, so nothing was fetched again' >&2
     return
@@ -52,9 +52,10 @@ fetch_mismatched() {
       printf '%s\n' "retry-rate-limited: no http(s) ADD step pins sha256:$pinned, so it was not fetched again" >&2
       continue
     fi
-    # Read line by line: an unquoted $urls would expand a URL's * or ? against the working directory.
+    # Read line by line, as an unquoted $urls would expand a URL's * or ? against the working directory; --globoff keeps
+    # curl from reading {a,b} or [1-2] in it as patterns of its own.
     while IFS= read -r url; do
-      if ! code=$(curl -sS -L --max-time 30 --max-filesize 67108864 -D "$fetched_dir/headers" -o "$fetched_dir/body" \
+      if ! code=$(curl -sS -L --globoff --max-time 30 --max-filesize 67108864 -D "$fetched_dir/headers" -o "$fetched_dir/body" \
                        -w '%{http_code}' "$url" 2>"$fetched_dir/error"); then
         printf '%s\n' "retry-rate-limited: could not fetch $url again: $(printable ' ' < "$fetched_dir/error")" >&2
         continue
