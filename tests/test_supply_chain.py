@@ -826,6 +826,7 @@ def _retry(tmp_path, *outcomes, delay="0", path="/usr/bin:/bin", args=None):
 
 
 POSIX = pytest.mark.skipif(shutil.which("bash") is None or os.name == "nt", reason="bash and POSIX tools required")
+CURL = pytest.mark.skipif(shutil.which("curl") is None, reason="curl required to fetch the mismatched download again")
 
 
 @POSIX
@@ -943,11 +944,11 @@ def _buildkit_mismatch(url, pinned="8de57cec5c240788a4d5301f67d51921d584fb25bff3
 
 
 @POSIX
-@pytest.mark.skipif(shutil.which("curl") is None, reason="curl required to fetch the mismatched download again")
+@CURL
 def test_a_mismatched_download_is_fetched_again_and_what_came_back_is_logged(tmp_path, wrong_download):
     # #336: two Maven Central jars came back with one and the same wrong digest three tries running, and nothing
-    # recorded what those bytes were. Each mismatch now fetches the URL once more and logs what it got; the tries,
-    # the waits and the exit status are those of any persisting mismatch.
+    # recorded what those bytes were. Each mismatch now fetches the URL once more and logs what it got; the number of
+    # tries, the delays between them and the exit status are those of any persisting mismatch.
     base, body, asked = wrong_download
     url = f"{base}/maven2/com/google/code/findbugs/findbugs-annotations/3.0.1/findbugs-annotations-3.0.1.jar"
     status, calls, output = _retry(tmp_path / "a", *[(1, _buildkit_mismatch(url))] * 4)
@@ -965,7 +966,7 @@ def test_a_mismatched_download_is_fetched_again_and_what_came_back_is_logged(tmp
 
 
 @POSIX
-@pytest.mark.skipif(shutil.which("curl") is None, reason="curl required to fetch the mismatched download again")
+@CURL
 def test_only_the_download_that_mismatched_is_fetched_again(tmp_path, wrong_download):
     # A ZAP build runs a dozen ADD steps; the one whose pinned digest is on the mismatch line is the one to fetch.
     base, _, asked = wrong_download
@@ -978,7 +979,38 @@ def test_only_the_download_that_mismatched_is_fetched_again(tmp_path, wrong_down
 
 
 @POSIX
-@pytest.mark.skipif(shutil.which("curl") is None, reason="curl required to fetch the mismatched download again")
+@CURL
+def test_an_add_step_with_other_options_around_its_checksum_is_still_fetched_again(tmp_path, wrong_download):
+    # ADD takes --chmod, --link and others before or after --checksum; the URL is the first one after the options.
+    base, _, asked = wrong_download
+    pinned = "8de57cec5c240788a4d5301f67d51921d584fb25bff3899695a53e7e46205a71"
+    step = f"ADD --checksum=sha256:{pinned} {base}/maven2/findbugs-annotations-3.0.1.jar /compile/"
+    optioned = _buildkit_mismatch(f"{base}/maven2/findbugs-annotations-3.0.1.jar").replace(
+        step, f"ADD --chmod=644 --checksum=sha256:{pinned} --link {base}/maven2/findbugs-annotations-3.0.1.jar /compile/")
+    assert optioned != _buildkit_mismatch(f"{base}/maven2/findbugs-annotations-3.0.1.jar")
+    status, calls, output = _retry(tmp_path / "a", (1, optioned), (0, "done"))
+    assert (status, calls) == (0, 2)
+    assert asked == ["/maven2/findbugs-annotations-3.0.1.jar"]
+    assert f"retry-rate-limited: fetched {base}/maven2/findbugs-annotations-3.0.1.jar again: HTTP 200" in output
+
+
+@POSIX
+@CURL
+def test_a_mismatch_with_no_add_step_for_its_digest_says_it_was_not_fetched_again(tmp_path, wrong_download):
+    # Without the ADD step's line there is no URL to fetch; the log says so instead of recording nothing, and the
+    # mismatch is retried and stops exactly as before.
+    _, _, asked = wrong_download
+    pinned = "8de57cec5c240788a4d5301f67d51921d584fb25bff3899695a53e7e46205a71"
+    bare = "\n".join(_buildkit_mismatch("http://127.0.0.1:9/x.jar").splitlines()[1:])
+    status, calls, output = _retry(tmp_path / "a", *[(1, bare)] * 4)
+    assert (status, calls) == (1, 3)
+    assert output.count(f"retry-rate-limited: no ADD step pins sha256:{pinned}, so it was not fetched again") == 3
+    assert "still did not match its pinned checksum after 3 tries" in output
+    assert asked == []
+
+
+@POSIX
+@CURL
 def test_a_mismatched_download_that_cannot_be_fetched_again_changes_no_try(tmp_path):
     # Fetching again only adds to the log: a refused connection says so in one line, and the mismatch is retried and
     # stops exactly as before.

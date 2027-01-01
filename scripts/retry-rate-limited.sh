@@ -20,37 +20,44 @@ esac
 log=$(mktemp) || { printf '%s\n' 'retry-rate-limited: mktemp failed, so a rate limit could not be told from another failure' >&2; exit 2; }
 fallback=""
 mismatches=0
-fetched=""
-trap 'rm -f "$log"; if [[ -n "$fallback" ]]; then rm -f "$fallback"; fi; if [[ -n "$fetched" ]]; then rm -rf "$fetched"; fi' EXIT
-# The value of a response header curl saved (after redirects, the final response's), as one printable line.
-header() { grep -i "^$1:" "$fetched/headers" | tail -n 1 | cut -d ':' -f 2- | LC_ALL=C tr -d '\r\n' | LC_ALL=C tr -c '[:print:]' ' ' | sed 's/^ *//'; }
+fetched_dir=""
+trap 'rm -f "$log"; if [[ -n "$fallback" ]]; then rm -f "$fallback"; fi; if [[ -n "$fetched_dir" ]]; then rm -rf "$fetched_dir"; fi' EXIT
+# Standard input as printable ASCII, each other byte (a line break too) replaced with $1.
+printable() { LC_ALL=C tr -c '[:print:]' "$1"; }
+# The value of header $2 in the headers file $1 curl saved (after redirects, the final response's), as one line.
+header() { grep -i "^$2:" "$1" | tail -n 1 | cut -d ':' -f 2- | LC_ALL=C tr -d '\r\n' | printable ' ' | sed 's/^ *//'; }
 # Fetch each download that did not match once more and log what came back (#336: two Maven Central jars got one and
 # the same wrong digest three tries running, and nothing showed what those bytes were). BuildKit names only the
-# digests on the mismatch line, so the URL comes from the ADD step that pinned the same digest. Only logs: a fetch
-# that fails or a missing curl changes no try, wait or exit status.
+# digests on the mismatch line, so the URL comes from the ADD step that pinned the same digest, the first word after
+# its options. Only logs: a download with no such step, a fetch that fails or a missing curl each say so in one line,
+# and none changes the number of tries, the delays between them or the exit status.
 fetch_mismatched() {
   local pinned url code type size sum name value line
   command -v curl >/dev/null || { printf '%s\n' 'retry-rate-limited: curl not found, so the mismatched download was not fetched again' >&2; return; }
-  if [[ -z "$fetched" ]]; then fetched=$(mktemp -d) || { fetched=""; return; }; fi
+  if [[ -z "$fetched_dir" ]]; then fetched_dir=$(mktemp -d) || { fetched_dir=""; return; }; fi
   for pinned in $(grep -oE 'digest mismatch sha256:[0-9a-f]{64}: sha256:[0-9a-f]{64}' "$log" | grep -oE '[0-9a-f]{64}$' | sort -u); do
-    url=$(grep -oE "ADD --checksum=sha256:$pinned https?://[^[:space:]]+" "$log" | head -n 1 | cut -d ' ' -f 3)
-    [[ -n "$url" ]] || continue
-    if ! code=$(curl -sS -L --max-time 30 --max-filesize 67108864 -D "$fetched/headers" -o "$fetched/body" \
-                     -w '%{http_code}' "$url" 2>"$fetched/error"); then
-      printf '%s\n' "retry-rate-limited: could not fetch $url again: $(LC_ALL=C tr -c '[:print:]' ' ' < "$fetched/error")" >&2
+    url=$(grep -oE "ADD( --[^[:space:]]+)* --checksum=sha256:$pinned( --[^[:space:]]+)* https?://[^[:space:]]+" "$log" |
+          head -n 1 | grep -oE '[^[:space:]]+$')
+    if [[ -z "$url" ]]; then
+      printf '%s\n' "retry-rate-limited: no ADD step pins sha256:$pinned, so it was not fetched again" >&2
       continue
     fi
-    type=$(header Content-Type)
-    size=$(wc -c < "$fetched/body" | tr -d ' ')
-    sum=$(sha256sum < "$fetched/body" | cut -d ' ' -f 1)
+    if ! code=$(curl -sS -L --max-time 30 --max-filesize 67108864 -D "$fetched_dir/headers" -o "$fetched_dir/body" \
+                     -w '%{http_code}' "$url" 2>"$fetched_dir/error"); then
+      printf '%s\n' "retry-rate-limited: could not fetch $url again: $(printable ' ' < "$fetched_dir/error")" >&2
+      continue
+    fi
+    type=$(header "$fetched_dir/headers" Content-Type)
+    size=$(wc -c < "$fetched_dir/body" | tr -d ' ')
+    sum=$(sha256sum < "$fetched_dir/body" | cut -d ' ' -f 1)
     line="retry-rate-limited: fetched $url again: HTTP $code, ${type:-no Content-Type}, $size bytes, sha256 $sum"
     # Which CDN node and cache answered: Cloudflare's headers (Maven Central since 2026) and Fastly's.
     for name in Server CF-Ray CF-Cache-Status Age X-Served-By X-Cache; do
-      value=$(header "$name")
+      value=$(header "$fetched_dir/headers" "$name")
       if [[ -n "$value" ]]; then line="$line, $name: $value"; fi
     done
     printf '%s\n' "$line" >&2
-    printf '%s\n' "retry-rate-limited: it began: $(head -c 512 "$fetched/body" | LC_ALL=C tr -c '[:print:]' '.')" >&2
+    printf '%s\n' "retry-rate-limited: it began: $(head -c 512 "$fetched_dir/body" | printable '.')" >&2
   done
 }
 for attempt in 1 2 3 4 5 6; do
