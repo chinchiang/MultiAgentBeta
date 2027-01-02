@@ -139,6 +139,13 @@ def dashboard(data):
     return "\n".join(lines) + "\n" + RISK["summary"](data["residual"])
 
 
+def check_sqlite_proof(proof):
+    """The probe's sqlite.json names no extension the build leaves out: FTS5 and ZIP, and R-Tree per #330."""
+    if (not proof["modules"] or set(proof["modules"]) & {"fts5", "fts5vocab", "zipfile", "rtree", "rtree_i32"}
+            or proof["zipfile_functions"] != [] or proof["version"] != "3.55.0"):
+        raise ValueError("Unexpected SQLite runtime capabilities")
+
+
 def collect(root, revision):
     if not re.fullmatch("[a-f0-9]{40}", revision):
         raise ValueError("Expected commit SHA")
@@ -201,9 +208,7 @@ def collect(root, revision):
                 component, = [c for c in read(folder / "measured.cdx.json")["components"] if c["name"] == "sqlite"]
                 if component["hashes"] != [{"alg": "SHA-256", "content": proof["sha256"]}] or not proof["pyrit_metadata_sha256"]:
                     raise ValueError("Wrong SQLite digest or missing text profile")
-                if (not proof["modules"] or set(proof["modules"]) & {"fts5", "fts5vocab", "zipfile"}
-                        or proof["zipfile_functions"] != [] or proof["version"] != "3.55.0"):
-                    raise ValueError("Unexpected SQLite runtime capabilities")
+                check_sqlite_proof(proof)
                 row["native"] = proof
             rows.append(row)
     data = dict(schema=AUDIT["RECEIPT_SCHEMA"], commit=revision, manifest_sha256=sha(ROOT / "source-manifest.sha256"),

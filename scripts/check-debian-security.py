@@ -47,14 +47,26 @@ SQLITE_VERSION = "3.55.0"
 FTS5 = {f"CVE-2026-{number}" for number in (152923, 154739, 154740, 154741, 154742, 161338, 161339, 162306)}
 # Built without SQLITE_ENABLE_FTS3 or SQLITE_ENABLE_FTS4 either: no fts3 or fts4 module.
 FTS3 = {"CVE-2026-162307"}
-# R-Tree, the built-in JSON table-valued functions and generated columns are compiled in, so these do reach the build;
+# Built without SQLITE_ENABLE_RTREE, per #330: no rtree or rtree_i32 module. The tracker's description is kept as it
+# was reviewed (2027-01-02): any change to it, even one that still names R-Tree, may reach further and asks for a review.
+RTREE = {"CVE-2026-162305": (
+    "SQLite through 3.55.0 built with the R-Tree extension contains an out-of-bounds read vulnerability in "
+    "rtreeUpdate() that allows attackers to read past the xUpdate argument array by hiding auxiliary columns. "
+    "Attackers can use comments and newlines in CREATE VIRTUAL TABLE rtree statements or supply crafted databases to "
+    "pass attacker-influenced pointers to sqlite3_bind_value(), crashing the process or reading unrelated memory.")}
+# The shadow tables it names, of FTS4, FTS5 and R-Tree, cannot exist: none of them is compiled in, nor FTS3, which has
+# shadow tables too. Kept as reviewed, as RTREE is.
+SHADOW = {"CVE-2026-162672": (
+    "SQLite through 3.55.0 contains a protection mechanism failure in tabIsReadOnly() that allows attackers to bypass "
+    "SQLITE_DBCONFIG_DEFENSIVE by writing to virtual table shadow tables through triggers. Attackers able to create "
+    "tables, triggers and enable foreign keys can fire a trigger from a virtual table's foreign key cascade to "
+    "overwrite FTS4, FTS5 or R-Tree shadow table contents.")}
+# The built-in JSON table-valued functions and generated columns are compiled in, so these do reach the build;
 # each needs SQL or a database file an attacker chose, and the tools image opens only databases its tools create, with
 # SQL they write.
-REVIEWED = {"CVE-2026-162305": "R-Tree is built in: trusted databases and tool-written SQL only",
-            "CVE-2026-162312": "JSON table-valued functions are built in: trusted databases and tool-written SQL only",
-            "CVE-2026-162442": "Generated columns are built in: trusted databases and tool-written SQL only",
-            "CVE-2026-162672": "R-Tree shadow tables are built in: trusted databases and tool-written SQL only"}
-SQLITE_WATCH = FTS5 | FTS3 | set(REVIEWED) | {"CVE-2021-45346", "CVE-2025-70873"}
+REVIEWED = {"CVE-2026-162312": "JSON table-valued functions are built in: trusted databases and tool-written SQL only",
+            "CVE-2026-162442": "Generated columns are built in: trusted databases and tool-written SQL only"}
+SQLITE_WATCH = FTS5 | FTS3 | set(RTREE) | set(SHADOW) | set(REVIEWED) | {"CVE-2021-45346", "CVE-2025-70873"}
 
 
 def sqlite_status(data):
@@ -70,13 +82,18 @@ def sqlite_status(data):
         description = entry.get("description", "")
         feature = identifier in FTS5 and "FTS5" in description
         fts3 = identifier in FTS3 and ("FTS3" in description or "FTS4" in description)
+        rtree = identifier in RTREE and description == RTREE[identifier]
+        shadow = identifier in SHADOW and description == SHADOW[identifier]
         scope = {"CVE-2025-70873": "verify absence of zipfile extension",
                  "CVE-2021-45346": "untrusted database files remain out of scope", **REVIEWED}.get(identifier, "upstream watch")
         rows.append({"advisory": identifier, "source": "sqlite3", "version": SQLITE_VERSION,
                      "status": sid["status"],
-                     "scope": "verify absence of FTS5" if feature else "verify absence of FTS3 and FTS4" if fts3 else scope,
+                     "scope": "verify absence of FTS5" if feature else "verify absence of FTS3 and FTS4" if fts3
+                     else "verify absence of R-Tree" if rtree else "verify absence of R-Tree, FTS4 and FTS5" if shadow
+                     else scope,
                      "review": identifier not in SQLITE_WATCH or sid["status"] != "open"
-                     or (identifier in FTS5 and not feature) or (identifier in FTS3 and not fts3)})
+                     or (identifier in FTS5 and not feature) or (identifier in FTS3 and not fts3)
+                     or (identifier in RTREE and not rtree) or (identifier in SHADOW and not shadow)})
     if SQLITE_WATCH - seen:
         raise ValueError("Incomplete SQLite security feed")
     return rows

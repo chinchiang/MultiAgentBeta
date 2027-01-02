@@ -75,7 +75,7 @@
     {
       "advisory": "CVE-2026-162305",
       "review": false,
-      "scope": "R-Tree is built in: trusted databases and tool-written SQL only",
+      "scope": "verify absence of R-Tree",
       "source": "sqlite3",
       "status": "open",
       "version": "3.55.0"
@@ -115,7 +115,7 @@
     {
       "advisory": "CVE-2026-162672",
       "review": false,
-      "scope": "R-Tree shadow tables are built in: trusted databases and tool-written SQL only",
+      "scope": "verify absence of R-Tree, FTS4 and FTS5",
       "source": "sqlite3",
       "status": "open",
       "version": "3.55.0"

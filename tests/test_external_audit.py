@@ -365,7 +365,8 @@ def test_native_receipts_reject_wrong_role_architecture_or_subject():
 def test_sqlite_monitor_rejects_feed_loss_and_flags_new_or_changed_advisories():
     tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
     check = tracker["sqlite_status"]
-    data = {"sqlite3": {i: {"description": "SQLite FTS3 FTS5", "releases": {
+    reviewed = {**tracker["RTREE"], **tracker["SHADOW"]}
+    data = {"sqlite3": {i: {"description": reviewed.get(i, "SQLite FTS3 FTS5"), "releases": {
         "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
     assert len(check(data)) == 15 and not any(row["review"] for row in check(data))
     item = next(iter(data["sqlite3"].values()))
@@ -396,45 +397,89 @@ def test_an_fts3_advisory_is_watched_only_while_its_description_names_fts3_or_ft
     assert row["review"] is True
 
 
-def test_the_rtree_and_json_advisories_are_watched_as_reviewed_exposures():
-    # The self-built 3.55.0 has R-Tree (SQLITE_ENABLE_RTREE) and the built-in JSON table-valued functions, so
-    # CVE-2026-162305 and CVE-2026-162312 do reach it; both need SQL or a database file an attacker chose, and the
-    # tools image opens only databases its tools create, with SQL they write. CVE-2026-162306 is one more FTS5 flaw.
+def test_an_rtree_advisory_is_set_aside_only_while_its_description_is_the_one_reviewed():
+    # CVE-2026-162305 is in SQLite's R-Tree extension through 3.55.0. The self-built 3.55.0 is compiled without
+    # SQLITE_ENABLE_RTREE (per #330), and the probe requires "no such module: rtree", so it is set aside.
+    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
+    data = {"sqlite3": {i: {"description": "SQLite FTS5", "releases": {
+        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    # The tracker's description when it was reviewed (2027-01-02).
+    reviewed = ("SQLite through 3.55.0 built with the R-Tree extension contains an out-of-bounds read vulnerability in "
+                "rtreeUpdate() that allows attackers to read past the xUpdate argument array by hiding auxiliary columns. "
+                "Attackers can use comments and newlines in CREATE VIRTUAL TABLE rtree statements or supply crafted "
+                "databases to pass attacker-influenced pointers to sqlite3_bind_value(), crashing the process or reading "
+                "unrelated memory.")
+    data["sqlite3"]["CVE-2026-162305"]["description"] = reviewed
+    [row] = [r for r in tracker["sqlite_status"](data) if r["advisory"] == "CVE-2026-162305"]
+    assert (row["scope"], row["review"]) == ("verify absence of R-Tree", False)
+    # Any other description, even one that still names R-Tree, asks for the review again: it may reach further.
+    for changed in ("SQLite through 3.55.0 has an out-of-bounds read", reviewed + " The JSON extension is affected too."):
+        data["sqlite3"]["CVE-2026-162305"]["description"] = changed
+        [row] = [r for r in tracker["sqlite_status"](data) if r["advisory"] == "CVE-2026-162305"]
+        assert row["review"] is True
+
+
+def test_the_shadow_table_advisory_is_set_aside_only_while_its_description_is_the_one_reviewed():
+    # CVE-2026-162672 overwrites the shadow tables of FTS4, FTS5 or R-Tree through a trigger despite
+    # SQLITE_DBCONFIG_DEFENSIVE. With none of the three compiled in (per #330), no such shadow table can exist.
+    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
+    data = {"sqlite3": {i: {"description": "SQLite FTS5 R-Tree", "releases": {
+        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    # The tracker's description when it was reviewed (2027-01-02).
+    reviewed = ("SQLite through 3.55.0 contains a protection mechanism failure in tabIsReadOnly() that allows attackers "
+                "to bypass SQLITE_DBCONFIG_DEFENSIVE by writing to virtual table shadow tables through triggers. Attackers "
+                "able to create tables, triggers and enable foreign keys can fire a trigger from a virtual table's foreign "
+                "key cascade to overwrite FTS4, FTS5 or R-Tree shadow table contents.")
+    data["sqlite3"]["CVE-2026-162672"]["description"] = reviewed
+    [row] = [r for r in tracker["sqlite_status"](data) if r["advisory"] == "CVE-2026-162672"]
+    assert (row["scope"], row["review"]) == ("verify absence of R-Tree, FTS4 and FTS5", False)
+    # Any other description asks for the review again, one that widens the list of shadow tables included.
+    for changed in (reviewed.replace("R-Tree shadow table contents.",
+                                     "R-Tree shadow table contents, or those of any other virtual table."),
+                    "SQLite through 3.55.0 allows a trigger to overwrite virtual table contents"):
+        data["sqlite3"]["CVE-2026-162672"]["description"] = changed
+        [row] = [r for r in tracker["sqlite_status"](data) if r["advisory"] == "CVE-2026-162672"]
+        assert row["review"] is True
+
+
+def test_the_json_advisory_is_watched_as_a_reviewed_exposure():
+    # The self-built 3.55.0 has the built-in JSON table-valued functions, so CVE-2026-162312 does reach it; it needs
+    # SQL or a database file an attacker chose, and the tools image opens only databases its tools create, with SQL they
+    # write. CVE-2026-162306 is one more FTS5 flaw. (CVE-2026-162305, in R-Tree, is set aside per #330.)
     tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
     assert "CVE-2026-162306" in tracker["FTS5"]
     data = {"sqlite3": {i: {"description": "SQLite FTS3 FTS5", "releases": {
         "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
     rows = {row["advisory"]: row for row in tracker["sqlite_status"](data)}
-    assert (rows["CVE-2026-162305"]["scope"], rows["CVE-2026-162305"]["review"]) == (
-        "R-Tree is built in: trusted databases and tool-written SQL only", False)
+    assert "CVE-2026-162305" not in tracker["REVIEWED"]
     assert (rows["CVE-2026-162312"]["scope"], rows["CVE-2026-162312"]["review"]) == (
         "JSON table-valued functions are built in: trusted databases and tool-written SQL only", False)
 
 
-def test_the_generated_column_and_shadow_table_advisories_are_watched_as_reviewed_exposures():
+def test_the_generated_column_advisory_is_watched_as_a_reviewed_exposure():
     # CVE-2026-162442 recurses without bound through chained VIRTUAL generated columns, a core feature the self-built
-    # 3.55.0 keeps; CVE-2026-162672 writes R-Tree shadow tables through a trigger despite SQLITE_DBCONFIG_DEFENSIVE.
-    # Both need a database file or SQL an attacker chose, as CVE-2026-162305 and CVE-2026-162312 do.
+    # 3.55.0 keeps; it needs a database file or SQL an attacker chose, as CVE-2026-162312 does. (CVE-2026-162672, in
+    # R-Tree shadow tables, is set aside per #330.)
     tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
     data = {"sqlite3": {i: {"description": "SQLite FTS3 FTS5", "releases": {
         "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
     rows = {row["advisory"]: row for row in tracker["sqlite_status"](data)}
     assert (rows["CVE-2026-162442"]["scope"], rows["CVE-2026-162442"]["review"]) == (
         "Generated columns are built in: trusted databases and tool-written SQL only", False)
-    assert (rows["CVE-2026-162672"]["scope"], rows["CVE-2026-162672"]["review"]) == (
-        "R-Tree shadow tables are built in: trusted databases and tool-written SQL only", False)
+    assert "CVE-2026-162672" not in tracker["REVIEWED"]
 
 
 def test_the_runtime_lock_lists_every_watched_sqlite_advisory_as_the_monitor_reports_it():
     # CVE-2026-161338 and CVE-2026-161339 are FTS5 use-after-frees in SQLite through 3.55.0; the self-built 3.55.0 is
     # compiled without SQLITE_ENABLE_FTS5, so they are watched as the earlier FTS5 advisories are. CVE-2026-162306 is
-    # one more FTS5 flaw, CVE-2026-162307 is in FTS3/FTS4 (also not compiled in), and CVE-2026-162305 (R-Tree) and
-    # CVE-2026-162312 (JSON table-valued functions) reach the build and are watched as reviewed exposures, as are
-    # CVE-2026-162442 (generated columns) and CVE-2026-162672 (R-Tree shadow tables), which the tracker added later.
+    # one more FTS5 flaw, and CVE-2026-162307 is in FTS3/FTS4 (also not compiled in). CVE-2026-162305 (R-Tree) and
+    # CVE-2026-162672 (R-Tree shadow tables) are set aside while their descriptions are the ones reviewed, R-Tree left
+    # out per #330. CVE-2026-162312 (JSON table-valued functions) and CVE-2026-162442 (generated columns) reach the
+    # build and are watched as reviewed exposures.
     tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
     assert {"CVE-2026-161338", "CVE-2026-161339"} <= tracker["FTS5"]
     data = {"sqlite3": {i: {"description": "SQLite FTS5" if i in tracker["FTS5"] else "SQLite FTS3" if i in tracker["FTS3"]
-                            else "SQLite", "releases": {
+                            else tracker["RTREE"].get(i) or tracker["SHADOW"].get(i) or "SQLite", "releases": {
         "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
     rows = tracker["sqlite_status"](data)
     locked = [row for row in json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["native_advisories"]
@@ -1084,3 +1129,26 @@ def test_zap_launcher_restricts_configuration_to_generated_plan(monkeypatch):
     monkeypatch.setattr(sys, "argv", args)
     runpy.run_path("deploy/external/zap_launcher.py")
     assert len(calls) == 1 and calls[0][-9:] == args[1:]
+
+
+def test_the_sqlite_probe_rejects_a_build_with_r_tree():
+    # #330 builds SQLite without SQLITE_ENABLE_RTREE. The host's SQLite has R-Tree (and FTS5, which the probe also
+    # rejects), so every capability it should not have is named, R-Tree among them, rather than only the first found.
+    import sqlite3
+    probe = runpy.run_path(str(ROOT / "scripts/probe-candidate.py"))
+    with sqlite3.connect(":memory:") as db:
+        if "rtree" not in {name for name, in db.execute("SELECT name FROM pragma_module_list")}:
+            pytest.skip("this host's SQLite has no R-Tree to reject")
+        with pytest.raises(ValueError) as rejected:
+            probe["sqlite_capabilities"](db)
+    assert {"rtree", "rtree_i32"} <= set(str(rejected.value).split(": ", 1)[1].split(", "))
+
+
+def test_the_runtime_receipt_rejects_a_measured_sqlite_with_r_tree():
+    # The second check, on the probe's sqlite.json as CI collects it: the same capabilities the probe refuses.
+    check = runpy.run_path(str(ROOT / "scripts/runtime-provenance.py"))["check_sqlite_proof"]
+    proof = {"modules": ["pragma_module_list"], "zipfile_functions": [], "version": "3.55.0"}
+    check(proof)
+    for module in ("rtree", "rtree_i32", "fts5"):
+        with pytest.raises(ValueError, match="Unexpected SQLite runtime capabilities"):
+            check(dict(proof, modules=["pragma_module_list", module]))
