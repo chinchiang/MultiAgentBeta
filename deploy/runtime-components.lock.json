@@ -131,6 +131,987 @@
       "review": false,
       "source": "glibc",
       "status": "open"
+    },
+    {
+      "advisory": "CVE-2021-45346",
+      "fixed_in": null,
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2025-29087",
+      "fixed_in": "3.46.1-3",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2025-29088",
+      "fixed_in": "3.46.1-4",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2025-3277",
+      "fixed_in": "3.46.1-3",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2025-6965",
+      "fixed_in": "3.46.1-7",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2025-70873",
+      "fixed_in": null,
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2025-7709",
+      "fixed_in": "3.46.1-8",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-11822",
+      "fixed_in": "3.53.2-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-11824",
+      "fixed_in": "3.53.2-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-119371",
+      "fixed_in": "3.54.1-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-119372",
+      "fixed_in": "3.54.1-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-119373",
+      "fixed_in": "3.54.1-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-119374",
+      "fixed_in": "3.54.1-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-119375",
+      "fixed_in": "3.54.1-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-119376",
+      "fixed_in": "3.54.1-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-119377",
+      "fixed_in": "3.54.1-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-119378",
+      "fixed_in": "3.54.1-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-119379",
+      "fixed_in": "3.54.1-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-119586",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-119591",
+      "fixed_in": "3.54.1-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-145576",
+      "fixed_in": "3.53.2-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-145577",
+      "fixed_in": "3.54.1-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-152923",
+      "fixed_in": null,
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-154739",
+      "fixed_in": null,
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-154740",
+      "fixed_in": null,
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-154741",
+      "fixed_in": null,
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-154742",
+      "fixed_in": null,
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-156327",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-156328",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-156329",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-156330",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-156331",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-156332",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-156333",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-156334",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-156335",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159445",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159446",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159447",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159448",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159449",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159450",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159451",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159452",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159453",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159454",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159455",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159456",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159457",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159458",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159459",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159460",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159502",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159503",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-159504",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-161338",
+      "fixed_in": null,
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-161339",
+      "fixed_in": null,
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-162305",
+      "fixed_in": null,
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-162306",
+      "fixed_in": null,
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-162307",
+      "fixed_in": null,
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-162312",
+      "fixed_in": null,
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-162442",
+      "fixed_in": null,
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-162672",
+      "fixed_in": null,
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-50812",
+      "fixed_in": "3.53.2-1",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2026-50813",
+      "fixed_in": "3.53.4-2",
+      "review": false,
+      "scope": "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh in the worker's tmpfs, with the SQL it writes",
+      "source": "libsql",
+      "status": "open",
+      "version": "3.45.1"
+    },
+    {
+      "advisory": "CVE-2021-45346",
+      "fixed_in": null,
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2025-70873",
+      "fixed_in": null,
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-119586",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-152923",
+      "fixed_in": null,
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-154739",
+      "fixed_in": null,
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-154740",
+      "fixed_in": null,
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-154741",
+      "fixed_in": null,
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-154742",
+      "fixed_in": null,
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-156327",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-156328",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-156329",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-156330",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-156331",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-156332",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-156333",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-156334",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-156335",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159445",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159446",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159447",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159448",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159449",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159450",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159451",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159452",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159453",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159454",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159455",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159456",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159457",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159458",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159459",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159460",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159502",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159503",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-159504",
+      "fixed_in": "3.55.0-1",
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-161338",
+      "fixed_in": null,
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-161339",
+      "fixed_in": null,
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-162305",
+      "fixed_in": null,
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-162306",
+      "fixed_in": null,
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-162307",
+      "fixed_in": null,
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-162312",
+      "fixed_in": null,
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-162442",
+      "fixed_in": null,
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
+    },
+    {
+      "advisory": "CVE-2026-162672",
+      "fixed_in": null,
+      "review": false,
+      "scope": "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it (only undici's SqliteCacheStore would, and nothing uses it)",
+      "source": "node:sqlite",
+      "status": "open",
+      "version": "3.54.1"
     }
   ],
   "platforms": {

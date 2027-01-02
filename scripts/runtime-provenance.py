@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VEX = runpy.run_path(str(ROOT / "scripts/runtime-vex.py"))
 RISK = runpy.run_path(str(ROOT / "scripts/runtime-risk.py"))
 AUDIT = runpy.run_path(str(ROOT / "scripts/image-audit.py"))
+TRACKER = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
 RECIPES = {
     "worker": "worker/Dockerfile",
     "tools": "worker/Dockerfile.tools.locked",
@@ -59,8 +60,9 @@ GLIBC = runpy.run_path(str(ROOT / "scripts/glibc-proof.py"))
 
 def verify_advisories(rows):
     expected = LOCK["native_advisories"]
+    # One advisory is listed once per SQLite build (#339), so the source is part of the key.
     def key(row):
-        return row["advisory"]
+        return row["advisory"], row["source"]
 
     if sorted(rows, key=key) != sorted(expected, key=key) or any(
             row["review"] is not False or row["status"] != "open" for row in rows):
@@ -146,6 +148,15 @@ def check_sqlite_proof(proof):
         raise ValueError("Unexpected SQLite runtime capabilities")
 
 
+def check_embedded_sqlite(proof, locked):
+    """What the probe measured of the SQLite builds tools-node embeds is what the lock records (#339), at the versions
+    check-debian-security.py reviews its advisories for."""
+    versions = {source: version for source, (version, _) in TRACKER["EMBEDDED"].items()}
+    if (set(proof) != set(versions) or any(proof[source]["version"] != version for source, version in versions.items())
+            or proof != locked):
+        raise ValueError("Unexpected embedded SQLite builds in tools-node")
+
+
 def collect(root, revision):
     if not re.fullmatch("[a-f0-9]{40}", revision):
         raise ValueError("Expected commit SHA")
@@ -203,6 +214,9 @@ def collect(root, revision):
                     raise ValueError("Unbound Semgrep Core inventory")
                 row["core"] = core
                 row["osv"] = read(folder / "osv.json")
+            elif role == "tools-node":
+                row["embedded_sqlite"] = read(folder / "node-sqlite.json")
+                check_embedded_sqlite(row["embedded_sqlite"], LOCK["platforms"][arch].get("embedded_sqlite"))
             elif role == "tools":
                 proof = read(folder / "sqlite.json")
                 component, = [c for c in read(folder / "measured.cdx.json")["components"] if c["name"] == "sqlite"]
