@@ -88,6 +88,23 @@ def verify_text_profile():
     return digest
 
 
+# Compiled without these: FTS5, the session extension and ZIP (zipfile) as before, and R-Tree per #330.
+UNEXPECTED_OPTIONS = {"ENABLE_FTS5", "ENABLE_SESSION", "ENABLE_RTREE"}
+UNEXPECTED_MODULES = {"fts5", "fts5vocab", "zipfile", "rtree", "rtree_i32"}
+
+
+def sqlite_capabilities(db):
+    """(compile options, modules, zipfile functions) of a connection, naming in one error every one it must not have."""
+    options = {row[0] for row in db.execute("PRAGMA compile_options")}
+    modules = {name.lower() for name, in db.execute("SELECT name FROM pragma_module_list")}
+    functions = {name.lower() for name, in db.execute("SELECT name FROM pragma_function_list")}
+    zip_functions = sorted(n for n in functions if n.startswith("zipfile"))
+    unexpected = sorted(options & UNEXPECTED_OPTIONS) + sorted(modules & UNEXPECTED_MODULES) + zip_functions
+    if unexpected:
+        raise ValueError("Unexpected SQLite capabilities: " + ", ".join(unexpected))
+    return options, modules, zip_functions
+
+
 def verify_sqlite():
     import sqlite3
     missing("PIL", "reportlab")
@@ -95,15 +112,10 @@ def verify_sqlite():
     mapped = {line.split()[-1] for line in Path("/proc/self/maps").read_text().splitlines() if "libsqlite3.so" in line}
     if sqlite3.sqlite_version != "3.55.0" or mapped != {str(library)}:
         raise ValueError("Unexpected SQLite runtime")
+    if Path("/usr/bin/sqlite3").exists():
+        raise ValueError("Unexpected SQLite shell")
     with sqlite3.connect(":memory:") as db:
-        options = {row[0] for row in db.execute("PRAGMA compile_options")}
-        if options & {"ENABLE_FTS5", "ENABLE_SESSION"} or Path("/usr/bin/sqlite3").exists():
-            raise ValueError("Unexpected SQLite extensions or shell")
-        modules = {name.lower() for name, in db.execute("SELECT name FROM pragma_module_list")}
-        functions = {name.lower() for name, in db.execute("SELECT name FROM pragma_function_list")}
-        zip_functions = sorted(n for n in functions if n.startswith("zipfile"))
-        if modules & {"fts5", "fts5vocab", "zipfile"} or zip_functions:
-            raise ValueError("Unexpected SQLite FTS5 or ZIP extension")
+        options, modules, zip_functions = sqlite_capabilities(db)
         if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
             raise ValueError("SQLite integrity check failed")
         db.execute("CREATE TABLE messages(body TEXT)")
@@ -117,6 +129,13 @@ def verify_sqlite():
                 raise
         else:
             raise ValueError("FTS5 must be absent")
+        try:
+            db.execute("CREATE VIRTUAL TABLE boxes USING rtree(id, x0, x1)")
+        except sqlite3.OperationalError as error:
+            if "no such module: rtree" not in str(error):
+                raise
+        else:
+            raise ValueError("R-Tree must be absent")
     print(json.dumps({"pyrit_metadata_sha256": verify_text_profile(), "version": sqlite3.sqlite_version,
                       "options": sorted(options), "modules": sorted(modules), "zipfile_functions": zip_functions,
                       "sha256": hashlib.sha256(library.read_bytes()).hexdigest()}))
