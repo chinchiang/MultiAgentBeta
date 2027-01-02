@@ -1,6 +1,7 @@
 """Report Debian stable fix candidates separately from actual image findings."""
 import csv
 import json
+import re
 import sys
 import runpy
 from pathlib import Path
@@ -66,6 +67,15 @@ SHADOW = {"CVE-2026-162672": (
 # SQL they write.
 REVIEWED = {"CVE-2026-162312": "JSON table-valued functions are built in: trusted databases and tool-written SQL only",
             "CVE-2026-162442": "Generated columns are built in: trusted databases and tool-written SQL only"}
+# tools-node embeds two more SQLite builds, with FTS5 and R-Tree, that this project does not compile (#339): no advisory
+# is set aside for them, and each watched one is reviewed on what opens them. Their versions are those measured in
+# deploy/runtime-components.lock.json.
+EMBEDDED = {
+    "node:sqlite": ("3.54.1", "Node 24.24.0's built-in SQLite, not rebuilt here: nothing in tools-node opens it "
+                              "(only undici's SqliteCacheStore would, and nothing uses it)"),
+    "libsql": ("3.45.1", "libsql 0.5.29's SQLite, not rebuilt here: promptfoo opens only its own database, created fresh "
+                         "in the worker's tmpfs, with the SQL it writes"),
+}
 SQLITE_WATCH = FTS5 | FTS3 | set(RTREE) | set(SHADOW) | set(REVIEWED) | {"CVE-2021-45346", "CVE-2025-70873"}
 
 
@@ -99,6 +109,40 @@ def sqlite_status(data):
     return rows
 
 
+def _release(version):
+    """The upstream release a Debian version names, such as (3, 55, 0) for 3.55.0-1, or None when it cannot be read.
+
+    The epoch (1:), the Debian revision (-1) and what follows + or ~ are not part of it: 3.55.1+dfsg-1 is 3.55.1, and
+    3.54.1~rc1-1, a prerelease of 3.54.1, is 3.54.1, which has that fix. Three or four numbers, as SQLite numbers them.
+    """
+    upstream = re.split(r"[+~]", version.split(":", 1)[-1].rsplit("-", 1)[0], maxsplit=1)[0].split(".")
+    return tuple(int(part) for part in upstream) if len(upstream) in (3, 4) and all(p.isdigit() for p in upstream) else None
+
+
+def embedded_sqlite_status(data):
+    """Every SQLite advisory a build tools-node embeds still has: open, or fixed only in a later SQLite (#339). Each is
+    open for that build and reviewed on what opens it. A fix whose release cannot be read is not taken as one: it is
+    listed and asks for review, as a status the tracker has not settled does. Only fixed_version 0, Debian's word that
+    its own build was never affected, is left out; the five such entries of 2027-01-02 (CVE-2019-19317, CVE-2019-19646,
+    CVE-2019-19926, CVE-2025-71316 and CVE-2026-39113: sqldiff.exe, sqlar and checks neither build runs) were read and
+    do not apply to either build."""
+    if not data["sqlite3"]:
+        raise ValueError("Incomplete SQLite security feed")
+    rows = []
+    for identifier, entry in sorted(data["sqlite3"].items()):
+        sid = entry["releases"]["sid"]
+        fixed = sid.get("fixed_version") if sid["status"] == "resolved" else None
+        if fixed == "0":
+            continue
+        release = _release(fixed) if fixed else None
+        unreadable = sid["status"] == "resolved" and release is None
+        for source, (version, reason) in EMBEDDED.items():
+            if release is not None and release <= _release(version):
+                continue
+            rows.append({"advisory": identifier, "source": source, "version": version, "status": "open", "fixed_in": fixed,
+                         "scope": reason, "review": unreadable or sid["status"] not in {"open", "resolved"}})
+    return rows
+
 if __name__ == "__main__":
     with urlopen(TRACKER, timeout=90) as response:
         data = json.load(response)
@@ -106,10 +150,10 @@ if __name__ == "__main__":
             print(json.dumps(data["glibc"]["CVE-2026-146838"], sort_keys=True))
             raise SystemExit(0)
         if sys.argv[1:] == ["--sqlite"]:
-            rows = sqlite_status(data)
+            rows = sqlite_status(data) + embedded_sqlite_status(data)
         elif sys.argv[1:] == ["--native"]:
             runpy.run_path(str(ROOT / "scripts/runtime-risk.py"))["check_tracker"](data)
-            rows = sqlite_status(data) + report(data, {"CVE-2026-146838": "glibc"})
+            rows = sqlite_status(data) + embedded_sqlite_status(data) + report(data, {"CVE-2026-146838": "glibc"})
         elif not sys.argv[1:]:
             rows = report(data, tracked())
         else:

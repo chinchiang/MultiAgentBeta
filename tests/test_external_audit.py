@@ -1,6 +1,7 @@
 """Offline checks for external image identity and tool SBOM reconciliation."""
 from datetime import UTC, datetime
 import json
+import re
 from pathlib import Path
 import runpy
 
@@ -185,7 +186,6 @@ def test_candidate_inventory_retains_duplicates_paths_and_hashes():
 
 
 def test_tools_candidates_only_select_known_pins_and_exclude_image_libraries():
-    import re
     folder = ROOT / "deploy/rebuild"
     select = runpy.run_path(str(folder / "select_lock.py"))["select"]
     lock = re.sub(r"\\\n\s*", " ", (ROOT / "deploy/worker/locks/python-requirements.txt").read_text())
@@ -362,12 +362,22 @@ def test_native_receipts_reject_wrong_role_architecture_or_subject():
         identity(summary, bill, scan, "worker", "arm64")
 
 
+def sqlite_feed(tracker, describe="SQLite FTS3 FTS5"):
+    """Debian tracker data listing every watched SQLite advisory as open against 3.55.0-1; describe is a text or id -> text."""
+    text = describe if callable(describe) else (lambda _: describe)
+    return {"sqlite3": {i: {"description": text(i), "releases": {
+        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+
+
+def reviewed_or(tracker, default="SQLite FTS3 FTS5"):
+    """The description each set-aside advisory was reviewed with, else default."""
+    return lambda i: {**tracker["RTREE"], **tracker["SHADOW"]}.get(i, default)
+
+
 def test_sqlite_monitor_rejects_feed_loss_and_flags_new_or_changed_advisories():
     tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
     check = tracker["sqlite_status"]
-    reviewed = {**tracker["RTREE"], **tracker["SHADOW"]}
-    data = {"sqlite3": {i: {"description": reviewed.get(i, "SQLite FTS3 FTS5"), "releases": {
-        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    data = sqlite_feed(tracker, reviewed_or(tracker))
     assert len(check(data)) == 15 and not any(row["review"] for row in check(data))
     item = next(iter(data["sqlite3"].values()))
     data["sqlite3"]["CVE-NEW"] = item
@@ -386,8 +396,7 @@ def test_an_fts3_advisory_is_watched_only_while_its_description_names_fts3_or_ft
     # CVE-2026-162307 is a heap overflow in SQLite's FTS3/FTS4 extension through 3.55.0. The self-built 3.55.0 has
     # neither SQLITE_ENABLE_FTS3 nor SQLITE_ENABLE_FTS4, and a build with the same flags answers "no such module: fts4".
     tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
-    data = {"sqlite3": {i: {"description": "SQLite FTS5", "releases": {
-        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    data = sqlite_feed(tracker, "SQLite FTS5")
     data["sqlite3"]["CVE-2026-162307"]["description"] = "SQLite through 3.55.0 built with FTS3 or FTS4 contains a heap overflow"
     [row] = [r for r in tracker["sqlite_status"](data) if r["advisory"] == "CVE-2026-162307"]
     assert (row["scope"], row["review"]) == ("verify absence of FTS3 and FTS4", False)
@@ -401,8 +410,7 @@ def test_an_rtree_advisory_is_set_aside_only_while_its_description_is_the_one_re
     # CVE-2026-162305 is in SQLite's R-Tree extension through 3.55.0. The self-built 3.55.0 is compiled without
     # SQLITE_ENABLE_RTREE (per #330), and the probe requires "no such module: rtree", so it is set aside.
     tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
-    data = {"sqlite3": {i: {"description": "SQLite FTS5", "releases": {
-        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    data = sqlite_feed(tracker, "SQLite FTS5")
     # The tracker's description when it was reviewed (2027-01-02).
     reviewed = ("SQLite through 3.55.0 built with the R-Tree extension contains an out-of-bounds read vulnerability in "
                 "rtreeUpdate() that allows attackers to read past the xUpdate argument array by hiding auxiliary columns. "
@@ -423,8 +431,7 @@ def test_the_shadow_table_advisory_is_set_aside_only_while_its_description_is_th
     # CVE-2026-162672 overwrites the shadow tables of FTS4, FTS5 or R-Tree through a trigger despite
     # SQLITE_DBCONFIG_DEFENSIVE. With none of the three compiled in (per #330), no such shadow table can exist.
     tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
-    data = {"sqlite3": {i: {"description": "SQLite FTS5 R-Tree", "releases": {
-        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    data = sqlite_feed(tracker, "SQLite FTS5 R-Tree")
     # The tracker's description when it was reviewed (2027-01-02).
     reviewed = ("SQLite through 3.55.0 contains a protection mechanism failure in tabIsReadOnly() that allows attackers "
                 "to bypass SQLITE_DBCONFIG_DEFENSIVE by writing to virtual table shadow tables through triggers. Attackers "
@@ -448,8 +455,7 @@ def test_the_json_advisory_is_watched_as_a_reviewed_exposure():
     # write. CVE-2026-162306 is one more FTS5 flaw. (CVE-2026-162305, in R-Tree, is set aside per #330.)
     tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
     assert "CVE-2026-162306" in tracker["FTS5"]
-    data = {"sqlite3": {i: {"description": "SQLite FTS3 FTS5", "releases": {
-        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    data = sqlite_feed(tracker)
     rows = {row["advisory"]: row for row in tracker["sqlite_status"](data)}
     assert "CVE-2026-162305" not in tracker["REVIEWED"]
     assert (rows["CVE-2026-162312"]["scope"], rows["CVE-2026-162312"]["review"]) == (
@@ -461,8 +467,7 @@ def test_the_generated_column_advisory_is_watched_as_a_reviewed_exposure():
     # 3.55.0 keeps; it needs a database file or SQL an attacker chose, as CVE-2026-162312 does. (CVE-2026-162672, in
     # R-Tree shadow tables, is set aside per #330.)
     tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
-    data = {"sqlite3": {i: {"description": "SQLite FTS3 FTS5", "releases": {
-        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    data = sqlite_feed(tracker)
     rows = {row["advisory"]: row for row in tracker["sqlite_status"](data)}
     assert (rows["CVE-2026-162442"]["scope"], rows["CVE-2026-162442"]["review"]) == (
         "Generated columns are built in: trusted databases and tool-written SQL only", False)
@@ -478,9 +483,8 @@ def test_the_runtime_lock_lists_every_watched_sqlite_advisory_as_the_monitor_rep
     # build and are watched as reviewed exposures.
     tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
     assert {"CVE-2026-161338", "CVE-2026-161339"} <= tracker["FTS5"]
-    data = {"sqlite3": {i: {"description": "SQLite FTS5" if i in tracker["FTS5"] else "SQLite FTS3" if i in tracker["FTS3"]
-                            else tracker["RTREE"].get(i) or tracker["SHADOW"].get(i) or "SQLite", "releases": {
-        "sid": {"repositories": {"sid": "3.55.0-1"}, "status": "open"}}} for i in tracker["SQLITE_WATCH"]}}
+    data = sqlite_feed(tracker, lambda i: "SQLite FTS5" if i in tracker["FTS5"] else "SQLite FTS3" if i in tracker["FTS3"]
+                       else reviewed_or(tracker, "SQLite")(i))
     rows = tracker["sqlite_status"](data)
     locked = [row for row in json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["native_advisories"]
               if row["source"] == "sqlite3"]
@@ -499,8 +503,6 @@ def test_text_build_rejects_unreviewed_wheel_and_has_no_media_pins():
 
 
 def test_glibc_is_a_separate_unprivileged_trial_with_per_architecture_hashes():
-    import re
-
     recipe = (ROOT / "deploy/rebuild/Dockerfile.glibc").read_text()
     assert recipe.index("USER _apt") < recipe.index("download libc6=") < recipe.index("RUN --network=none")
     assert recipe.index("sha256sum --strict -c -") < recipe.index("dpkg-deb -x")
@@ -1152,3 +1154,104 @@ def test_the_runtime_receipt_rejects_a_measured_sqlite_with_r_tree():
     for module in ("rtree", "rtree_i32", "fts5"):
         with pytest.raises(ValueError, match="Unexpected SQLite runtime capabilities"):
             check(dict(proof, modules=["pragma_module_list", module]))
+
+
+def test_each_advisory_a_sqlite_build_tools_node_embeds_still_has_is_listed_as_reviewed():
+    # #339: Node 24.24.0's node:sqlite (SQLite 3.54.1) and libsql 0.5.29 (SQLite 3.45.1) are older than the self-built
+    # 3.55.0 and built with FTS5 and R-Tree, so an advisory applies to them while it is open or fixed only in a later
+    # SQLite, whatever the self-built SQLite's set-asides. Each is reviewed on what opens them.
+    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
+    both, libsql, neither = {"node:sqlite", "libsql"}, {"libsql"}, set()
+    # Tracker status and fixed_version -> which builds list it, and whether it asks for review.
+    cases = {
+        "CVE-OPEN": ("open", None, both, False),
+        "CVE-LATER": ("resolved", "3.55.0-1", both, False),
+        "CVE-BETWEEN": ("resolved", "3.50.0-1", libsql, False),
+        "CVE-OLDER": ("resolved", "3.45.0-1", neither, False),
+        # Fixed in node:sqlite's own release, so that build has the fix; libsql's older one does not.
+        "CVE-SAME": ("resolved", "3.54.1-1", libsql, False),
+        # Debian's version syntax: a repacked source, a prerelease of 3.54.1 (so 3.54.1 has the fix), an epoch, a
+        # fourth number, and the ten 2019 entries the tracker lists with a fossil check-in.
+        "CVE-DFSG": ("resolved", "3.55.1+dfsg-1", both, False),
+        "CVE-TILDE": ("resolved", "3.54.1~rc1-1", libsql, False),
+        "CVE-EPOCH": ("resolved", "1:3.50.0-1", libsql, False),
+        "CVE-FOURTH": ("resolved", "3.54.1.1-1", both, False),
+        "CVE-FOSSIL": ("resolved", "3.30.1+fossil191229-1", neither, False),
+        # "0": Debian's own build was never affected. Left out, as the tracker says so.
+        "CVE-NEVER": ("resolved", "0", neither, False),
+        # What cannot be read is not taken as fixed: it is listed and asks for review.
+        "CVE-NO-VERSION": ("resolved", None, both, True),
+        "CVE-UNREADABLE": ("resolved", "unknown-1", both, True),
+        "CVE-UNSETTLED": ("undetermined", None, both, True),
+    }
+    def entry(status, fixed):
+        sid = dict(status=status, repositories={"sid": "3.55.0-1"}, **({"fixed_version": fixed} if fixed else {}))
+        return {"description": "SQLite", "releases": {"sid": sid}}
+    data = {"sqlite3": {advisory: entry(status, fixed) for advisory, (status, fixed, _, _) in cases.items()}}
+    rows = tracker["embedded_sqlite_status"](data)
+    assert {(row["source"], row["advisory"]) for row in rows} == {
+        (source, advisory) for advisory, (_, _, sources, _) in cases.items() for source in sources}
+    for row in rows:
+        status, fixed, _, review = cases[row["advisory"]]
+        assert row["version"] == {"node:sqlite": "3.54.1", "libsql": "3.45.1"}[row["source"]]
+        assert (row["status"], row["fixed_in"], row["review"]) == ("open", fixed if status == "resolved" else None, review)
+        assert "verify absence" not in row["scope"]
+    with pytest.raises(ValueError, match="Incomplete"):
+        tracker["embedded_sqlite_status"]({"sqlite3": {}})
+
+
+def test_the_runtime_lock_lists_the_advisories_the_embedded_sqlite_builds_still_have():
+    # The lock's rows come from the live tracker; here they are held to the rule: each embedded build, at the version
+    # the monitor reviews, with every advisory still open against the self-built 3.55.0 among its own, all reviewed.
+    tracker = runpy.run_path(str(ROOT / "scripts/check-debian-security.py"))
+    locked = [row for row in json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["native_advisories"]
+              if row["source"] in tracker["EMBEDDED"]]
+    for source, (version, reason) in tracker["EMBEDDED"].items():
+        own = [row for row in locked if row["source"] == source]
+        assert tracker["SQLITE_WATCH"] <= {row["advisory"] for row in own}
+        assert all((row["version"], row["scope"], row["status"], row["review"]) == (version, reason, "open", False)
+                   for row in own)
+    # The older build has every advisory the newer one has, and more.
+    advisories = {source: {row["advisory"] for row in locked if row["source"] == source} for source in tracker["EMBEDDED"]}
+    assert advisories["node:sqlite"] < advisories["libsql"]
+
+
+def test_native_advisories_compare_regardless_of_the_order_of_their_sources():
+    # One advisory is listed once per SQLite build (#339); the tracker's output need not list them in the lock's order.
+    verify = runpy.run_path(str(ROOT / "scripts/runtime-provenance.py"))["verify_advisories"]
+    locked = json.loads((ROOT / "deploy/runtime-components.lock.json").read_bytes())["native_advisories"]
+    verify(list(reversed(locked)))
+    with pytest.raises(ValueError):
+        verify([dict(locked[0], version="0.0.0"), *locked[1:]])
+
+
+def test_the_probe_measures_the_sqlite_a_node_executable_embeds():
+    # #339: tools-node's Node embeds its own SQLite (node:sqlite); the probe reports it so the lock can pin it. The Node the
+    # fixture tests use (VIBEAUDIT_TEST_NODE, Node 24 or later) is an official build too, which compiles FTS5 and R-Tree
+    # in; libsql is only in the image.
+    from test_fixtures import node_runtime
+    node = node_runtime()
+    if node is None:
+        pytest.skip("Node 24 or later not provisioned (set VIBEAUDIT_TEST_NODE)")
+    probe = runpy.run_path(str(ROOT / "scripts/probe-candidate.py"))
+    measured = probe["embedded_sqlite"](node)
+    assert set(measured) == {"node:sqlite"}
+    built = measured["node:sqlite"]
+    assert re.fullmatch(r"3\.\d+\.\d+", built["version"])
+    assert {"rtree", "rtree_i32", "fts5"} <= set(built["modules"]) and "ENABLE_FTS5" in built["options"]
+    assert built["modules"] == sorted(built["modules"]) and built["options"] == sorted(built["options"])
+
+
+def test_the_runtime_receipt_pins_the_sqlite_copies_tools_node_embeds():
+    # #339: what the probe measured in tools-node must be what the lock records, with the versions the advisory monitor
+    # reviews; a Node or libsql upgrade changes them and asks for a new review rather than passing unnoticed.
+    check = runpy.run_path(str(ROOT / "scripts/runtime-provenance.py"))["check_embedded_sqlite"]
+    measured = {"node:sqlite": {"version": "3.54.1", "options": ["ENABLE_FTS5"], "modules": ["fts5", "rtree"]},
+                "libsql": {"version": "3.45.1", "options": ["ENABLE_FTS5"], "modules": ["fts5", "fsdir", "rtree"]}}
+    check(measured, measured)
+    changed = dict(measured, libsql=dict(measured["libsql"], modules=["fts5", "rtree"]))
+    upgraded = dict(measured, **{"node:sqlite": dict(measured["node:sqlite"], version="3.55.0")})
+    for proof, locked in ((changed, measured), (upgraded, upgraded), ({"node:sqlite": measured["node:sqlite"]}, measured),
+                          (measured, None)):
+        with pytest.raises(ValueError, match="embedded SQLite"):
+            check(proof, locked)

@@ -141,6 +141,27 @@ def verify_sqlite():
                       "sha256": hashlib.sha256(library.read_bytes()).hexdigest()}))
 
 
+# Both node:sqlite and libsql offer prepare(sql).all(); each reports the SQLite it embeds. argv[1] is libsql's path, or "".
+EMBEDDED_SQLITE_JS = r"""
+const measure = (db) => {
+  const all = (sql) => db.prepare(sql).all();
+  return {version: all("SELECT sqlite_version() AS v")[0].v,
+          options: all("PRAGMA compile_options").map((r) => r.compile_options).sort(),
+          modules: all("SELECT name FROM pragma_module_list").map((r) => r.name).sort()};
+};
+const out = {"node:sqlite": measure(new (require("node:sqlite").DatabaseSync)(":memory:"))};
+if (process.argv[1]) out.libsql = measure(new (require(process.argv[1]))(":memory:"));
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def embedded_sqlite(node="node", libsql=None):
+    """{build: {version, options, modules}} of the SQLite that node's node:sqlite and, given its path, libsql embed."""
+    done = subprocess.run([node, "--no-warnings", "-e", EMBEDDED_SQLITE_JS, libsql or ""],
+                          capture_output=True, text=True, timeout=60, check=True)
+    return json.loads(done.stdout)
+
+
 def schemathesis():
     missing("pyrit", "PIL", "reportlab", "sqlite3")
     subprocess.run(["st", "--version"], check=True)
@@ -178,6 +199,9 @@ def schemathesis():
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "node-sqlite":
+        print(json.dumps(embedded_sqlite("node", "/opt/vibe-tools/node_modules/libsql"), sort_keys=True))
+        sys.exit(0)
     {"sqlite": verify_sqlite, "pyrit": pyrit, "schemathesis": schemathesis, "semgrep": semgrep, "zap": zap}[sys.argv[1]]()
     if sys.argv[1] == "sqlite":
         sys.exit(0)

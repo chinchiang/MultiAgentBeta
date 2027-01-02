@@ -30,7 +30,7 @@ def receipt_files(role):
         "semgrep": ("core.json", "osv.json"),
         "zap": ("build.json", "classes.json"),
         "tools": ("sqlite.json", "measured.cdx.json", "declared.cdx.json", "origins.json"),
-        "tools-node": ("declared.cdx.json", "origins.json"),
+        "tools-node": ("node-sqlite.json", "declared.cdx.json", "origins.json"),
     }
     return RECEIPT_FILES + extra.get(role, ())
 
@@ -345,6 +345,12 @@ def audit(name, image, out, cache, required_arch=None):
             raise ValueError("Unexpected SQLite build")
         native["hashes"] = [{"alg": "SHA-256", "content": measured["sha256"]}]
         (out / "measured.cdx.json").write_text(json.dumps(declared, indent=2) + "\n", encoding="utf-8")
+    if name == "tools-node":
+        # Node and libsql embed SQLite builds of their own, which no scanner reports (#339); measure them for the lock.
+        (out / "node-sqlite.json").write_bytes(subprocess.check_output(
+            ["docker", "run", "--rm", "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+             "-v", f"{ROOT}/scripts/probe-candidate.py:/probe.py:ro", image_id, "-I", "/probe.py", "node-sqlite"],
+            timeout=60))
     result = assess(image_id, read(out / "inventory.cdx.json"), read(out / "vulnerabilities.json"),
                     read(cache / "db/metadata.json"), declared, role=name)
     if declared:
