@@ -329,9 +329,7 @@
       },
       "sqlite": {
         "modules": [
-          "pragma_module_list",
-          "rtree",
-          "rtree_i32"
+          "pragma_module_list"
         ],
         "options": [
           "ATOMIC_INTRINSICS=1",
@@ -352,7 +350,6 @@
           "DIRECT_OVERFLOW_READ",
           "DQS=0",
           "ENABLE_COLUMN_METADATA",
-          "ENABLE_RTREE",
           "MALLOC_SOFT_LIMIT=1024",
           "MAX_ATTACHED=10",
           "MAX_COLUMN=2000",
@@ -377,7 +374,7 @@
           "THREADSAFE=1"
         ],
         "pyrit_metadata_sha256": "20eb8f9df7087c5040d23004c051e23609d6aedbaee451acecc291010a7e0b48",
-        "sha256": "683936056496147725cc1eb0f3907c1f7d953a940b28bf27f7e4a0e5f4d38c28",
+        "sha256": "304546a17cb6ed37bde9f25c1ce803a5a6c43dd408d1ee5cb116a44a42a0a24a",
         "version": "3.55.0",
         "zipfile_functions": []
       }
@@ -577,9 +574,7 @@
       },
       "sqlite": {
         "modules": [
-          "pragma_module_list",
-          "rtree",
-          "rtree_i32"
+          "pragma_module_list"
         ],
         "options": [
           "ATOMIC_INTRINSICS=1",
@@ -600,7 +595,6 @@
           "DIRECT_OVERFLOW_READ",
           "DQS=0",
           "ENABLE_COLUMN_METADATA",
-          "ENABLE_RTREE",
           "MALLOC_SOFT_LIMIT=1024",
           "MAX_ATTACHED=10",
           "MAX_COLUMN=2000",
@@ -625,7 +619,7 @@
           "THREADSAFE=1"
         ],
         "pyrit_metadata_sha256": "20eb8f9df7087c5040d23004c051e23609d6aedbaee451acecc291010a7e0b48",
-        "sha256": "e8b90a19d3693c5826466ee56b547032a5bed9e57b461fe697fb21aedd2ef0b7",
+        "sha256": "59280740a2e40db724d48a9b4073dc7be8b8420ccd3b284c0986b7cfe2be82f5",
         "version": "3.55.0",
         "zipfile_functions": []
       }
